@@ -1,0 +1,31 @@
+// Types shared by main, preload and renderer for the IPC bridge (window.streamcut).
+
+export type EngineState = 'starting' | 'running' | 'crashed' | 'stopped'
+
+export interface EngineStatus {
+  state: EngineState
+  /** Base URL, e.g. http://127.0.0.1:51234 (set while running). */
+  url: string | null
+  /** Per-launch auth token for REST (X-Engine-Token) and WS (?token=). */
+  token: string | null
+  version: string | null
+  /** Stable error code for i18n (errors.<code>), e.g. python_missing. */
+  errorCode: string | null
+  errorDetail: string | null
+  restarts: number
+}
+
+export interface StreamcutBridge {
+  platform: string
+  engine: {
+    getStatus(): Promise<EngineStatus>
+    restart(): Promise<void>
+    onStatus(cb: (status: EngineStatus) => void): () => void
+  }
+}
+
+export const IPC = {
+  engineGetStatus: 'engine:get-status',
+  engineRestart: 'engine:restart',
+  engineStatus: 'engine:status',
+} as const

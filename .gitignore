@@ -1,0 +1,32 @@
+# Node
+node_modules/
+out/
+dist/
+release/
+*.tsbuildinfo
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Logs / local
+logs/
+*.log
+.env
+.claude/settings.local.json
+
+# Media (never commit large videos; fixtures are generated)
+*.mp4
+*.mkv
+*.mov
+*.webm
+!engine/tests/fixtures/*.keep
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

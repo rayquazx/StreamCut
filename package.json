@@ -1,0 +1,27 @@
+{
+  "name": "streamcut",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "app"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup-engine.mjs",
+    "dev": "npm run dev -w app",
+    "build": "npm run typecheck -w app && npm run build -w app",
+    "typecheck": "npm run typecheck -w app",
+    "contract": "node scripts/contract.mjs",
+    "contract:check": "node scripts/contract.mjs --check",
+    "test": "npm run contract:check && npm run test:engine && npm run test:app",
+    "test:engine": "node scripts/test-engine.mjs",
+    "test:app": "npm run test -w app"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}
