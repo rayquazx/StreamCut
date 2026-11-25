@@ -1,0 +1,168 @@
+"""ffprobe / ffmpeg wrappers. All functions are blocking: call them via run_in_thread."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import subprocess
+import threading
+from collections import deque
+from collections.abc import Callable
+from pathlib import Path
+
+from ..config import AUDIO_SAMPLE_RATE
+from ..errors import EngineError
+from ..schemas import MediaInfo
+from .tools import NO_WINDOW, require_tool
+
+log = logging.getLogger(__name__)
+
+
+class Cancelled(Exception):
+    """Raised inside worker threads when the cancel event is set."""
+
+
+def _parse_rate(rate: str | None) -> float | None:
+    if not rate or rate == "0/0":
+        return None
+    try:
+        num, _, den = rate.partition("/")
+        value = float(num) / float(den or 1)
+    except (ValueError, ZeroDivisionError):
+        return None
+    return round(value, 3) if value > 0 else None
+
+
+def _to_float(value: object) -> float | None:
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+
+
+def probe(path: Path) -> MediaInfo:
+    """Read container/stream info with ffprobe."""
+    if not path.is_file():
+        raise EngineError("file_not_found", f"File not found: {path}", 404, params={"path": str(path)})
+    ffprobe = require_tool("ffprobe")
+    cmd = [ffprobe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)]
+    try:
+        res = subprocess.run(
+            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=60, creationflags=NO_WINDOW,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise EngineError("file_unreadable", f"ffprobe timed out on {path}", 422) from exc
+    if res.returncode != 0:
+        raise EngineError("file_unreadable", f"ffprobe failed: {res.stderr.strip()[-500:]}", 422)
+    data = json.loads(res.stdout or "{}")
+    fmt = data.get("format", {})
+    streams = data.get("streams", [])
+    video = next(
+        (s for s in streams if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")),
+        None,
+    )
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    if video is None:
+        raise EngineError("no_video_stream", f"No video stream in {path}", 422)
+
+    duration = _to_float(fmt.get("duration")) or _to_float(video.get("duration")) or 0.0
+    if duration <= 0:
+        raise EngineError("file_unreadable", f"Unknown duration: {path}", 422)
+    return MediaInfo(
+        path=str(path),
+        container=fmt.get("format_name"),
+        duration_s=round(duration, 3),
+        size_bytes=int(fmt.get("size") or path.stat().st_size),
+        width=video.get("width"),
+        height=video.get("height"),
+        fps=_parse_rate(video.get("avg_frame_rate")) or _parse_rate(video.get("r_frame_rate")),
+        video_codec=video.get("codec_name"),
+        audio_codec=audio.get("codec_name") if audio else None,
+        audio_channels=audio.get("channels") if audio else None,
+        audio_sample_rate=int(audio["sample_rate"]) if audio and audio.get("sample_rate") else None,
+        has_audio=audio is not None,
+    )
+
+
+def _run_ffmpeg(
+    args: list[str],
+    duration_s: float | None,
+    cancel: threading.Event,
+    on_progress: Callable[[float], None] | None = None,
+) -> None:
+    """Run ffmpeg with `-progress pipe:1`, report 0..1, kill on cancel."""
+    ffmpeg = require_tool("ffmpeg")
+    cmd = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:1", "-nostats", *args]
+    proc = subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
+    )
+    stderr_tail: deque[str] = deque(maxlen=20)
+    reader = threading.Thread(target=lambda: stderr_tail.extend(proc.stderr or []), daemon=True)
+    reader.start()
+
+    # Cancellation must work even if ffmpeg prints nothing for a while.
+    def watch_cancel() -> None:
+        while proc.poll() is None:
+            if cancel.wait(0.2):
+                proc.kill()
+                return
+
+    threading.Thread(target=watch_cancel, daemon=True).start()
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        key, _, value = line.strip().partition("=")
+        if key == "out_time_us" and duration_s and on_progress and value.isdigit():
+            on_progress(min(int(value) / 1e6 / duration_s, 1.0))
+    proc.wait()
+    reader.join(timeout=2)
+    if cancel.is_set():
+        raise Cancelled()
+    if proc.returncode != 0:
+        detail = "".join(stderr_tail).strip()[-800:]
+        raise EngineError("ffmpeg_failed", f"ffmpeg exited with {proc.returncode}: {detail}", 500)
+
+
+def extract_audio(
+    src: Path,
+    dst: Path,
+    duration_s: float | None,
+    cancel: threading.Event,
+    on_progress: Callable[[float], None] | None = None,
+) -> Path:
+    """First audio track -> 16 kHz mono PCM WAV (whisper input). Atomic: tmp + rename."""
+    tmp = dst.with_name(dst.stem + ".tmp.wav")
+    try:
+        _run_ffmpeg(
+            [
+                "-i", str(src), "-map", "0:a:0", "-vn",
+                "-ac", "1", "-ar", str(AUDIO_SAMPLE_RATE), "-c:a", "pcm_s16le",
+                "-rf64", "auto", "-f", "wav", str(tmp),
+            ],
+            duration_s,
+            cancel,
+            on_progress,
+        )
+        os.replace(tmp, dst)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return dst
+
+
+def make_poster(src: Path, dst: Path, duration_s: float | None, cancel: threading.Event) -> Path:
+    """Grab a frame from the middle of the video, max 640 px wide JPEG."""
+    at = max((duration_s or 0) / 2, 0)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    _run_ffmpeg(
+        [
+            "-ss", f"{at:.3f}", "-i", str(src), "-frames:v", "1",
+            "-vf", "scale='min(640,iw)':-2", "-q:v", "3", str(dst),
+        ],
+        None,
+        cancel,
+    )
+    if not dst.is_file():
+        raise EngineError("ffmpeg_failed", "Poster was not created", 500)
+    return dst

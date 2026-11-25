@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
@@ -11,23 +13,36 @@ from pydantic.json_schema import models_json_schema
 
 from . import __version__
 from .api import router, ws_router
+from .config import default_projects_dir
 from .errors import EngineError, engine_error_handler
 from .schemas import WS_MODELS
+from .projects import ProjectStore
+from .source.service import SourceService
 from .tasks import TaskManager
+
+log = logging.getLogger(__name__)
 
 # Renderer origins: Vite dev server (http://localhost:*) and packaged app (file:// -> "null").
 ALLOWED_ORIGINS = r"^(null|http://(localhost|127\.0\.0\.1)(:\d+)?)$"
 
 
-def create_app(token: str | None = None) -> FastAPI:
+def create_app(token: str | None = None, projects_dir: Path | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        try:
+            stale = app.state.projects.mark_interrupted()
+            if stale:
+                log.info("marked %d interrupted project(s)", stale)
+        except OSError as exc:
+            log.warning("cannot scan projects dir: %s", exc)
         yield
         await app.state.tasks.shutdown()
 
     app = FastAPI(title="StreamCut Engine", version=__version__, lifespan=lifespan)
     app.state.token = token
     app.state.tasks = TaskManager()
+    app.state.projects = ProjectStore(projects_dir or default_projects_dir())
+    app.state.source = SourceService(app.state.projects, app.state.tasks)
 
     app.add_middleware(
         CORSMiddleware,

@@ -1,0 +1,323 @@
+"""yt-dlp as a library: metadata probe and resumable download.
+
+All functions are blocking: call them via run_in_thread. The pinned version
+lives in pyproject.toml; `POST /tools/ytdlp/update` upgrades it in place
+(platforms break downloaders often).
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from ..config import FALLBACK_BITRATE_BPS
+from ..errors import EngineError
+from ..schemas import LinkInfo, QualityOption, TaskTransfer
+from .platforms import PlatformMatch
+
+try:  # imported lazily so the engine still starts (and reports) without it
+    import yt_dlp
+    from yt_dlp.utils import DownloadCancelled
+except ImportError:  # pragma: no cover
+    yt_dlp = None  # type: ignore[assignment]
+    DownloadCancelled = Exception  # type: ignore[assignment,misc]
+
+log = logging.getLogger(__name__)
+
+MAX_QUALITIES = 6
+MIN_HEIGHT = 360
+
+
+def ytdlp_version() -> str | None:
+    return yt_dlp.version.__version__ if yt_dlp else None
+
+
+def _require() -> Any:
+    if yt_dlp is None:
+        raise EngineError("ytdlp_missing", "yt-dlp is not installed (npm run setup)", 503)
+    return yt_dlp
+
+
+class _Logger:
+    def debug(self, msg: str) -> None:
+        if not msg.startswith("[download]"):
+            log.debug(msg)
+
+    def info(self, msg: str) -> None:
+        log.debug(msg)
+
+    def warning(self, msg: str) -> None:
+        log.warning("yt-dlp: %s", msg)
+
+    def error(self, msg: str) -> None:
+        log.error("yt-dlp: %s", msg)
+
+
+class _UserCancelled(DownloadCancelled):  # type: ignore[misc,valid-type]
+    msg = "Cancelled by user"
+
+
+def _base_opts() -> dict[str, Any]:
+    from ..media.tools import find_tool
+
+    ffmpeg_path = find_tool("ffmpeg")
+    return {
+        **({"ffmpeg_location": ffmpeg_path} if ffmpeg_path else {}),
+        "quiet": True,
+        "no_warnings": False,
+        "noprogress": True,
+        "noplaylist": True,
+        "logger": _Logger(),
+        "socket_timeout": 20,
+        # YouTube needs a JS runtime for signatures; use whichever is installed.
+        "js_runtimes": {"deno": {}, "node": {}},
+    }
+
+
+# --- errors -------------------------------------------------------------------
+
+_ERROR_RULES: list[tuple[str, tuple[str, ...]]] = [
+    ("quality_unavailable", ("requested format is not available",)),
+    ("vod_subscribers_only", ("subscriber", "sub-only", "members-only", "join this channel", "members only")),
+    ("vod_private", ("private video", "video is private", "this video is private", "is private")),
+    ("vod_age_restricted", ("confirm your age", "age-restricted", "age restricted")),
+    ("ytdlp_blocked", ("not a bot", "http error 403", "precondition", "cloudflare")),
+    ("vod_not_found", (
+        "video unavailable", "has been removed", "does not exist", "not available",
+        "http error 404", "404: not found", "no longer available", "deleted", "unavailable",
+    )),
+    ("no_internet", (
+        "getaddrinfo", "failed to resolve", "name or service not known", "errno 11001",
+        "network is unreachable", "timed out", "connection refused", "connection reset",
+        "temporary failure in name resolution", "no route to host", "urlopen error",
+    )),
+    ("invalid_url", ("unsupported url", "is not a valid url")),
+]
+
+
+def map_ytdlp_error(exc: BaseException) -> EngineError:
+    """Translate a yt-dlp exception into a stable EngineError code."""
+    text = str(exc)
+    lowered = text.lower()
+    cause = getattr(exc, "exc_info", None)
+    if cause and cause[1] is not None:
+        lowered += " " + str(cause[1]).lower()
+        try:
+            from yt_dlp.networking.exceptions import TransportError
+
+            if isinstance(cause[1], TransportError) and "http error" not in lowered:
+                return EngineError("no_internet", text, 503)
+        except ImportError:  # pragma: no cover
+            pass
+    for code, needles in _ERROR_RULES:
+        if any(n in lowered for n in needles):
+            status = 503 if code == "no_internet" else 400
+            return EngineError(code, text.removeprefix("ERROR: "), status)
+    return EngineError("ytdlp_failed", text.removeprefix("ERROR: "), 502)
+
+
+# --- probe --------------------------------------------------------------------
+
+
+def _size_of(fmt: dict[str, Any] | None, duration: float | None) -> tuple[int | None, bool]:
+    if not fmt:
+        return None, False
+    if fmt.get("filesize"):
+        return int(fmt["filesize"]), False
+    if fmt.get("filesize_approx"):
+        return int(fmt["filesize_approx"]), True
+    if fmt.get("tbr") and duration:
+        return int(fmt["tbr"] * 1000 / 8 * duration), True
+    return None, True
+
+
+def _best_audio(formats: list[dict[str, Any]]) -> dict[str, Any] | None:
+    audio = [f for f in formats if f.get("vcodec") == "none" and f.get("acodec") not in (None, "none")]
+    if not audio:
+        return None
+    # m4a merges into mp4 without re-encoding; then highest bitrate.
+    return max(audio, key=lambda f: (f.get("ext") == "m4a", f.get("abr") or f.get("tbr") or 0))
+
+
+def build_qualities(info: dict[str, Any]) -> list[QualityOption]:
+    formats: list[dict[str, Any]] = info.get("formats") or []
+    duration = info.get("duration")
+    audio = _best_audio(formats)
+    best: dict[str, tuple[tuple[Any, ...], dict[str, Any]]] = {}
+    for f in formats:
+        height = f.get("height")
+        if f.get("vcodec") in (None, "none") or not height:
+            continue
+        if f.get("protocol") == "mhtml":
+            continue
+        fps = round(f["fps"]) if f.get("fps") else None
+        label = f"{height}p{fps if fps and fps >= 50 else ''}"
+        vcodec = str(f.get("vcodec") or "")
+        # Prefer H.264 (easy to decode/edit later), then higher bitrate.
+        score = (vcodec.startswith(("avc", "h264")), f.get("tbr") or 0)
+        if label not in best or score > best[label][0]:
+            best[label] = (score, f)
+
+    options: list[QualityOption] = []
+    for label, (_, f) in best.items():
+        has_audio = f.get("acodec") not in (None, "none")
+        size, approx = _size_of(f, duration)
+        height = int(f["height"])
+        if has_audio or audio is None:
+            selector = f"{f['format_id']}/best[height<={height}]/best"
+        else:
+            a_size, a_approx = _size_of(audio, duration)
+            if size is not None and a_size is not None:
+                size += a_size
+            approx = approx or a_approx
+            selector = (
+                f"{f['format_id']}+{audio['format_id']}"
+                f"/bv*[height<={height}]+ba/b[height<={height}]/b"
+            )
+        fps = round(f["fps"]) if f.get("fps") else None
+        options.append(
+            QualityOption(id=selector, label=label, height=height, fps=fps, size_bytes=size, size_is_approx=approx)
+        )
+    options.sort(key=lambda q: (q.height, q.fps or 0), reverse=True)
+    # Hide tiny variants unless the video has nothing better (old uploads).
+    if any(q.height >= MIN_HEIGHT for q in options):
+        options = [q for q in options if q.height >= MIN_HEIGHT]
+    return options[:MAX_QUALITIES]
+
+
+def probe_url(url: str, match: PlatformMatch) -> LinkInfo:
+    lib = _require()
+    try:
+        with lib.YoutubeDL({**_base_opts(), "skip_download": True}) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as exc:  # noqa: BLE001 - yt-dlp raises many types
+        raise map_ytdlp_error(exc) from exc
+    if not info:
+        raise EngineError("vod_not_found", "No video info", 400)
+    if info.get("_type") == "playlist":
+        raise EngineError("invalid_url", "Playlists are not supported, paste a single video link", 400)
+    if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
+        raise EngineError("live_not_supported", "Live streams are not supported, use the VOD link", 400)
+    qualities = build_qualities(info)
+    if not qualities:
+        raise EngineError("no_formats", "No downloadable video formats", 400)
+    return LinkInfo(
+        url=url,
+        platform=match.platform,
+        kind=match.kind,
+        video_id=match.video_id,  # yt-dlp prefixes Twitch ids with "v"; GQL needs the bare one
+        start_s=match.start_s,
+        title=info.get("title") or info.get("fulltitle") or match.video_id,
+        channel=info.get("uploader") or info.get("channel") or info.get("creator"),
+        duration_s=float(info["duration"]) if info.get("duration") else None,
+        thumbnail_url=info.get("thumbnail"),
+        qualities=qualities,
+    )
+
+
+def estimate_size(quality: QualityOption | None, duration_s: float | None) -> int | None:
+    if quality and quality.size_bytes:
+        return quality.size_bytes
+    if duration_s:
+        return int(duration_s * FALLBACK_BITRATE_BPS / 8)
+    return None
+
+
+# --- download -----------------------------------------------------------------
+
+
+class _DownloadProgress:
+    """Aggregates yt-dlp hook calls (possibly several files: video + audio)."""
+
+    def __init__(self, expected_total: int | None, report: Callable[[float, TaskTransfer], None]) -> None:
+        self.expected_total = expected_total
+        self.report = report
+        self.files: dict[str, tuple[int, int]] = {}
+        self.last_fraction = 0.0
+
+    def __call__(self, d: dict[str, Any]) -> None:
+        name = str(d.get("filename") or d.get("tmpfilename") or "")
+        downloaded = int(d.get("downloaded_bytes") or 0)
+        total = int(d.get("total_bytes") or d.get("total_bytes_estimate") or 0)
+        if d.get("status") == "finished":
+            total = total or downloaded
+            downloaded = total
+        self.files[name] = (downloaded, total)
+        done = sum(v[0] for v in self.files.values())
+        known_total = sum(v[1] for v in self.files.values())
+        total_all = max(known_total, self.expected_total or 0) or None
+        fraction = min(done / total_all, 1.0) if total_all else 0.0
+        self.last_fraction = max(self.last_fraction, fraction)  # never go backwards
+        speed = d.get("speed")
+        eta = (total_all - done) / speed if speed and total_all and total_all > done else d.get("eta")
+        self.report(
+            self.last_fraction,
+            TaskTransfer(downloaded_bytes=done, total_bytes=total_all, speed_bps=speed, eta_s=eta),
+        )
+
+
+def download(
+    url: str,
+    quality_id: str,
+    out_dir: Path,
+    ffmpeg_path: str | None,
+    expected_total: int | None,
+    cancel: threading.Event,
+    on_progress: Callable[[float, TaskTransfer | None, str], None],
+) -> Path:
+    """Download into out_dir/source.<ext>. Partial files are kept so a retry resumes."""
+    lib = _require()
+    tracker = _DownloadProgress(expected_total, lambda f, t: on_progress(f, t, "download"))
+
+    def hook(d: dict[str, Any]) -> None:
+        if cancel.is_set():
+            raise _UserCancelled()
+        tracker(d)
+
+    def pp_hook(d: dict[str, Any]) -> None:
+        if cancel.is_set():
+            raise _UserCancelled()
+        if d.get("status") == "started" and d.get("postprocessor") in ("Merger", "FFmpegMerger"):
+            on_progress(tracker.last_fraction, None, "merge")
+
+    opts = {
+        **_base_opts(),
+        "format": quality_id,
+        "paths": {"home": str(out_dir), "temp": str(out_dir)},
+        "outtmpl": {"default": "source.%(ext)s"},
+        "merge_output_format": "mp4",
+        "continuedl": True,
+        "concurrent_fragment_downloads": 4,
+        "retries": 10,
+        "fragment_retries": 10,
+        "progress_hooks": [hook],
+        "postprocessor_hooks": [pp_hook],
+    }
+    if ffmpeg_path:
+        opts["ffmpeg_location"] = ffmpeg_path
+    started = time.monotonic()
+    try:
+        with lib.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+    except DownloadCancelled:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        if cancel.is_set():
+            raise _UserCancelled() from exc
+        raise map_ytdlp_error(exc) from exc
+    downloads = (info or {}).get("requested_downloads") or []
+    path = Path(downloads[0]["filepath"]) if downloads and downloads[0].get("filepath") else None
+    if path is None or not path.is_file():
+        found = sorted(p for p in out_dir.glob("source.*") if p.suffix not in (".part", ".ytdl"))
+        path = found[0] if found else None
+    if path is None:
+        raise EngineError("ytdlp_failed", "Download finished but the file is missing", 500)
+    # Estimated sizes are often off: report a clean 100 % once the file exists.
+    size = path.stat().st_size
+    on_progress(1.0, TaskTransfer(downloaded_bytes=size, total_bytes=size), "download")
+    log.info("downloaded %s in %.1fs -> %s", url, time.monotonic() - started, path)
+    return path

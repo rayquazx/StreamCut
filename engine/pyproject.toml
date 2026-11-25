@@ -12,6 +12,8 @@ dependencies = [
     "uvicorn>=0.30",
     "websockets>=13",
     "pydantic>=2.7",
+    # Pinned: platforms break downloaders often; update in-app (Settings -> yt-dlp).
+    "yt-dlp[default]==2026.11.23",
 ]
 
 [project.optional-dependencies]
@@ -25,3 +27,6 @@ include = ["streamcut_engine*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Network tests (real yt-dlp / Twitch calls) are opt-in: npm run test:engine -- -m network
+addopts = "-m 'not network'"
+markers = ["network: needs internet access (deselected by default)"]

@@ -1,0 +1,38 @@
+"""Background task models."""
+
+from __future__ import annotations
+
+from enum import Enum
+
+from pydantic import BaseModel, Field
+
+
+class TaskStatus(str, Enum):
+    queued = "queued"
+    running = "running"
+    done = "done"
+    failed = "failed"
+    cancelled = "cancelled"
+
+
+class TaskTransfer(BaseModel):
+    """Byte-level progress for downloads."""
+
+    downloaded_bytes: int
+    total_bytes: int | None = None
+    speed_bps: float | None = None
+    eta_s: float | None = None
+
+
+class TaskInfo(BaseModel):
+    id: str
+    kind: str
+    status: TaskStatus
+    progress: float = Field(ge=0.0, le=1.0, description="0..1")
+    message: str = ""
+    error: str | None = None
+    error_code: str | None = Field(default=None, description="Stable code -> i18n errors.<code>")
+    stage: str | None = Field(default=None, description="Current step, e.g. download / audio / poster")
+    transfer: TaskTransfer | None = None
+    ref: str | None = Field(default=None, description="Related object id (project id)")
+    created_at: float = Field(description="Unix timestamp, seconds")

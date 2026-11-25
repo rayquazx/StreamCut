@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { Header } from './components/header/Header'
 import { Sidebar } from './components/sidebar/Sidebar'
 import { useEngineConnection } from './hooks/useEngineConnection'
+import { useProjectSync } from './hooks/useProjectSync'
 import { useNavigation, type Screen } from './store/navigation'
 import { SettingsScreen } from './screens/SettingsScreen'
 import {
@@ -10,8 +11,8 @@ import {
   ExportScreen,
   HistoryScreen,
   MomentsScreen,
-  SourceScreen,
 } from './screens/stubs'
+import { SourceScreen } from './screens/source/SourceScreen'
 
 const SCREENS: Record<Screen, ComponentType> = {
   source: SourceScreen,
@@ -25,6 +26,7 @@ const SCREENS: Record<Screen, ComponentType> = {
 
 export function App() {
   useEngineConnection()
+  useProjectSync()
   const screen = useNavigation((s) => s.screen)
   const Current = SCREENS[screen]
 

@@ -1,23 +1,40 @@
 """Background task manager.
 
-Long-running jobs run as asyncio tasks (CPU-heavy work will be offloaded to
-threads/processes inside the job). Every state change is pushed to all
-subscribers (WebSocket clients). Any task can be cancelled.
+Long-running jobs run as asyncio tasks (blocking work is offloaded to threads
+via `run_in_thread`). Every state change is pushed to all subscribers
+(WebSocket clients). Any task can be cancelled.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+import threading
 import time
 import uuid
 from collections.abc import Awaitable, Callable
+from typing import Protocol, TypeVar
 
-from ..schemas import TaskInfo, TaskStatus
+from ..errors import EngineError
+from ..schemas import TaskInfo, TaskStatus, TaskTransfer
 
 log = logging.getLogger(__name__)
 
-ProgressFn = Callable[[float, str], None]
+T = TypeVar("T")
+
+
+class ProgressFn(Protocol):
+    def __call__(
+        self,
+        value: float,
+        message: str = "",
+        *,
+        stage: str | None = None,
+        transfer: TaskTransfer | None = None,
+    ) -> None: ...
+
+
 JobFn = Callable[[ProgressFn], Awaitable[None]]
 
 _FINISHED = {TaskStatus.done, TaskStatus.failed, TaskStatus.cancelled}
@@ -39,33 +56,40 @@ class TaskManager:
         self._subscribers.discard(queue)
 
     def _publish(self, info: TaskInfo) -> None:
-        snapshot = info.model_copy()
+        snapshot = info.model_copy(deep=True)
         for queue in self._subscribers:
             queue.put_nowait(snapshot)
 
     # --- queries ---------------------------------------------------------
     def list(self) -> list[TaskInfo]:
-        return [t.model_copy() for t in self._tasks.values()]
+        return [t.model_copy(deep=True) for t in self._tasks.values()]
 
     def get(self, task_id: str) -> TaskInfo | None:
         info = self._tasks.get(task_id)
-        return info.model_copy() if info else None
+        return info.model_copy(deep=True) if info else None
+
+    def find_active(self, ref: str) -> TaskInfo | None:
+        for info in self._tasks.values():
+            if info.ref == ref and info.status not in _FINISHED:
+                return info.model_copy(deep=True)
+        return None
 
     # --- lifecycle -------------------------------------------------------
-    def submit(self, kind: str, job: JobFn) -> TaskInfo:
+    def submit(self, kind: str, job: JobFn, ref: str | None = None) -> TaskInfo:
         task_id = uuid.uuid4().hex[:12]
         info = TaskInfo(
             id=task_id,
             kind=kind,
             status=TaskStatus.queued,
             progress=0.0,
+            ref=ref,
             created_at=time.time(),
         )
         self._tasks[task_id] = info
         self._publish(info)
         self._handles[task_id] = asyncio.create_task(self._run(info, job))
-        log.info("task %s (%s) submitted", task_id, kind)
-        return info.model_copy()
+        log.info("task %s (%s) submitted ref=%s", task_id, kind, ref)
+        return info.model_copy(deep=True)
 
     def cancel(self, task_id: str) -> bool:
         handle = self._handles.get(task_id)
@@ -74,6 +98,11 @@ class TaskManager:
         handle.cancel()
         return True
 
+    async def wait(self, task_id: str) -> None:
+        handle = self._handles.get(task_id)
+        if handle is not None:
+            await asyncio.gather(handle, return_exceptions=True)
+
     async def shutdown(self) -> None:
         handles = [h for h in self._handles.values() if not h.done()]
         for handle in handles:
@@ -81,9 +110,18 @@ class TaskManager:
         await asyncio.gather(*handles, return_exceptions=True)
 
     async def _run(self, info: TaskInfo, job: JobFn) -> None:
-        def progress(value: float, message: str = "") -> None:
+        def progress(
+            value: float,
+            message: str = "",
+            *,
+            stage: str | None = None,
+            transfer: TaskTransfer | None = None,
+        ) -> None:
             info.progress = min(max(value, 0.0), 1.0)
             info.message = message
+            if stage is not None:
+                info.stage = stage
+            info.transfer = transfer
             self._publish(info)
 
         info.status = TaskStatus.running
@@ -93,9 +131,15 @@ class TaskManager:
         except asyncio.CancelledError:
             info.status = TaskStatus.cancelled
             log.info("task %s cancelled", info.id)
+        except EngineError as exc:
+            info.status = TaskStatus.failed
+            info.error = exc.message
+            info.error_code = exc.code
+            log.warning("task %s failed: %s (%s)", info.id, exc.code, exc.message)
         except Exception as exc:  # noqa: BLE001 - report any job failure to UI
             info.status = TaskStatus.failed
             info.error = str(exc) or exc.__class__.__name__
+            info.error_code = "internal"
             log.exception("task %s failed", info.id)
         else:
             info.status = TaskStatus.done
@@ -103,8 +147,54 @@ class TaskManager:
             log.info("task %s done", info.id)
         finally:
             self._handles.pop(info.id, None)
+            info.transfer = None
             assert info.status in _FINISHED
             self._publish(info)
+
+
+async def run_in_thread(fn: Callable[[threading.Event], T]) -> T:
+    """Run blocking `fn(cancel_event)` in a worker thread.
+
+    If the awaiting task is cancelled, the event is set and we wait for the
+    thread to wind down (so files/processes are closed) before re-raising.
+    """
+    cancel = threading.Event()
+    loop = asyncio.get_running_loop()
+    future = loop.run_in_executor(None, fn, cancel)
+    try:
+        return await asyncio.shield(future)
+    except asyncio.CancelledError:
+        cancel.set()
+        with contextlib.suppress(BaseException):
+            await future
+        raise
+
+
+class ThreadProgress:
+    """Thread-safe, throttled bridge from a worker thread to a ProgressFn."""
+
+    def __init__(self, progress: ProgressFn, min_interval_s: float = 0.25) -> None:
+        self._progress = progress
+        self._loop = asyncio.get_running_loop()
+        self._min_interval = min_interval_s
+        self._last = 0.0
+
+    def __call__(
+        self,
+        value: float,
+        message: str = "",
+        *,
+        stage: str | None = None,
+        transfer: TaskTransfer | None = None,
+        force: bool = False,
+    ) -> None:
+        now = time.monotonic()
+        if not force and now - self._last < self._min_interval:
+            return
+        self._last = now
+        self._loop.call_soon_threadsafe(
+            lambda: self._progress(value, message, stage=stage, transfer=transfer)
+        )
 
 
 def demo_job(duration_s: float, steps: int) -> JobFn:

@@ -71,6 +71,16 @@
 - Renderer: навигация — Zustand (`store/navigation.ts`), дизайн-токены — `@theme` в `styles/index.css`, UI-кит — `components/ui/`, строки — `i18n/ru.json`.
 - Переопределения для отладки: `STREAMCUT_PYTHON`, `STREAMCUT_ENGINE_DIR`.
 
+## Архитектура (Этап 2 — Источник)
+- Engine: `source/platforms.py` (распознавание ссылок без сети; зеркало для чипов — `app/.../lib/platform.ts`), `source/ytdlp.py` (yt-dlp как библиотека, версия закреплена в `pyproject.toml`, коды ошибок через `map_ytdlp_error`), `source/chat.py` (чат Twitch VOD через GQL → `chat.json`), `source/service.py` (пайплайн: скачивание → ffprobe → `audio.wav` 16 кГц моно → `cache/poster.jpg`).
+- `media/tools.py` ищет ffmpeg: env `STREAMCUT_FFMPEG`/`STREAMCUT_FFPROBE` → PATH → winget/Program Files/Homebrew. `media/ffmpeg.py` — блокирующие функции, вызывать через `run_in_thread` (отмена через `threading.Event`).
+- Проекты: `projects/` — папка = id, `project.json` пишется атомарно; пути внутри проекта относительные, внешний импортированный файл — абсолютный (файл не копируется). Папка проектов: `~/Videos/StreamCut/проекты` (env `STREAMCUT_PROJECTS_DIR`). При старте движка «зависшие» проекты → `interrupted`.
+- Докачка: частичные файлы yt-dlp остаются в папке проекта, `POST /projects/{id}/retry` продолжает загрузку. Место на диске проверяется ДО старта (`storage.ensure_free_space`, ошибка `disk_full` с `params`).
+- `TaskInfo` несёт `stage`, `transfer` (байты/скорость/ETA), `ref` (id проекта), `error_code`. `ErrorResponse.params` — значения для i18n (`*_bytes` форматируются в UI).
+- Постер отдаётся `GET /projects/{id}/poster?token=` (токен в query, потому что `<img>` не умеет заголовки).
+- App: `store/project.ts` (текущий + недавние, последний проект запоминается), `store/source.ts` (ссылка/проба/качество), `hooks/useProjectSync.ts` (перечитывает проект по завершении задачи), `lib/sourceStatus.ts` (статус шага для сайдбара и шапки). Шаги 2–4 заблокированы, пока источник не `ready`.
+- Сетевые тесты — маркер `network`, по умолчанию выключены: `npm run test:engine -- -m network`.
+
 ## Этапы
 1. Каркас: монорепо, Electron ↔ FastAPI ↔ WebSocket, экраны-заглушки, дизайн-система, левая панель.
 2. Источник: файл и ссылка, метаданные, скачивание с прогрессом, кэш.
@@ -81,4 +91,4 @@
 7. Сборка установщиков (ffmpeg + Python-рантайм внутри), оптимизация, прогон на 3-часовом VOD.
 
 ## Текущий статус
-Этап: 1 — каркас готов (Electron ↔ FastAPI ↔ WebSocket, левая панель, экраны-заглушки, дизайн-система, тестовая задача с прогрессом/отменой в Настройках). Следующий — Этап 2 «Источник». Скриншотов в `docs/design/` пока нет — UI собран по текстовому описанию, сверить после их добавления. (Обновляй эту строку в конце каждого этапа.)
+Этап: 2 — «Источник» готов (проверка ссылки Twitch/YouTube/Kick через yt-dlp, скачивание с прогрессом/отменой/докачкой, чат Twitch VOD, WAV 16 кГц, постер, импорт файла без копирования, project.json, недавние проекты, обновление yt-dlp в Настройках). Следующий — Этап 3 «Анализ». Скриншотов в `docs/design/` пока нет — UI собран по текстовому описанию, сверить после их добавления. (Обновляй эту строку в конце каждого этапа.)

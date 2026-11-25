@@ -1,34 +1,37 @@
 """API contract models. Every change here must be followed by `npm run contract`
 (regenerates shared/openapi.json and shared/src/api.gen.ts)."""
 
-from enum import Enum
 from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, Field
+
+from .source import (
+    CreateFromFileRequest,
+    CreateFromUrlRequest,
+    LinkInfo,
+    LinkKind,
+    MediaInfo,
+    Platform,
+    ProbeLinkRequest,
+    Project,
+    ProjectError,
+    ProjectMetadata,
+    ProjectPaths,
+    ProjectSource,
+    ProjectStatus,
+    ProjectTaskResponse,
+    QualityOption,
+    SourceKind,
+    ToolInfo,
+    ToolsStatus,
+)
+from .tasks import TaskInfo, TaskStatus, TaskTransfer
 
 
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     version: str
     pid: int
-
-
-class TaskStatus(str, Enum):
-    queued = "queued"
-    running = "running"
-    done = "done"
-    failed = "failed"
-    cancelled = "cancelled"
-
-
-class TaskInfo(BaseModel):
-    id: str
-    kind: str
-    status: TaskStatus
-    progress: float = Field(ge=0.0, le=1.0, description="0..1")
-    message: str = ""
-    error: str | None = None
-    created_at: float = Field(description="Unix timestamp, seconds")
 
 
 class DemoTaskRequest(BaseModel):
@@ -41,6 +44,9 @@ class DemoTaskRequest(BaseModel):
 class ErrorResponse(BaseModel):
     code: str
     message: str
+    params: dict[str, str | int | float] = Field(
+        default_factory=dict, description="Values for the i18n message, e.g. need_bytes"
+    )
 
 
 # --- WebSocket server -> client messages -----------------------------------
@@ -61,3 +67,34 @@ WsServerMessage = Annotated[Union[WsHello, WsTaskUpdate], Field(discriminator="t
 
 # Models that are not used by any REST route but belong to the contract.
 WS_MODELS: list[type[BaseModel]] = [WsHello, WsTaskUpdate]
+
+__all__ = [
+    "CreateFromFileRequest",
+    "CreateFromUrlRequest",
+    "DemoTaskRequest",
+    "ErrorResponse",
+    "HealthResponse",
+    "LinkInfo",
+    "LinkKind",
+    "MediaInfo",
+    "Platform",
+    "ProbeLinkRequest",
+    "Project",
+    "ProjectError",
+    "ProjectMetadata",
+    "ProjectPaths",
+    "ProjectSource",
+    "ProjectStatus",
+    "ProjectTaskResponse",
+    "QualityOption",
+    "SourceKind",
+    "TaskInfo",
+    "TaskStatus",
+    "TaskTransfer",
+    "ToolInfo",
+    "ToolsStatus",
+    "WS_MODELS",
+    "WsHello",
+    "WsServerMessage",
+    "WsTaskUpdate",
+]

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { IPC, type EngineStatus, type StreamcutBridge } from './api'
 
 const bridge: StreamcutBridge = {
@@ -12,6 +12,10 @@ const bridge: StreamcutBridge = {
       return () => ipcRenderer.removeListener(IPC.engineStatus, listener)
     },
   },
+  pickVideoFile: () => ipcRenderer.invoke(IPC.pickVideoFile),
+  readClipboardText: () => ipcRenderer.invoke(IPC.readClipboard),
+  getPathForFile: (file) => webUtils.getPathForFile(file),
+  showInFolder: (path) => ipcRenderer.invoke(IPC.showInFolder, path),
 }
 
 contextBridge.exposeInMainWorld('streamcut', bridge)

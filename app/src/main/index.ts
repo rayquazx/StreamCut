@@ -1,5 +1,7 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
+import { statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { SUPPORTED_VIDEO_EXTENSIONS } from '@streamcut/shared'
 import { EngineProcess, defaultPythonPath } from './engine'
 import { initLogger, log } from './logger'
 import { IPC } from '../preload/api'
@@ -59,6 +61,8 @@ function createWindow(): void {
     if (url.startsWith('https://')) void shell.openExternal(url)
     return { action: 'deny' }
   })
+  // A file dropped outside the drop zone must not navigate the window away.
+  mainWindow.webContents.on('will-navigate', (e) => e.preventDefault())
   mainWindow.webContents.on('console-message', (e) => {
     if (e.level === 'warning' || e.level === 'error') log.warn(`[renderer:${e.level}] ${e.message}`)
   })
@@ -80,6 +84,24 @@ if (!app.requestSingleInstanceLock()) {
 
   ipcMain.handle(IPC.engineGetStatus, () => engine.getStatus())
   ipcMain.handle(IPC.engineRestart, () => engine.restart())
+  ipcMain.handle(IPC.readClipboard, () => clipboard.readText())
+  ipcMain.handle(IPC.pickVideoFile, async () => {
+    const options: Electron.OpenDialogOptions = {
+      properties: ['openFile'],
+      filters: [{ name: 'Video', extensions: [...SUPPORTED_VIDEO_EXTENSIONS] }],
+    }
+    const res = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
+  ipcMain.handle(IPC.showInFolder, async (_e, path: unknown) => {
+    if (typeof path !== 'string' || !path) return
+    try {
+      if (statSync(path).isDirectory()) await shell.openPath(path)
+      else shell.showItemInFolder(path)
+    } catch (err) {
+      log.warn(`showInFolder failed: ${String(err)}`)
+    }
+  })
 
   void app.whenReady().then(() => {
     log.info(`StreamCut ${app.getVersion()} starting (logs: ${logDir})`)

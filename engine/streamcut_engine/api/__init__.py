@@ -6,19 +6,32 @@ import asyncio
 import os
 import secrets
 
-from fastapi import APIRouter, Depends, Header, Request, WebSocket, WebSocketDisconnect, status
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Header, Query, Request, WebSocket, WebSocketDisconnect, status
+from fastapi.responses import FileResponse
 
 from .. import __version__
 from ..errors import EngineError
+from ..projects import ProjectStore
 from ..schemas import (
+    CreateFromFileRequest,
+    CreateFromUrlRequest,
     DemoTaskRequest,
     ErrorResponse,
     HealthResponse,
+    LinkInfo,
+    ProbeLinkRequest,
+    Project,
+    ProjectTaskResponse,
     TaskInfo,
+    ToolsStatus,
     WsHello,
     WsTaskUpdate,
 )
+from ..source.service import SourceService
 from ..tasks import TaskManager, demo_job
+from ..tools_service import tools_status, ytdlp_update_job
 
 
 def _tasks(request: Request) -> TaskManager:
@@ -31,14 +44,32 @@ def _token_ok(expected: str | None, given: str | None) -> bool:
     return given is not None and secrets.compare_digest(expected, given)
 
 
+def _source(request: Request) -> SourceService:
+    return request.app.state.source
+
+
+def _projects(request: Request) -> ProjectStore:
+    return request.app.state.projects
+
+
 def require_token(
-    request: Request, x_engine_token: str | None = Header(default=None)
+    request: Request,
+    x_engine_token: str | None = Header(default=None),
+    token: str | None = Query(default=None, include_in_schema=False),
 ) -> None:
-    if not _token_ok(request.app.state.token, x_engine_token):
+    # The query form exists for <img src> (posters), which cannot send headers.
+    if not _token_ok(request.app.state.token, x_engine_token or token):
         raise EngineError("unauthorized", "Invalid engine token", status.HTTP_401_UNAUTHORIZED)
 
 
-_errors = {401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}}
+_errors = {
+    400: {"model": ErrorResponse},
+    401: {"model": ErrorResponse},
+    404: {"model": ErrorResponse},
+    409: {"model": ErrorResponse},
+    503: {"model": ErrorResponse},
+    507: {"model": ErrorResponse},
+}
 router = APIRouter(dependencies=[Depends(require_token)], responses=_errors)
 
 
@@ -65,6 +96,73 @@ async def cancel_task(task_id: str, request: Request) -> TaskInfo:
         raise EngineError("task_not_found", f"Task {task_id} not found", 404)
     manager.cancel(task_id)
     return info
+
+
+# --- source / projects -------------------------------------------------------
+
+
+@router.post("/source/probe", response_model=LinkInfo, operation_id="probeLink")
+async def probe_link(body: ProbeLinkRequest, request: Request) -> LinkInfo:
+    """Metadata for a Twitch / YouTube / Kick link without downloading."""
+    return await _source(request).probe_link(body.url)
+
+
+@router.get("/projects", response_model=list[Project], operation_id="listProjects")
+async def list_projects(request: Request) -> list[Project]:
+    return _projects(request).list()
+
+
+@router.post("/projects/from-url", response_model=ProjectTaskResponse, operation_id="createProjectFromUrl")
+async def create_project_from_url(body: CreateFromUrlRequest, request: Request) -> ProjectTaskResponse:
+    return await _source(request).create_from_url(body)
+
+
+@router.post("/projects/from-file", response_model=ProjectTaskResponse, operation_id="createProjectFromFile")
+async def create_project_from_file(body: CreateFromFileRequest, request: Request) -> ProjectTaskResponse:
+    return await _source(request).create_from_file(body)
+
+
+@router.get("/projects/{project_id}", response_model=Project, operation_id="getProject")
+async def get_project(project_id: str, request: Request) -> Project:
+    return _projects(request).load(project_id)
+
+
+@router.post("/projects/{project_id}/retry", response_model=ProjectTaskResponse, operation_id="retryProject")
+async def retry_project(project_id: str, request: Request) -> ProjectTaskResponse:
+    """Restart a failed/cancelled pipeline; downloads resume from partial files."""
+    return await _source(request).retry(project_id)
+
+
+@router.get(
+    "/projects/{project_id}/poster",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}}}},
+    operation_id="getProjectPoster",
+)
+async def get_project_poster(project_id: str, request: Request) -> FileResponse:
+    store = _projects(request)
+    project = store.load(project_id)
+    poster = store.resolve(project, project.paths.poster)
+    if poster is None or not Path(poster).is_file():
+        raise EngineError("poster_not_found", "Poster is not ready", 404)
+    return FileResponse(poster, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
+# --- tools -------------------------------------------------------------------
+
+
+@router.get("/tools", response_model=ToolsStatus, operation_id="getToolsStatus")
+async def get_tools_status(request: Request) -> ToolsStatus:
+    return tools_status(_projects(request).root)
+
+
+@router.post("/tools/ytdlp/update", response_model=TaskInfo, operation_id="updateYtdlp")
+async def update_ytdlp(request: Request) -> TaskInfo:
+    manager = _tasks(request)
+    active = manager.find_active("tools:ytdlp")
+    if active:
+        return active
+    return manager.submit("ytdlp_update", ytdlp_update_job, ref="tools:ytdlp")
 
 
 ws_router = APIRouter()

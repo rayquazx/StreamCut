@@ -1,26 +1,8 @@
 import { useTranslation } from 'react-i18next'
-import { Link2, Upload } from 'lucide-react'
-import { Button, Card } from '../components/ui'
+import { Button } from '../components/ui'
+import { RecentProjects } from './source/RecentProjects'
 import { useNavigation } from '../store/navigation'
 import { ScreenLayout, StubCard } from './ScreenLayout'
-
-export function SourceScreen() {
-  const { t } = useTranslation()
-  return (
-    <ScreenLayout title={t('screens.source.title')} subtitle={t('screens.source.subtitle')} hint={t('screens.source.hint')}>
-      <Card className="flex flex-col gap-4">
-        <div className="flex h-12 items-center gap-3 rounded-ctl border border-border bg-bg px-4 text-sm text-subtle">
-          <Link2 className="size-4" aria-hidden />
-          {t('screens.source.placeholder')}
-        </div>
-        <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border text-muted">
-          <Upload className="size-6" aria-hidden />
-          <span className="text-sm">{t('common.comingInStage', { stage: 2 })}</span>
-        </div>
-      </Card>
-    </ScreenLayout>
-  )
-}
 
 export function MomentsScreen() {
   const { t } = useTranslation()
@@ -71,7 +53,7 @@ export function HistoryScreen() {
   const { t } = useTranslation()
   return (
     <ScreenLayout title={t('screens.history.title')} subtitle={t('screens.history.subtitle')} hint={t('screens.history.hint')}>
-      <StubCard text={t('screens.history.placeholder')} stage={2} />
+      <RecentProjects limit={50} />
     </ScreenLayout>
   )
 }

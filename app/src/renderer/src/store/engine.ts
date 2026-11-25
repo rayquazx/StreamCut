@@ -12,6 +12,8 @@ interface EngineStore {
   setStatus(status: EngineStatus): void
   setConnected(connected: boolean): void
   applyMessage(msg: WsServerMessage): void
+  /** Insert a task returned by REST unless the WebSocket already delivered a newer copy. */
+  addTask(task: TaskInfo): void
 }
 
 export const useEngineStore = create<EngineStore>((set) => ({
@@ -32,6 +34,7 @@ export const useEngineStore = create<EngineStore>((set) => ({
       }
       return { tasks: { ...s.tasks, [msg.task.id]: msg.task } }
     }),
+  addTask: (task) => set((s) => (s.tasks[task.id] ? s : { tasks: { ...s.tasks, [task.id]: task } })),
 }))
 
 export const isActive = (t: TaskInfo) => t.status === 'queued' || t.status === 'running'

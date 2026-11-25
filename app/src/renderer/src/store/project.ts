@@ -1,0 +1,82 @@
+// Current project + recent projects (read from the engine's projects folder).
+import { create } from 'zustand'
+import type { Project, TaskInfo } from '@streamcut/shared'
+import { useEngineStore } from './engine'
+
+const LAST_PROJECT_KEY = 'streamcut.lastProjectId'
+
+function remember(id: string | null): void {
+  try {
+    if (id) localStorage.setItem(LAST_PROJECT_KEY, id)
+    else localStorage.removeItem(LAST_PROJECT_KEY)
+  } catch {
+    // storage unavailable: not critical
+  }
+}
+
+export function lastProjectId(): string | null {
+  try {
+    return localStorage.getItem(LAST_PROJECT_KEY)
+  } catch {
+    return null
+  }
+}
+
+interface ProjectStore {
+  current: Project | null
+  recent: Project[]
+  /** Bumped on every reload so <img> re-fetches the poster. */
+  version: number
+  setCurrent(project: Project | null): void
+  open(id: string): Promise<void>
+  refresh(): Promise<void>
+  loadRecent(): Promise<void>
+}
+
+const client = () => useEngineStore.getState().client
+
+export const useProjectStore = create<ProjectStore>((set, get) => ({
+  current: null,
+  recent: [],
+  version: 0,
+  setCurrent: (project) => {
+    remember(project?.id ?? null)
+    set((s) => ({ current: project, version: s.version + 1 }))
+  },
+  open: async (id) => {
+    const c = client()
+    if (!c) return
+    get().setCurrent(await c.getProject(id))
+  },
+  refresh: async () => {
+    const c = client()
+    const id = get().current?.id
+    if (!c || !id) return
+    try {
+      const project = await c.getProject(id)
+      if (get().current?.id === id) set((s) => ({ current: project, version: s.version + 1 }))
+    } catch {
+      // project folder removed from disk
+      if (get().current?.id === id) get().setCurrent(null)
+    }
+  },
+  loadRecent: async () => {
+    const c = client()
+    if (!c) return
+    try {
+      set({ recent: await c.listProjects() })
+    } catch {
+      set({ recent: [] })
+    }
+  },
+}))
+
+export const isProjectReady = (p: Project | null | undefined) => p?.status === 'ready'
+
+/** Active pipeline task (download / import) of a project, if any. */
+export function selectProjectTask(tasks: Record<string, TaskInfo>, project: Project | null): TaskInfo | undefined {
+  if (!project) return undefined
+  const candidates = Object.values(tasks).filter((t) => t.ref === project.id)
+  if (project.task_id && tasks[project.task_id]) return tasks[project.task_id]
+  return candidates.sort((a, b) => b.created_at - a.created_at)[0]
+}
