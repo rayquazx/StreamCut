@@ -81,10 +81,11 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
     const c = client()
     const id = get().projectId
     if (!c || !id) return
-    const before = get().moments
+    const before = get().moments.find((m) => m.id === momentId)
+    if (!before) return
     // Optimistic update for instant UI feedback; rolled back on error.
     set({
-      moments: before.map((m) =>
+      moments: get().moments.map((m) =>
         m.id === momentId
           ? {
               ...m,
@@ -98,9 +99,14 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
     })
     try {
       const updated = await c.updateMoment(id, momentId, patch)
+      if (get().projectId !== id || currentId() !== id) return
       set((s) => ({ moments: s.moments.map((m) => (m.id === momentId ? updated : m)), error: null }))
     } catch (err) {
-      set({ moments: before, error: toUiError(err) })
+      if (get().projectId !== id || currentId() !== id) return
+      set((s) => ({
+        moments: s.moments.map((m) => (m.id === momentId ? before : m)),
+        error: toUiError(err),
+      }))
     }
   },
 
