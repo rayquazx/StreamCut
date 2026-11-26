@@ -3,6 +3,7 @@
 // - when a project's task finishes: reload that project (status, paths, poster)
 import { useEffect } from 'react'
 import { isActive, useEngineStore } from '../store/engine'
+import { EngineApiError } from '../api/engineClient'
 import { lastProjectId, useProjectStore } from '../store/project'
 
 export function useProjectSync(): void {
@@ -13,7 +14,8 @@ export function useProjectSync(): void {
     const store = useProjectStore.getState()
     void store.loadRecent()
     const id = store.current?.id ?? lastProjectId()
-    if (id) void store.open(id).catch(() => store.setCurrent(null))
+    // Forget the project only if it is really gone; transient errors keep it for the next try.
+    if (id) void store.open(id).catch((err) => err instanceof EngineApiError && err.code === 'project_not_found' && store.setCurrent(null))
   }, [client])
 
   useEffect(

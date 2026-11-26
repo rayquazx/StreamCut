@@ -73,14 +73,28 @@ def compute_signals(cols: Cols, cfg: dict[str, Any]) -> dict[str, np.ndarray]:
     n = len(next(iter(cols.values()))) if cols else 0
     speech = _rolling_max(cols.get("speech", np.zeros(n)), 1)
     out: dict[str, np.ndarray] = {}
+    talking = cols.get("speech", np.zeros(n)) > 0.3
     for name, spec in cfg.get("signals", {}).items():
         x = cols.get(spec["feature"], np.zeros(n)).astype(np.float32)
         lo, hi = float(spec["lo"]), float(spec["hi"])
+        summed = spec.get("agg") == "sum"
+        if summed:  # counts over the window; thresholds refer to the sum
+            w = int(spec.get("window", 0))
+            x = np.convolve(x, np.ones(2 * w + 1), mode="same").astype(np.float32)
+        if spec.get("adaptive") and n:
+            ref = x[talking] if spec.get("requires") == "speech" and talking.any() else x
+            p_lo, p_hi = (float(np.percentile(ref, q)) for q in spec["adaptive"])
+            if spec.get("kind") == "inverse":  # fire only on this stream's lowest values
+                hi, lo = min(hi, p_lo), min(lo, p_hi)
+                lo = min(lo, hi - 1e-3)
+            else:  # fire only on this stream's highest values
+                lo, hi = max(lo, p_lo), max(hi, p_hi)
+                hi = max(hi, lo + 1e-3)
         if spec.get("kind") == "inverse":
             x = -_rolling_max(-x, int(spec.get("window", 0)))  # rolling min keeps "sustained" low values
             v = 1.0 - np.clip((x - lo) / (hi - lo), 0, 1)
         else:
-            x = _rolling_max(x, int(spec.get("window", 0)))
+            x = x if summed else _rolling_max(x, int(spec.get("window", 0)))
             v = np.clip((x - lo) / (hi - lo), 0, 1)
         if spec.get("requires") == "speech":
             v = v * (speech > 0.3)
@@ -165,18 +179,39 @@ def _reason_label(template: str, name: str, cols: Cols, sig: np.ndarray, a: int,
     }
     if name == "profanity":
         values["count"] = str(max(int(np.sum(raw("kw_profanity"))), 1))
+    # "{count:всплеск|всплеска|всплесков}" -> Russian plural form for the count
+    template = _PLURAL.sub(lambda m: ru_plural(int(values[m.group(1)]), m.group(2).split("|")), template)
     return template.format(**values)
 
 
+_PLURAL = re.compile(r"\{(\w+):([^}]+)\}")
+
+
+def ru_plural(n: int, forms: list[str]) -> str:
+    """forms = [one, few, many]: 1 всплеск, 2 всплеска, 5 всплесков, 21 всплеск."""
+    if len(forms) != 3:
+        return forms[-1]
+    if n % 10 == 1 and n % 100 != 11:
+        return forms[0]
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return forms[1]
+    return forms[2]
+
+
 def score_window(
-    a: int, b: int, signals: dict[str, np.ndarray], weights: dict[str, dict[str, float]]
+    a: int, b: int, signals: dict[str, np.ndarray], weights: dict[str, dict[str, float]],
+    gates: dict[str, Any] | None = None,
 ) -> tuple[dict[str, float], dict[str, dict[str, float]]]:
     """Category totals and per-signal points: weight * strongest value inside [a, b)."""
     peak = {name: float(np.max(sig[a:b])) if b > a else 0.0 for name, sig in signals.items()}
     totals: dict[str, float] = {}
     parts: dict[str, dict[str, float]] = {}
     for cat, w in weights.items():
-        parts[cat] = {name: weight * peak.get(name, 0.0) for name, weight in w.items()}
+        factor = 1.0
+        if gates and cat in gates:
+            if max((peak.get(sig, 0.0) for sig in gates[cat]), default=0.0) < float(gates.get("min", 0.3)):
+                factor = float(gates.get("penalty", 0.4))
+        parts[cat] = {name: weight * peak.get(name, 0.0) * factor for name, weight in w.items()}
         totals[cat] = sum(parts[cat].values())
     return totals, parts
 
@@ -255,7 +290,7 @@ def build_moments(
 
         # 4. score + reasons
         a, b = int(start), max(int(np.ceil(end)), int(start) + 1)
-        totals, parts = score_window(a, b, signals, weights)
+        totals, parts = score_window(a, b, signals, weights, cfg.get("gates"))
         bonus = float(hook_cfg["bonus"]) if has_hook else 0.0
         scores = {c: int(round(min(100.0, v + bonus))) for c, v in totals.items()}
         primary = max(scores, key=lambda c: scores[c])

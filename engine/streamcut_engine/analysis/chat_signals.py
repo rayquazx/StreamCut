@@ -13,10 +13,18 @@ from .text import _window_mean
 def message_categories(comment: dict[str, Any], emotes: dict[str, set[str]]) -> set[str]:
     """Categories whose emotes appear in a message (each counted once per message)."""
     text = str(comment.get("text") or "")
-    names = set(comment.get("emotes") or []) | set(text.split())
+    tokens = text.split()
+    names = set(comment.get("emotes") or []) | set(tokens)
+    lowered = [t.lower() for t in tokens]
     found = set()
     for cat, dictionary in emotes.items():
-        if names & dictionary or any(e in text for e in dictionary if not e.isascii()):
+        prefixes = tuple(e[:-1].lower() for e in dictionary if e.endswith("*") and len(e) > 1)
+        emoji = [e for e in dictionary if not e.isascii() and not e.endswith("*") and not e.isalpha()]
+        if (
+            names & dictionary
+            or any(e in text for e in emoji)
+            or (prefixes and any(t.startswith(prefixes) for t in lowered))
+        ):
             found.add(cat)
     return found
 

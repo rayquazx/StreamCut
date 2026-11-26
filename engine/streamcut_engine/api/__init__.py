@@ -17,6 +17,7 @@ from ..analysis.moments import MomentService
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    ModelInfo,
     Moment,
     MomentPatch,
     MomentsResponse,
@@ -207,6 +208,43 @@ async def rescore_moments(project_id: str, body: RescoreRequest, request: Reques
 async def get_moment_thumb(project_id: str, moment_id: str, request: Request) -> FileResponse:
     path = await _moments(request).thumbnail(project_id, moment_id)
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
+
+# --- models ------------------------------------------------------------------
+
+
+@router.get("/models", response_model=list[ModelInfo], operation_id="listModels")
+async def list_models() -> list[ModelInfo]:
+    from ..models import CATALOG, is_installed
+
+    return [ModelInfo(id=m.id, kind=m.kind, approx_bytes=m.approx_bytes, installed=is_installed(m.id)) for m in CATALOG.values()]
+
+
+@router.post("/models/{model_id}/download", response_model=TaskInfo, operation_id="downloadModel")
+async def download_model(model_id: str, request: Request) -> TaskInfo:
+    """Fetch a model ahead of time (e.g. whisper-medium) with byte progress."""
+    from ..models import CATALOG, ensure_model
+    from ..schemas import TaskTransfer
+    from ..tasks import ThreadProgress
+
+    if model_id not in CATALOG:
+        raise EngineError("model_not_found", f"Unknown model {model_id}", 404)
+    manager = _tasks(request)
+    ref = f"model:{model_id}"
+    active = manager.find_active(ref)
+    if active:
+        return active
+
+    async def job(progress) -> None:
+        tp = ThreadProgress(progress)
+        progress(0.0, stage="models")
+
+        def cb(done: int, total: int | None) -> None:
+            tp(done / total if total else 0.0, stage="models", transfer=TaskTransfer(downloaded_bytes=done, total_bytes=total))
+
+        await run_in_thread(lambda cancel: ensure_model(model_id, cancel, cb))
+
+    return manager.submit("model_download", job, ref=ref)
 
 
 # --- tools -------------------------------------------------------------------

@@ -5,7 +5,14 @@ import {
   type DemoTaskRequest,
   type ErrorResponse,
   type HealthResponse,
+  type AnalysisStatus,
   type LinkInfo,
+  type ModelInfo,
+  type Moment,
+  type MomentPatch,
+  type MomentsResponse,
+  type RescoreRequest,
+  type WhisperModelName,
   type Project,
   type ProjectTaskResponse,
   type TaskInfo,
@@ -40,6 +47,14 @@ export interface EngineClient {
   posterUrl(id: string, version?: number): string
   toolsStatus(): Promise<ToolsStatus>
   updateYtdlp(): Promise<TaskInfo>
+  startAnalysis(id: string, model?: WhisperModelName): Promise<TaskInfo>
+  analysisStatus(id: string): Promise<AnalysisStatus>
+  listMoments(id: string): Promise<MomentsResponse>
+  updateMoment(id: string, momentId: string, patch: Partial<MomentPatch>): Promise<Moment>
+  rescoreMoments(id: string, req?: Partial<RescoreRequest>): Promise<MomentsResponse>
+  momentThumbUrl(id: string, momentId: string): string
+  listModels(): Promise<ModelInfo[]>
+  downloadModel(modelId: string): Promise<TaskInfo>
 }
 
 export function createEngineClient(baseUrl: string, token: string, fetchFn: typeof fetch = fetch): EngineClient {
@@ -81,5 +96,15 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
       `${baseUrl}${project(id)}/poster?token=${encodeURIComponent(token)}&v=${version}`,
     toolsStatus: () => request('GET', '/tools'),
     updateYtdlp: () => request('POST', '/tools/ytdlp/update'),
+    startAnalysis: (id, model) => request('POST', `${project(id)}/analysis`, model ? { model } : {}),
+    analysisStatus: (id) => request('GET', `${project(id)}/analysis`),
+    listMoments: (id) => request('GET', `${project(id)}/moments`),
+    updateMoment: (id, momentId, patch) =>
+      request('PATCH', `${project(id)}/moments/${encodeURIComponent(momentId)}`, patch),
+    rescoreMoments: (id, req = {}) => request('POST', `${project(id)}/moments/rescore`, req),
+    momentThumbUrl: (id, momentId) =>
+      `${baseUrl}${project(id)}/moments/${encodeURIComponent(momentId)}/thumb?token=${encodeURIComponent(token)}`,
+    listModels: () => request('GET', '/models'),
+    downloadModel: (modelId) => request('POST', `/models/${encodeURIComponent(modelId)}/download`),
   }
 }

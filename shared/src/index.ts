@@ -24,6 +24,16 @@ export type CreateFromUrlRequest = Schemas['CreateFromUrlRequest']
 export type CreateFromFileRequest = Schemas['CreateFromFileRequest']
 export type ToolsStatus = Schemas['ToolsStatus']
 export type ToolInfo = Schemas['ToolInfo']
+export type Moment = Schemas['Moment']
+export type MomentCategory = Schemas['MomentCategory']
+export type MomentReason = Schemas['MomentReason']
+export type MomentPatch = Schemas['MomentPatch']
+export type MomentsResponse = Schemas['MomentsResponse']
+export type RescoreRequest = Schemas['RescoreRequest']
+export type AnalysisStatus = Schemas['AnalysisStatus']
+export type ProjectAnalysis = Schemas['ProjectAnalysis']
+export type WhisperModelName = Schemas['WhisperModelName']
+export type ModelInfo = Schemas['ModelInfo']
 
 export type { components, paths, operations } from './api.gen'
 

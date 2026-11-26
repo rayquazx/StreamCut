@@ -92,7 +92,7 @@ class FakeEvents:
         n = int(np.ceil(len(samples) / SR))
         out = np.full((n, len(self.labels)), -10.0, dtype=np.float32)
         for s in range(n):
-            if np.abs(samples[s * SR : (s + 1) * SR]).max() > 0.4:
+            if np.sqrt(np.mean(samples[s * SR : (s + 1) * SR] ** 2)) > 0.3:  # loud seconds only
                 out[s, 0] = 5.0
         return out
 

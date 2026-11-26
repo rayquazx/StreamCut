@@ -1,0 +1,120 @@
+// streamcut-media:// — safe local video playback for the renderer.
+// URL: streamcut-media://project/<encoded project id>/video
+// The file path is never taken from the URL: main asks the engine for the
+// project and serves only that project's source video (with HTTP Range, so
+// <video> can seek). Anything else -> 403/404.
+import { createReadStream, statSync } from 'node:fs'
+import { extname } from 'node:path'
+import { Readable } from 'node:stream'
+import { SUPPORTED_VIDEO_EXTENSIONS } from '@streamcut/shared'
+
+export const MEDIA_SCHEME = 'streamcut-media'
+
+const MIME: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.mkv': 'video/x-matroska',
+  '.ts': 'video/mp2t',
+  '.m2ts': 'video/mp2t',
+  '.avi': 'video/x-msvideo',
+  '.flv': 'video/x-flv',
+}
+
+/** Project id from a media URL, or null if the URL is not an allowed shape. */
+export function parseMediaUrl(raw: string): string | null {
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return null
+  }
+  if (url.protocol !== `${MEDIA_SCHEME}:` || url.hostname !== 'project') return null
+  const parts = url.pathname.split('/').filter(Boolean)
+  if (parts.length !== 2 || parts[1] !== 'video') return null
+  let id: string
+  try {
+    id = decodeURIComponent(parts[0])
+  } catch {
+    return null
+  }
+  if (!id || id === '.' || id === '..' || /[\\/]/.test(id)) return null
+  return id
+}
+
+/** "bytes=a-b" -> inclusive [start, end] within size, or null for invalid/unsatisfiable. */
+export function parseRange(header: string | null, size: number): [number, number] | null {
+  if (!header) return null
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (!m || (m[1] === '' && m[2] === '')) return null
+  let start: number
+  let end: number
+  if (m[1] === '') {
+    const suffix = Number(m[2])
+    start = Math.max(0, size - suffix)
+    end = size - 1
+  } else {
+    start = Number(m[1])
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1)
+  }
+  if (start > end || start >= size) return null
+  return [start, end]
+}
+
+export function isPlayableVideo(path: string): boolean {
+  const ext = extname(path).toLowerCase().slice(1)
+  return (SUPPORTED_VIDEO_EXTENSIONS as readonly string[]).includes(ext)
+}
+
+export interface EngineAccess {
+  url: string | null
+  token: string | null
+}
+
+/** Absolute path of the project's video, asked from the engine (the source of truth). */
+async function projectVideoPath(engine: EngineAccess, id: string, fetchFn: typeof fetch): Promise<string | null> {
+  if (!engine.url || !engine.token) return null
+  const res = await fetchFn(`${engine.url}/projects/${encodeURIComponent(id)}`, {
+    headers: { 'X-Engine-Token': engine.token },
+  })
+  if (!res.ok) return null
+  const project = (await res.json()) as { dir: string; paths?: { video?: string | null } }
+  const video = project.paths?.video
+  if (!video) return null
+  // Relative paths live inside the project folder.
+  return /^([a-zA-Z]:[\\/]|[\\/])/.test(video) ? video : `${project.dir}/${video}`
+}
+
+export async function handleMediaRequest(
+  request: Request,
+  engine: EngineAccess,
+  fetchFn: typeof fetch = fetch,
+): Promise<Response> {
+  const id = parseMediaUrl(request.url)
+  if (!id) return new Response('forbidden', { status: 403 })
+  const path = await projectVideoPath(engine, id, fetchFn).catch(() => null)
+  if (!path || !isPlayableVideo(path)) return new Response('not found', { status: 404 })
+  let size: number
+  try {
+    size = statSync(path).size
+  } catch {
+    return new Response('not found', { status: 404 })
+  }
+  const type = MIME[extname(path).toLowerCase()] ?? 'application/octet-stream'
+  const rangeHeader = request.headers.get('range')
+  const range = parseRange(rangeHeader, size)
+  if (rangeHeader && !range) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
+  }
+  const [start, end] = range ?? [0, size - 1]
+  const body = Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream
+  return new Response(body, {
+    status: range ? 206 : 200,
+    headers: {
+      'Content-Type': type,
+      'Content-Length': String(end - start + 1),
+      'Accept-Ranges': 'bytes',
+      ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
+    },
+  })
+}

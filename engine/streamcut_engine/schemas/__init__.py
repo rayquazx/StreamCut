@@ -6,6 +6,7 @@ from typing import Annotated, Literal, Union
 from pydantic import BaseModel, Field
 
 from .source import (
+    ModelInfo,
     Moment,
     MomentCategory,
     MomentEdit,
@@ -82,6 +83,7 @@ WsServerMessage = Annotated[Union[WsHello, WsTaskUpdate], Field(discriminator="t
 WS_MODELS: list[type[BaseModel]] = [WsHello, WsTaskUpdate]
 
 __all__ = [
+    "ModelInfo",
     "Moment",
     "MomentCategory",
     "MomentEdit",

@@ -1,12 +1,18 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, shell } from 'electron'
 import { statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { SUPPORTED_VIDEO_EXTENSIONS } from '@streamcut/shared'
 import { EngineProcess, defaultPythonPath } from './engine'
 import { initLogger, log } from './logger'
+import { MEDIA_SCHEME, handleMediaRequest } from './media'
 import { IPC } from '../preload/api'
 
 const isDev = !app.isPackaged
+
+// Must run before app "ready": lets <video> stream and seek streamcut-media:// URLs.
+protocol.registerSchemesAsPrivileged([
+  { scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
+])
 let mainWindow: BrowserWindow | null = null
 
 function engineDir(): string {
@@ -104,6 +110,7 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   void app.whenReady().then(() => {
+    protocol.handle(MEDIA_SCHEME, (request) => handleMediaRequest(request, engine.getStatus()))
     log.info(`StreamCut ${app.getVersion()} starting (logs: ${logDir})`)
     createWindow()
     void engine.start()

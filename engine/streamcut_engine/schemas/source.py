@@ -259,6 +259,13 @@ class ProjectTaskResponse(BaseModel):
     task: TaskInfo
 
 
+class ModelInfo(BaseModel):
+    id: str = Field(description="whisper-small | whisper-medium | yamnet | sentiment")
+    kind: str
+    approx_bytes: int
+    installed: bool
+
+
 class ToolInfo(BaseModel):
     available: bool
     version: str | None = None

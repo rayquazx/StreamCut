@@ -55,8 +55,8 @@ def synthetic_timeline(with_chat: bool = True) -> dict:
     cols["loud_rel"][RAGE_T : RAGE_T + 3] = 16
     cols["sent_neg"][RAGE_T - 2 : RAGE_T + 4] = 0.9
     # sad: slow quiet speech + Sadge + sad words
-    cols["speech_rate"][SAD_T - 10 : SAD_T + 15] = 0.8
-    cols["loud_rel"][SAD_T - 10 : SAD_T + 15] = -9
+    cols["speech_rate"][SAD_T - 5 : SAD_T + 10] = 0.8  # rare for the stream (2.5 %)
+    cols["loud_rel"][SAD_T - 5 : SAD_T + 10] = -9
     if with_chat:
         cols["emote_sad"][SAD_T - 2 : SAD_T + 10] = 0.7
     cols["kw_sad"][SAD_T : SAD_T + 2] = 1
@@ -82,7 +82,7 @@ def test_categories_and_scores(cfg):
     assert sad.score >= 45
     labels = [r["label"] for r in funny.reasons]
     assert "Чат ×5 к среднему" in labels
-    assert any(label.startswith("Смех — 2") for label in labels)  # two separate laughter bursts
+    assert "Смех — 2 всплеска" in labels  # two separate laughter bursts, plural form
     assert sum(r["points"] for r in funny.reasons) == pytest.approx(funny.score, abs=2)
     assert {r["signal"] for r in rage.reasons} >= {"scream", "profanity"}
     assert any(r["label"] == "Мат — 6 раз" for r in rage.reasons)
@@ -156,3 +156,12 @@ def test_migrate_edits_follow_overlap():
     edits = {"funny-100": MomentEdit(selected=True, vote=1), "rage-300": MomentEdit(selected=True)}
     out = migrate_edits(old, new, edits)
     assert set(out) == {"funny-101"} and out["funny-101"].vote == 1
+
+
+def test_ru_plural():
+    from streamcut_engine.analysis.scoring import ru_plural
+
+    forms = ["всплеск", "всплеска", "всплесков"]
+    assert [ru_plural(n, forms) for n in (1, 2, 5, 11, 21, 22, 112)] == [
+        "всплеск", "всплеска", "всплесков", "всплесков", "всплеск", "всплеска", "всплесков",
+    ]

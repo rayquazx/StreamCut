@@ -4,15 +4,6 @@ import { RecentProjects } from './source/RecentProjects'
 import { useNavigation } from '../store/navigation'
 import { ScreenLayout, StubCard } from './ScreenLayout'
 
-export function MomentsScreen() {
-  const { t } = useTranslation()
-  return (
-    <ScreenLayout title={t('screens.moments.title')} subtitle={t('screens.moments.subtitle')} hint={t('screens.moments.hint')}>
-      <StubCard text={t('screens.moments.placeholder')} stage={3} />
-    </ScreenLayout>
-  )
-}
-
 export function CompositionScreen() {
   const { t } = useTranslation()
   const go = useNavigation((s) => s.go)

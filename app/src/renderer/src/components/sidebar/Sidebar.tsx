@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Clock, FolderOpen, Lock, Scissors, Settings } from 'lucide-react'
 import { useSourceStatus } from '../../hooks/useSourceStatus'
+import { isActive, useEngineStore } from '../../store/engine'
+import { useMomentsStore } from '../../store/moments'
 import { STEPS, stepOf, useNavigation, type Screen } from '../../store/navigation'
 import { isProjectReady, useProjectStore } from '../../store/project'
 import { cn } from '../ui'
@@ -16,6 +18,16 @@ export function Sidebar() {
   const project = useProjectStore((st) => st.current)
   const ready = isProjectReady(project)
   const sourceStatus = useSourceStatus()
+  const momentsCount = useMomentsStore((st) => (st.ready ? st.moments.length : null))
+  const selectedCount = useMomentsStore((st) => st.moments.filter((m) => m.selected).length)
+  const analysisTask = useEngineStore((st) =>
+    Object.values(st.tasks).find((x) => x.kind === 'analysis' && x.ref === project?.id && isActive(x)),
+  )
+  const momentsSub = analysisTask
+    ? t('momentsStep.analysing', { percent: Math.round(analysisTask.progress * 100) })
+    : momentsCount != null
+      ? t('momentsStep.summary', { count: momentsCount, selected: selectedCount })
+      : null
 
   return (
     <aside className="flex w-64 shrink-0 flex-col gap-4 border-r border-border bg-bg px-4 pb-4">
@@ -47,7 +59,12 @@ export function Sidebar() {
             const active = step === currentStep
             const locked = step !== 'source' && !ready
             const done = step === 'source' ? sourceStatus?.state === 'ready' : currentIndex > i
-            const sub = step === 'source' && sourceStatus ? t(`sourceStep.${sourceStatus.state}`, { percent: sourceStatus.percent ?? 0 }) : null
+            const sub =
+              step === 'source' && sourceStatus
+                ? t(`sourceStep.${sourceStatus.state}`, { percent: sourceStatus.percent ?? 0 })
+                : step === 'moments' && !locked
+                  ? momentsSub
+                  : null
             return (
               <li key={step}>
                 <button
@@ -72,7 +89,7 @@ export function Sidebar() {
                   <span className="flex min-w-0 flex-col">
                     <span>{t(`nav.${step}`)}</span>
                     {sub && (
-                      <span className="num truncate text-[11px] text-subtle" data-testid="source-step-status">
+                      <span className="num truncate text-[11px] text-subtle" data-testid={`${step}-step-status`}>
                         {sub}
                       </span>
                     )}

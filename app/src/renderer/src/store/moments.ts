@@ -1,0 +1,180 @@
+// Moments of the current project: list, filters, sorting, selection, edits.
+import { create } from 'zustand'
+import type { Moment, MomentCategory, MomentPatch, WhisperModelName } from '@streamcut/shared'
+import { toUiError, type UiError } from '../lib/errors'
+import { useEngineStore } from './engine'
+import { useProjectStore } from './project'
+
+export type CategoryFilter = 'all' | MomentCategory
+export type SortKey = 'score' | 'time' | 'duration'
+export const PAGE = 20
+export const CATEGORIES: MomentCategory[] = ['funny', 'rage', 'sad']
+
+interface MomentsStore {
+  projectId: string | null
+  moments: Moment[]
+  ready: boolean
+  hasChat: boolean
+  loading: boolean
+  error: UiError | null
+  filter: CategoryFilter
+  sort: SortKey
+  visible: number
+  activeId: string | null
+  busy: boolean
+  load(): Promise<void>
+  reset(): void
+  setFilter(f: CategoryFilter): void
+  setSort(s: SortKey): void
+  showMore(): void
+  setActive(id: string | null): void
+  patch(id: string, patch: Partial<MomentPatch>): Promise<void>
+  toggleSelected(id: string): Promise<void>
+  vote(id: string, value: -1 | 1): Promise<void>
+  rescore(): Promise<void>
+  startAnalysis(model?: WhisperModelName): Promise<void>
+}
+
+const client = () => useEngineStore.getState().client
+const currentId = () => useProjectStore.getState().current?.id ?? null
+
+export const useMomentsStore = create<MomentsStore>((set, get) => ({
+  projectId: null,
+  moments: [],
+  ready: false,
+  hasChat: false,
+  loading: false,
+  error: null,
+  filter: 'all',
+  sort: 'score',
+  visible: PAGE,
+  activeId: null,
+  busy: false,
+
+  load: async () => {
+    const c = client()
+    const id = currentId()
+    if (!c || !id) return
+    if (get().projectId !== id) get().reset()
+    set({ loading: true, projectId: id })
+    try {
+      const res = await c.listMoments(id)
+      if (currentId() !== id) return
+      const activeId = get().activeId && res.moments.some((m) => m.id === get().activeId) ? get().activeId : (res.moments[0]?.id ?? null)
+      set({ moments: res.moments, ready: res.ready, hasChat: res.has_chat, error: null, activeId })
+    } catch (err) {
+      set({ error: toUiError(err) })
+    } finally {
+      set({ loading: false })
+    }
+  },
+
+  reset: () =>
+    set({ projectId: null, moments: [], ready: false, hasChat: false, error: null, visible: PAGE, activeId: null, filter: 'all' }),
+
+  setFilter: (filter) => set({ filter, visible: PAGE }),
+  setSort: (sort) => set({ sort }),
+  showMore: () => set((s) => ({ visible: s.visible + PAGE })),
+  setActive: (activeId) => set({ activeId }),
+
+  patch: async (momentId, patch) => {
+    const c = client()
+    const id = get().projectId
+    if (!c || !id) return
+    const before = get().moments
+    // Optimistic update for instant UI feedback; rolled back on error.
+    set({
+      moments: before.map((m) =>
+        m.id === momentId
+          ? {
+              ...m,
+              ...(patch.selected != null ? { selected: patch.selected } : {}),
+              ...(patch.vote != null ? { vote: patch.vote } : {}),
+              ...(patch.start != null ? { start: patch.start, edited: true } : {}),
+              ...(patch.end != null ? { end: patch.end, edited: true } : {}),
+            }
+          : m,
+      ),
+    })
+    try {
+      const updated = await c.updateMoment(id, momentId, patch)
+      set((s) => ({ moments: s.moments.map((m) => (m.id === momentId ? updated : m)), error: null }))
+    } catch (err) {
+      set({ moments: before, error: toUiError(err) })
+    }
+  },
+
+  toggleSelected: async (momentId) => {
+    const m = get().moments.find((x) => x.id === momentId)
+    if (m) await get().patch(momentId, { selected: !m.selected })
+  },
+
+  vote: async (momentId, value) => {
+    const m = get().moments.find((x) => x.id === momentId)
+    if (m) await get().patch(momentId, { vote: m.vote === value ? 0 : value })
+  },
+
+  rescore: async () => {
+    const c = client()
+    const id = get().projectId ?? currentId()
+    if (!c || !id) return
+    set({ busy: true })
+    try {
+      const res = await c.rescoreMoments(id, {})
+      set({ moments: res.moments, ready: res.ready, hasChat: res.has_chat, error: null })
+    } catch (err) {
+      set({ error: toUiError(err) })
+    } finally {
+      set({ busy: false })
+    }
+  },
+
+  startAnalysis: async (model) => {
+    const c = client()
+    const id = currentId()
+    if (!c || !id) return
+    set({ busy: true, error: null })
+    try {
+      const task = await c.startAnalysis(id, model)
+      useEngineStore.getState().addTask(task)
+      void useProjectStore.getState().refresh()
+    } catch (err) {
+      set({ error: toUiError(err) })
+    } finally {
+      set({ busy: false })
+    }
+  },
+}))
+
+// --- selectors (pure, unit-tested) ---------------------------------------------
+
+export const duration = (m: Moment) => Math.max(0, m.end - m.start)
+
+export function filterAndSort(moments: Moment[], filter: CategoryFilter, sort: SortKey): Moment[] {
+  const list = filter === 'all' ? moments : moments.filter((m) => m.category === filter)
+  const by: Record<SortKey, (a: Moment, b: Moment) => number> = {
+    score: (a, b) => b.score - a.score || a.start - b.start,
+    time: (a, b) => a.start - b.start,
+    duration: (a, b) => duration(b) - duration(a) || b.score - a.score,
+  }
+  return [...list].sort(by[sort])
+}
+
+export function categoryCounts(moments: Moment[]): Record<CategoryFilter, number> {
+  const counts: Record<CategoryFilter, number> = { all: moments.length, funny: 0, rage: 0, sad: 0 }
+  for (const m of moments) counts[m.category]++
+  return counts
+}
+
+export interface SelectionSummary {
+  count: number
+  totalS: number
+  avgS: number
+  left: number
+}
+
+export function selectionSummary(moments: Moment[]): SelectionSummary {
+  const picked = moments.filter((m) => m.selected)
+  const totalS = picked.reduce((s, m) => s + duration(m), 0)
+  return { count: picked.length, totalS, avgS: picked.length ? totalS / picked.length : 0, left: moments.length - picked.length }
+}

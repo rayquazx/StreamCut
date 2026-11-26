@@ -25,3 +25,13 @@ describe('sourceStepStatus', () => {
   it('active status without a live task means interrupted', () =>
     expect(sourceStepStatus(makeProject({ status: 'downloading' }), undefined, null)).toEqual({ state: 'interrupted' }))
 })
+
+describe('selectProjectTask', () => {
+  it('ignores analysis tasks of the same project', async () => {
+    const { selectProjectTask } = await import('../store/project')
+    const project = makeProject({ status: 'ready' })
+    const tasks = { a: makeTask({ id: 'a', kind: 'analysis', ref: project.id }) }
+    expect(selectProjectTask(tasks, project)).toBeUndefined()
+    expect(sourceStepStatus(project, selectProjectTask(tasks, project), null)).toEqual({ state: 'ready' })
+  })
+})

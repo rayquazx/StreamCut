@@ -1,5 +1,6 @@
-# Chat emote dictionaries per moment category. Matching is case-sensitive for
-# emote names (Twitch/BTTV/7TV codes) and exact for emoji. Add freely.
+# Chat emote dictionaries per moment category. Emote codes (Twitch/BTTV/7TV) match
+# case-sensitively, emoji anywhere in the message. A trailing * matches any token
+# starting with it, case-insensitively (ахах* -> Ахахаха). Add freely.
 
 funny:
   - KEKW
@@ -14,6 +15,17 @@ funny:
   - xD
   - XD
   - Kappa
+  - DinoDance
+  - "))"
+  - ")))"
+  - "))))"
+  - "ахах*"
+  - "хаха*"
+  - "ору"
+  - "орнул*"
+  - "кек"
+  - "лол"
+  - "ржу"
   - "🤣"
   - "😂"
   - "😆"
@@ -30,6 +42,8 @@ rage:
   - NotLikeThis
   - ResidentSleeper
   - Kapp
+  - "бесит"
+  - "капец"
   - "😡"
   - "🤬"
   - "😤"
@@ -44,6 +58,11 @@ sad:
   - peepoSad
   - o7
   - F
+  - ":("
+  - "(("
+  - "((("
+  - "грустно"
+  - "жаль"
   - "😢"
   - "😭"
   - "💔"

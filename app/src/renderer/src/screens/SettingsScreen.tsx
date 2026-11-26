@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Download, Loader2, Play, RotateCw, X } from 'lucide-react'
 import type { TaskInfo, ToolsStatus } from '@streamcut/shared'
 import { errorText } from '../lib/errors'
+import { ModelCard } from './ModelCard'
 import { EngineApiError } from '../api/engineClient'
 import { Badge, Button, Card, CardTitle, ProgressBar, type BadgeTone } from '../components/ui'
 import { isActive, useEngineStore } from '../store/engine'
@@ -23,6 +24,7 @@ export function SettingsScreen() {
       <div className="grid gap-6 xl:grid-cols-2">
         <EngineDiagnostics />
         <ToolsCard />
+        <ModelCard />
         <StubCard text={t('screens.settings.placeholder')} stage={6} />
       </div>
     </ScreenLayout>

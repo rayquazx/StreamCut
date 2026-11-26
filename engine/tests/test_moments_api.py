@@ -94,3 +94,13 @@ def test_moment_thumbnail(analysed, projects_dir):
     r = c.get(f"/projects/{pid}/moments/{m['id']}/thumb")
     assert r.status_code == 200 and r.content[:2] == b"\xff\xd8"
     assert (projects_dir / pid / "analysis" / "thumbs" / f"{m['id']}.jpg").is_file()
+
+
+def test_models_catalog(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("STREAMCUT_MODELS_DIR", str(tmp_path / "models"))
+    body = client.get("/models").json()
+    ids = {m["id"]: m for m in body}
+    assert {"whisper-small", "whisper-medium", "yamnet", "sentiment"} <= ids.keys()
+    assert ids["whisper-medium"]["installed"] is False
+    assert ids["whisper-medium"]["approx_bytes"] > 1_000_000_000
+    assert client.post("/models/nope/download").status_code == 404
