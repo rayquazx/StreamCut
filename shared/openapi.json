@@ -73,6 +73,299 @@
         "title": "AnalysisStep",
         "type": "object"
       },
+      "AssetImport": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "banner",
+              "background",
+              "video"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "kind"
+        ],
+        "title": "AssetImport",
+        "type": "object"
+      },
+      "ClipComposition": {
+        "properties": {
+          "background": {
+            "default": "black",
+            "title": "Background",
+            "type": "string"
+          },
+          "banner": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "banner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banner Id"
+          },
+          "corner": {
+            "default": "tr",
+            "enum": [
+              "tl",
+              "tr",
+              "bl",
+              "br"
+            ],
+            "title": "Corner",
+            "type": "string"
+          },
+          "layout": {
+            "default": "clean",
+            "enum": [
+              "clean",
+              "split",
+              "pip"
+            ],
+            "title": "Layout",
+            "type": "string"
+          },
+          "pip_size": {
+            "default": 0.3,
+            "maximum": 0.6,
+            "minimum": 0.15,
+            "title": "Pip Size",
+            "type": "number"
+          },
+          "platform": {
+            "default": "tiktok",
+            "enum": [
+              "tiktok",
+              "reels",
+              "shorts"
+            ],
+            "title": "Platform",
+            "type": "string"
+          },
+          "ratio": {
+            "default": 0.65,
+            "maximum": 0.8,
+            "minimum": 0.2,
+            "title": "Ratio",
+            "type": "number"
+          },
+          "second_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Second Id"
+          },
+          "show_banner": {
+            "default": true,
+            "title": "Show Banner",
+            "type": "boolean"
+          },
+          "show_subtitle": {
+            "default": true,
+            "title": "Show Subtitle",
+            "type": "boolean"
+          },
+          "show_zones": {
+            "default": true,
+            "title": "Show Zones",
+            "type": "boolean"
+          },
+          "subtitle": {
+            "$ref": "#/components/schemas/Point"
+          }
+        },
+        "title": "ClipComposition",
+        "type": "object"
+      },
+      "Composition": {
+        "properties": {
+          "clips": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ClipComposition"
+            },
+            "title": "Clips",
+            "type": "object"
+          },
+          "default_banner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Banner Id"
+          },
+          "frame": {
+            "$ref": "#/components/schemas/FrameSize"
+          }
+        },
+        "title": "Composition",
+        "type": "object"
+      },
+      "CompositionAsset": {
+        "properties": {
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "banner",
+              "background",
+              "video"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "width",
+          "height"
+        ],
+        "title": "CompositionAsset",
+        "type": "object"
+      },
+      "CompositionPatch": {
+        "properties": {
+          "clips": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ClipComposition"
+            },
+            "title": "Clips",
+            "type": "object"
+          },
+          "default_banner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Banner Id"
+          },
+          "frame": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrameSize"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "CompositionPatch",
+        "type": "object"
+      },
+      "CompositionPreview": {
+        "properties": {
+          "banner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rect"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "caption": {
+            "title": "Caption",
+            "type": "string"
+          },
+          "face": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Face"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "image": {
+            "title": "Image",
+            "type": "string"
+          },
+          "second_crop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rect"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_crop": {
+            "$ref": "#/components/schemas/Rect"
+          },
+          "subtitle": {
+            "$ref": "#/components/schemas/Rect"
+          },
+          "warning": {
+            "title": "Warning",
+            "type": "boolean"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/Rect"
+            },
+            "title": "Zones",
+            "type": "array"
+          }
+        },
+        "required": [
+          "image",
+          "source_crop",
+          "second_crop",
+          "subtitle",
+          "face",
+          "caption",
+          "zones",
+          "banner",
+          "warning"
+        ],
+        "title": "CompositionPreview",
+        "type": "object"
+      },
       "CreateFromFileRequest": {
         "properties": {
           "path": {
@@ -175,6 +468,67 @@
           "message"
         ],
         "title": "ErrorResponse",
+        "type": "object"
+      },
+      "Face": {
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "height": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Height",
+            "type": "number"
+          },
+          "width": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height",
+          "confidence"
+        ],
+        "title": "Face",
+        "type": "object"
+      },
+      "FrameSize": {
+        "properties": {
+          "height": {
+            "default": 1920,
+            "maximum": 8192.0,
+            "minimum": 64.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "width": {
+            "default": 1080,
+            "maximum": 8192.0,
+            "minimum": 64.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "title": "FrameSize",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -626,6 +980,66 @@
         "title": "Platform",
         "type": "string"
       },
+      "Point": {
+        "properties": {
+          "x": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "Point",
+        "type": "object"
+      },
+      "PreviewRequest": {
+        "properties": {
+          "banner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banner Id"
+          },
+          "clip": {
+            "$ref": "#/components/schemas/ClipComposition"
+          },
+          "frame": {
+            "$ref": "#/components/schemas/FrameSize"
+          },
+          "moment_id": {
+            "title": "Moment Id",
+            "type": "string"
+          },
+          "time": {
+            "minimum": 0.0,
+            "title": "Time",
+            "type": "number"
+          }
+        },
+        "required": [
+          "moment_id",
+          "time",
+          "frame",
+          "clip"
+        ],
+        "title": "PreviewRequest",
+        "type": "object"
+      },
       "ProbeLinkRequest": {
         "properties": {
           "url": {
@@ -647,6 +1061,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ProjectAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "composition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Composition"
               },
               {
                 "type": "null"
@@ -1178,6 +1602,42 @@
           "height"
         ],
         "title": "QualityOption",
+        "type": "object"
+      },
+      "Rect": {
+        "properties": {
+          "height": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Height",
+            "type": "number"
+          },
+          "width": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "Rect",
         "type": "object"
       },
       "RescoreRequest": {
@@ -2599,6 +3059,373 @@
           }
         },
         "summary": "Start Analysis"
+      }
+    },
+    "/projects/{project_id}/composition": {
+      "get": {
+        "operationId": "get_composition_projects__project_id__composition_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Composition"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Composition"
+      },
+      "patch": {
+        "operationId": "patch_composition_projects__project_id__composition_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompositionPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Composition"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Patch Composition"
+      }
+    },
+    "/projects/{project_id}/composition/assets": {
+      "get": {
+        "operationId": "list_assets_projects__project_id__composition_assets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CompositionAsset"
+                  },
+                  "title": "Response List Assets Projects  Project Id  Composition Assets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Assets"
+      },
+      "post": {
+        "operationId": "import_asset_projects__project_id__composition_assets_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompositionAsset"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Asset"
+      }
+    },
+    "/projects/{project_id}/composition/assets/{asset_id}": {
+      "get": {
+        "operationId": "read_asset_projects__project_id__composition_assets__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Asset"
+      }
+    },
+    "/projects/{project_id}/composition/preview": {
+      "post": {
+        "operationId": "preview_projects__project_id__composition_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompositionPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview"
       }
     },
     "/projects/{project_id}/moments": {

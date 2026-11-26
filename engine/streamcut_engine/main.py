@@ -8,14 +8,15 @@ from pathlib import Path
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic.json_schema import models_json_schema
 
 from . import __version__
 from .analysis.moments import MomentService
 from .analysis.pipeline import AnalysisEngines, AnalysisService, default_engines
-from .api import router, ws_router
+from .api import require_token, router, ws_router
+from .api.composition import router as composition_router
 from .config import default_projects_dir
 from .errors import EngineError, engine_error_handler
 from .schemas import WS_MODELS
@@ -61,6 +62,7 @@ def create_app(
     )
     app.add_exception_handler(EngineError, engine_error_handler)
     app.include_router(router)
+    app.include_router(composition_router, dependencies=[Depends(require_token)])
     app.include_router(ws_router)
 
     def openapi() -> dict[str, Any]:

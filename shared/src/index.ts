@@ -3,6 +3,15 @@ import type { components } from './api.gen'
 
 type Schemas = components['schemas']
 
+export type Composition = Schemas['Composition']
+export type CompositionPatch = Schemas['CompositionPatch']
+export type ClipComposition = Schemas['ClipComposition']
+export type FrameSize = Schemas['FrameSize']
+export type CompositionAsset = Schemas['CompositionAsset']
+export type AssetImport = Schemas['AssetImport']
+export type PreviewRequest = Schemas['PreviewRequest']
+export type CompositionPreview = Schemas['CompositionPreview']
+
 export type HealthResponse = Schemas['HealthResponse']
 export type TaskInfo = Schemas['TaskInfo']
 export type TaskStatus = Schemas['TaskStatus']

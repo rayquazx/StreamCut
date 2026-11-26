@@ -11,9 +11,11 @@ import logging
 import os
 import re
 import time
+from threading import RLock
 from pathlib import Path
 
 from ..errors import EngineError
+from ..schemas.composition import Composition, CompositionPatch
 from ..schemas import AnalysisState, Project, ProjectMetadata, ProjectSource, ProjectStatus
 
 log = logging.getLogger(__name__)
@@ -39,6 +41,7 @@ def sanitize_name(name: str) -> str:
 class ProjectStore:
     def __init__(self, root: Path) -> None:
         self.root = root
+        self._write_lock = RLock()
 
     # --- paths -------------------------------------------------------------
     def project_dir(self, project_id: str) -> Path:
@@ -86,6 +89,26 @@ class ProjectStore:
         return project
 
     def save(self, project: Project, touch: bool = True) -> Project:
+        with self._write_lock:
+            # A background task can hold a project loaded before the latest editor save.
+            if (self.project_dir(project.id) / PROJECT_FILE).is_file():
+                project.composition = self.load(project.id).composition
+            return self._write(project, touch)
+
+    def update_composition(self, project_id: str, patch: CompositionPatch) -> Composition:
+        with self._write_lock:
+            project = self.load(project_id)
+            state = project.composition or Composition()
+            if patch.frame:
+                state.frame = patch.frame
+            if "default_banner_id" in patch.model_fields_set:
+                state.default_banner_id = patch.default_banner_id
+            state.clips.update(patch.clips)
+            project.composition = state
+            self._write(project, True)
+            return state
+
+    def _write(self, project: Project, touch: bool) -> Project:
         if touch:
             project.updated_at = time.time()
         folder = self.project_dir(project.id)

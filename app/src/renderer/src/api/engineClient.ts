@@ -1,5 +1,7 @@
 // Typed REST client for the engine. Types come from the shared contract.
 import {
+  type Composition, type CompositionPatch, type CompositionAsset, type AssetImport,
+  type PreviewRequest, type CompositionPreview,
   ENGINE_TOKEN_HEADER,
   type CreateFromUrlRequest,
   type DemoTaskRequest,
@@ -33,6 +35,12 @@ export class EngineApiError extends Error {
 }
 
 export interface EngineClient {
+  composition(id: string): Promise<Composition>
+  saveComposition(id: string, patch: CompositionPatch): Promise<Composition>
+  assets(id: string): Promise<CompositionAsset[]>
+  importAsset(id: string, body: AssetImport): Promise<CompositionAsset>
+  assetUrl(id: string, asset: string): string
+  preview(id: string, body: PreviewRequest, signal?: AbortSignal): Promise<CompositionPreview>
   health(): Promise<HealthResponse>
   listTasks(): Promise<TaskInfo[]>
   startDemoTask(req?: Partial<DemoTaskRequest>): Promise<TaskInfo>
@@ -58,10 +66,11 @@ export interface EngineClient {
 }
 
 export function createEngineClient(baseUrl: string, token: string, fetchFn: typeof fetch = fetch): EngineClient {
-  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     let res: Response
     try {
       res = await fetchFn(`${baseUrl}${path}`, {
+        signal,
         method,
         headers: {
           [ENGINE_TOKEN_HEADER]: token,
@@ -80,8 +89,15 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
   }
 
   const project = (id: string) => `/projects/${encodeURIComponent(id)}`
+  const composition = (id: string) => `${project(id)}/composition`
 
   return {
+    composition: (id) => request('GET', composition(id)),
+    saveComposition: (id, patch) => request('PATCH', composition(id), patch),
+    assets: (id) => request('GET', composition(id) + '/assets'),
+    importAsset: (id, body) => request('POST', composition(id) + '/assets', body),
+    assetUrl: (id, asset) => `${baseUrl}${composition(id)}/assets/${encodeURIComponent(asset)}?token=${encodeURIComponent(token)}`,
+    preview: (id, body, signal) => request('POST', composition(id) + '/preview', body, signal),
     health: () => request('GET', '/health'),
     listTasks: () => request('GET', '/tasks'),
     startDemoTask: (req = {}) => request('POST', '/tasks/demo', req),

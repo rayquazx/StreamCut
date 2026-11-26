@@ -144,6 +144,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/composition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Composition */
+        get: operations["get_composition_projects__project_id__composition_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Composition */
+        patch: operations["patch_composition_projects__project_id__composition_patch"];
+        trace?: never;
+    };
+    "/projects/{project_id}/composition/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Assets */
+        get: operations["list_assets_projects__project_id__composition_assets_get"];
+        put?: never;
+        /** Import Asset */
+        post: operations["import_asset_projects__project_id__composition_assets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/composition/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Asset */
+        get: operations["read_asset_projects__project_id__composition_assets__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/composition/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_projects__project_id__composition_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/moments": {
         parameters: {
             query?: never;
@@ -388,6 +458,125 @@ export interface components {
              */
             name: string;
         };
+        /** AssetImport */
+        AssetImport: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "banner" | "background" | "video";
+            /** Path */
+            path: string;
+        };
+        /** ClipComposition */
+        ClipComposition: {
+            /**
+             * Background
+             * @default black
+             */
+            background: string;
+            banner?: components["schemas"]["Point"];
+            /** Banner Id */
+            banner_id?: string | null;
+            /**
+             * Corner
+             * @default tr
+             * @enum {string}
+             */
+            corner: "tl" | "tr" | "bl" | "br";
+            /**
+             * Layout
+             * @default clean
+             * @enum {string}
+             */
+            layout: "clean" | "split" | "pip";
+            /**
+             * Pip Size
+             * @default 0.3
+             */
+            pip_size: number;
+            /**
+             * Platform
+             * @default tiktok
+             * @enum {string}
+             */
+            platform: "tiktok" | "reels" | "shorts";
+            /**
+             * Ratio
+             * @default 0.65
+             */
+            ratio: number;
+            /** Second Id */
+            second_id?: string | null;
+            /**
+             * Show Banner
+             * @default true
+             */
+            show_banner: boolean;
+            /**
+             * Show Subtitle
+             * @default true
+             */
+            show_subtitle: boolean;
+            /**
+             * Show Zones
+             * @default true
+             */
+            show_zones: boolean;
+            subtitle?: components["schemas"]["Point"];
+        };
+        /** Composition */
+        Composition: {
+            /** Clips */
+            clips?: {
+                [key: string]: components["schemas"]["ClipComposition"];
+            };
+            /** Default Banner Id */
+            default_banner_id?: string | null;
+            frame?: components["schemas"]["FrameSize"];
+        };
+        /** CompositionAsset */
+        CompositionAsset: {
+            /** Height */
+            height: number;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "banner" | "background" | "video";
+            /** Name */
+            name: string;
+            /** Width */
+            width: number;
+        };
+        /** CompositionPatch */
+        CompositionPatch: {
+            /** Clips */
+            clips?: {
+                [key: string]: components["schemas"]["ClipComposition"];
+            };
+            /** Default Banner Id */
+            default_banner_id?: string | null;
+            frame?: components["schemas"]["FrameSize"] | null;
+        };
+        /** CompositionPreview */
+        CompositionPreview: {
+            banner: components["schemas"]["Rect"] | null;
+            /** Caption */
+            caption: string;
+            face: components["schemas"]["Face"] | null;
+            /** Image */
+            image: string;
+            second_crop: components["schemas"]["Rect"] | null;
+            source_crop: components["schemas"]["Rect"];
+            subtitle: components["schemas"]["Rect"];
+            /** Warning */
+            warning: boolean;
+            /** Zones */
+            zones: components["schemas"]["Rect"][];
+        };
         /** CreateFromFileRequest */
         CreateFromFileRequest: {
             /** Path */
@@ -431,6 +620,32 @@ export interface components {
             params?: {
                 [key: string]: string | number;
             };
+        };
+        /** Face */
+        Face: {
+            /** Confidence */
+            confidence: number;
+            /** Height */
+            height: number;
+            /** Width */
+            width: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** FrameSize */
+        FrameSize: {
+            /**
+             * Height
+             * @default 1920
+             */
+            height: number;
+            /**
+             * Width
+             * @default 1080
+             */
+            width: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -626,6 +841,24 @@ export interface components {
          * @enum {string}
          */
         Platform: "twitch" | "youtube" | "kick";
+        /** Point */
+        Point: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** PreviewRequest */
+        PreviewRequest: {
+            /** Banner Id */
+            banner_id?: string | null;
+            clip: components["schemas"]["ClipComposition"];
+            frame: components["schemas"]["FrameSize"];
+            /** Moment Id */
+            moment_id: string;
+            /** Time */
+            time: number;
+        };
         /** ProbeLinkRequest */
         ProbeLinkRequest: {
             /** Url */
@@ -634,6 +867,7 @@ export interface components {
         /** Project */
         Project: {
             analysis?: components["schemas"]["ProjectAnalysis"] | null;
+            composition?: components["schemas"]["Composition"] | null;
             /** Created At */
             created_at: number;
             /**
@@ -803,6 +1037,17 @@ export interface components {
              * @default false
              */
             size_is_approx: boolean;
+        };
+        /** Rect */
+        Rect: {
+            /** Height */
+            height: number;
+            /** Width */
+            width: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** RescoreRequest */
         RescoreRequest: {
@@ -1762,6 +2007,217 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_composition_projects__project_id__composition_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Composition"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_composition_projects__project_id__composition_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompositionPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Composition"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_assets_projects__project_id__composition_assets_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompositionAsset"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_asset_projects__project_id__composition_assets_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompositionAsset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_asset_projects__project_id__composition_assets__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_projects__project_id__composition_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompositionPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

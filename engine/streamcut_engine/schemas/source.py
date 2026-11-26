@@ -6,6 +6,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
+from .composition import Composition
 from .tasks import TaskInfo
 
 
@@ -161,6 +162,7 @@ class MomentEdit(BaseModel):
 
 
 class Project(BaseModel):
+    composition: Composition | None = None
     schema_version: int = 1
     id: str = Field(description="Project folder name")
     name: str

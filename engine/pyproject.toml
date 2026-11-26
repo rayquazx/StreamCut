@@ -19,6 +19,8 @@ dependencies = [
     "onnxruntime>=1.20",
     "tokenizers>=0.20",
     "numpy>=1.26",
+    "opencv-python-headless>=4.10,<5",
+    "av>=12",
     "PyYAML>=6",
 ]
 
