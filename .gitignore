@@ -30,3 +30,10 @@ logs/
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+
+# Export test-run artifacts (real exports live outside the repo)
+report.json
+export.json
+
+# Personal notes not related to the project
+codex-skills-inventory.md
