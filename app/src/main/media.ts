@@ -1,5 +1,6 @@
 // streamcut-media:// — safe local video playback for the renderer.
 // URL: streamcut-media://project/<encoded project id>/video
+//      streamcut-media://project/<id>/proxy/<moment id>/<proxy key>   (editor preview)
 // The file path is never taken from the URL: main asks the engine for the
 // project and serves only that project's source video (with HTTP Range, so
 // <video> can seek). Anything else -> 403/404.
@@ -21,8 +22,19 @@ const MIME: Record<string, string> = {
   '.flv': 'video/x-flv',
 }
 
-/** Project id from a media URL, or null if the URL is not an allowed shape. */
+export type MediaTarget = { id: string; kind: 'video' } | { id: string; kind: 'proxy'; momentId: string; key: string }
+
+// moment ids and proxy keys are plain tokens (e.g. "funny-111", 16 hex chars)
+const SAFE_PART = /^[A-Za-z0-9_-]{1,80}$/
+
+/** Project id from a media URL of the source video, or null if the URL is not an allowed shape. */
 export function parseMediaUrl(raw: string): string | null {
+  const target = parseMediaTarget(raw)
+  return target?.kind === 'video' ? target.id : null
+}
+
+/** What a media URL asks for (source video or an editor proxy), or null if it is not an allowed shape. */
+export function parseMediaTarget(raw: string): MediaTarget | null {
   let url: URL
   try {
     url = new URL(raw)
@@ -31,7 +43,9 @@ export function parseMediaUrl(raw: string): string | null {
   }
   if (url.protocol !== `${MEDIA_SCHEME}:` || url.hostname !== 'project') return null
   const parts = url.pathname.split('/').filter(Boolean)
-  if (parts.length !== 2 || parts[1] !== 'video') return null
+  const isVideo = parts.length === 2 && parts[1] === 'video'
+  const isProxy = parts.length === 4 && parts[1] === 'proxy' && SAFE_PART.test(parts[2]) && SAFE_PART.test(parts[3])
+  if (!isVideo && !isProxy) return null
   let id: string
   try {
     id = decodeURIComponent(parts[0])
@@ -39,7 +53,7 @@ export function parseMediaUrl(raw: string): string | null {
     return null
   }
   if (!id || id === '.' || id === '..' || /[\\/]/.test(id)) return null
-  return id
+  return isVideo ? { id, kind: 'video' } : { id, kind: 'proxy', momentId: parts[2], key: parts[3] }
 }
 
 /** "bytes=a-b" -> inclusive [start, end] within size, or null for invalid/unsatisfiable. */
@@ -71,14 +85,15 @@ export interface EngineAccess {
   token: string | null
 }
 
-/** Absolute path of the project's video, asked from the engine (the source of truth). */
-async function projectVideoPath(engine: EngineAccess, id: string, fetchFn: typeof fetch): Promise<string | null> {
+/** Absolute path of the requested file, from the project the engine reports (the source of truth). */
+async function targetPath(engine: EngineAccess, target: MediaTarget, fetchFn: typeof fetch): Promise<string | null> {
   if (!engine.url || !engine.token) return null
-  const res = await fetchFn(`${engine.url}/projects/${encodeURIComponent(id)}`, {
+  const res = await fetchFn(`${engine.url}/projects/${encodeURIComponent(target.id)}`, {
     headers: { 'X-Engine-Token': engine.token },
   })
   if (!res.ok) return null
   const project = (await res.json()) as { dir: string; paths?: { video?: string | null } }
+  if (target.kind === 'proxy') return `${project.dir}/analysis/proxies/${target.momentId}-${target.key}.mp4`
   const video = project.paths?.video
   if (!video) return null
   // Relative paths live inside the project folder.
@@ -90,9 +105,9 @@ export async function handleMediaRequest(
   engine: EngineAccess,
   fetchFn: typeof fetch = fetch,
 ): Promise<Response> {
-  const id = parseMediaUrl(request.url)
-  if (!id) return new Response('forbidden', { status: 403 })
-  const path = await projectVideoPath(engine, id, fetchFn).catch(() => null)
+  const target = parseMediaTarget(request.url)
+  if (!target) return new Response('forbidden', { status: 403 })
+  const path = await targetPath(engine, target, fetchFn).catch(() => null)
   if (!path || !isPlayableVideo(path)) return new Response('not found', { status: 404 })
   let size: number
   try {

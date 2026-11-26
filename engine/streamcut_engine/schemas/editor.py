@@ -1,0 +1,115 @@
+"""Stage 5: subtitles and the clip editor. Times are absolute seconds of the source video."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from .composition import FrameFormat, OverlayBox, SafeZone, SafeZoneWarning
+
+Animation = Literal["none", "karaoke", "highlight", "pop", "word", "bounce"]
+
+
+class SubWord(BaseModel):
+    w: str = Field(min_length=1)
+    s: float
+    e: float
+    accent: bool = False
+
+
+class Cue(BaseModel):
+    """One subtitle phrase (2-4 words on screen)."""
+
+    id: str
+    start: float
+    end: float
+    words: list[SubWord]
+
+
+class TimeRange(BaseModel):
+    start: float
+    end: float
+
+
+class SubtitleStyle(BaseModel):
+    id: str
+    name: str
+    font: str = Field(description="Font family / full name as libass sees it")
+    bold: bool = False
+    size: float = Field(default=6.0, ge=2, le=20, description="% of the frame height")
+    color: str = "#FFFFFF"
+    accent_color: str = "#FACC15"
+    outline_color: str = "#000000"
+    outline: float = Field(default=0, ge=0, le=20, description="% of the font size")
+    shadow: float = Field(default=0, ge=0, le=20, description="% of the font size")
+    shadow_color: str = "#000000"
+    box: bool = Field(default=False, description="Opaque box behind the text")
+    box_color: str = "#000000"
+    glow: float = Field(default=0, ge=0, le=20, description="Blur of the outline (neon)")
+    uppercase: bool = False
+    italic: bool = False
+    animation: Animation = "none"
+    words_per_line: int = Field(default=3, ge=2, le=4)
+
+
+class StyleOverrides(BaseModel):
+    """User tweaks on top of the chosen style (null = keep the style's value)."""
+
+    size: float | None = Field(default=None, ge=2, le=20)
+    color: str | None = None
+    accent_color: str | None = None
+    uppercase: bool | None = None
+    words_per_line: int | None = Field(default=None, ge=2, le=4)
+
+
+class ClipEdit(BaseModel):
+    """Editor changes of one clip, kept in project.json -> clip_edits[moment_id]."""
+
+    cues: list[Cue] | None = Field(default=None, description="Edited phrases; null = built from the transcript")
+    style_id: str | None = Field(default=None, description="null = batch default style")
+    style: StyleOverrides = Field(default_factory=StyleOverrides)
+    cuts: list[TimeRange] = Field(default_factory=list, description="Removed parts (source seconds)")
+    banner_range: TimeRange | None = Field(default=None, description="Banner visibility (source seconds); null = whole clip")
+
+
+class ProxyState(BaseModel):
+    key: str
+    ready: bool
+    task_id: str | None = None
+
+
+class ClipEditView(BaseModel):
+    """Everything the editor needs for one clip."""
+
+    moment_id: str
+    start: float = Field(description="Clip bounds in source seconds (trim)")
+    end: float
+    auto_start: float
+    auto_end: float
+    duration: float = Field(description="Output duration after cuts")
+    segments: list[TimeRange] = Field(description="Kept parts in source seconds")
+    edit: ClipEdit
+    cues: list[Cue] = Field(description="Effective phrases")
+    style: SubtitleStyle = Field(description="Effective style (with overrides)")
+    frame: FrameFormat
+    subtitles: OverlayBox | None
+    banner: OverlayBox | None
+    banner_url_name: str | None = Field(default=None, description="Banner asset file name, if any")
+    warnings: list[SafeZoneWarning]
+    zones: list[SafeZone]
+    proxy: ProxyState
+    has_transcript: bool
+
+
+class ClipEditPut(BaseModel):
+    """Save editor changes; start/end update the moment bounds (same as on the Moments screen)."""
+
+    edit: ClipEdit
+    start: float | None = None
+    end: float | None = None
+
+
+class FontInfo(BaseModel):
+    name: str = Field(description="Name used in ASS (lowercase for JASSUB lookup)")
+    file: str

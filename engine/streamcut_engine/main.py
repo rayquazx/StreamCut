@@ -16,6 +16,7 @@ from . import __version__
 from .analysis.moments import MomentService
 from .composition.faces import FaceDetector
 from .composition.service import CompositionService, default_detector
+from .editor.service import EditorService
 from .analysis.pipeline import AnalysisEngines, AnalysisService, default_engines
 from .api import router, ws_router
 from .config import default_projects_dir
@@ -55,6 +56,7 @@ def create_app(
     app.state.source = SourceService(app.state.projects, app.state.tasks)
     app.state.moments = MomentService(app.state.projects)
     app.state.composition = CompositionService(app.state.projects, app.state.moments, face_detector)
+    app.state.editor = EditorService(app.state.projects, app.state.moments, app.state.composition, app.state.tasks)
     app.state.analysis = AnalysisService(app.state.projects, app.state.tasks, app.state.moments, analysis_engines)
 
     app.add_middleware(

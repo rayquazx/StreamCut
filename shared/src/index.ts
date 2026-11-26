@@ -48,6 +48,17 @@ export type SafeZoneWarning = Schemas['SafeZoneWarning']
 export type SafeZonesConfig = Schemas['SafeZonesConfig']
 export type Background = Schemas['Background']
 export type BannerInfo = Schemas['BannerInfo']
+// stage 5: subtitles + clip editor
+export type SubWord = Schemas['SubWord']
+export type Cue = Schemas['Cue']
+export type TimeRange = Schemas['TimeRange']
+export type SubtitleStyle = Schemas['SubtitleStyle']
+export type StyleOverrides = Schemas['StyleOverrides']
+export type ClipEdit = Schemas['ClipEdit']
+export type ClipEditPut = Schemas['ClipEditPut']
+export type ClipEditView = Schemas['ClipEditView']
+export type ProxyState = Schemas['ProxyState']
+export type FontInfo = Schemas['FontInfo']
 
 export type { components, paths, operations } from './api.gen'
 

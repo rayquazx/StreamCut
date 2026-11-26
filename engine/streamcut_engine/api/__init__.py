@@ -9,7 +9,7 @@ import secrets
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, Query, Request, WebSocket, WebSocketDisconnect, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 
 from .. import __version__
 from ..errors import EngineError
@@ -17,9 +17,15 @@ from ..analysis.moments import MomentService
 from ..composition import assets as comp_assets
 from ..composition import safezones as comp_safezones
 from ..composition.service import CompositionService
+from ..editor.service import EditorService
+from ..subtitles import styles as sub_styles
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    ClipEditPut,
+    ClipEditView,
+    FontInfo,
+    SubtitleStyle,
     AssetUpload,
     Background,
     BannerInfo,
@@ -272,9 +278,10 @@ async def autocrop_clip(project_id: str, moment_id: str, request: Request) -> Cl
     operation_id="getClipPreview",
 )
 async def get_clip_preview(
-    project_id: str, moment_id: str, request: Request, t: float = 0.0, banner: bool = False
+    project_id: str, moment_id: str, request: Request, t: float = 0.0, banner: bool = False, subtitles: bool = False
 ) -> FileResponse:
-    path = await _composition(request).preview(project_id, moment_id, max(t, 0.0), banner)
+    """One composed frame at t (output seconds). Overlays are drawn by the app on top unless asked for here."""
+    path = await _composition(request).preview(project_id, moment_id, max(t, 0.0), banner, subtitles)
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
 
@@ -315,6 +322,69 @@ async def upload_banner(project_id: str, body: AssetUpload, request: Request, mo
 )
 async def get_project_asset(project_id: str, name: str, request: Request) -> FileResponse:
     return FileResponse(_composition(request).asset_path(project_id, name), headers={"Cache-Control": "max-age=3600"})
+
+
+# --- editor (stage 5) -------------------------------------------------------------
+
+
+def _editor(request: Request) -> EditorService:
+    return request.app.state.editor
+
+
+@router.get("/subtitle-styles", response_model=list[SubtitleStyle], operation_id="listSubtitleStyles")
+async def list_subtitle_styles() -> list[SubtitleStyle]:
+    return sub_styles.list_styles()
+
+
+@router.get("/fonts", response_model=list[FontInfo], operation_id="listFonts")
+async def list_fonts() -> list[FontInfo]:
+    """Bundled fonts (Cyrillic): the editor preview loads the same files libass uses for the export."""
+    return sub_styles.list_fonts()
+
+
+@router.get(
+    "/fonts/{name}",
+    response_class=FileResponse,
+    responses={200: {"content": {"font/ttf": {}}}},
+    operation_id="getFont",
+)
+async def get_font(name: str) -> FileResponse:
+    return FileResponse(sub_styles.font_path(name), media_type="font/ttf", headers={"Cache-Control": "max-age=86400"})
+
+
+@router.get("/projects/{project_id}/clips/{moment_id}/edit", response_model=ClipEditView, operation_id="getClipEdit")
+async def get_clip_edit(project_id: str, moment_id: str, request: Request) -> ClipEditView:
+    return await _editor(request).view(project_id, moment_id)
+
+
+@router.put("/projects/{project_id}/clips/{moment_id}/edit", response_model=ClipEditView, operation_id="putClipEdit")
+async def put_clip_edit(project_id: str, moment_id: str, body: ClipEditPut, request: Request) -> ClipEditView:
+    """Subtitle phrases, style, cuts, banner timing; start/end move the clip bounds (trim)."""
+    return await _editor(request).put(project_id, moment_id, body)
+
+
+@router.get(
+    "/projects/{project_id}/clips/{moment_id}/subtitles.ass",
+    response_class=PlainTextResponse,
+    responses={200: {"content": {"text/plain": {}}}},
+    operation_id="getClipSubtitles",
+)
+async def get_clip_subtitles(project_id: str, moment_id: str, request: Request) -> PlainTextResponse:
+    """The exact ASS script the export burns in (output time, after cuts)."""
+    text = await _editor(request).ass_text(project_id, moment_id)
+    return PlainTextResponse(text, headers={"Cache-Control": "no-cache"})
+
+
+@router.post("/projects/{project_id}/clips/{moment_id}/proxy", response_model=ClipEditView, operation_id="ensureClipProxy")
+async def ensure_clip_proxy(project_id: str, moment_id: str, request: Request) -> ClipEditView:
+    """Start building the editor's preview video (composition + cuts, without overlays) unless cached."""
+    return await _editor(request).ensure_proxy(project_id, moment_id)
+
+
+@router.post("/projects/{project_id}/clips/{moment_id}/render", response_model=TaskInfo, operation_id="renderClip")
+async def render_clip(project_id: str, moment_id: str, request: Request) -> TaskInfo:
+    """Test render of the full clip with subtitles and banner into <project>/renders/ (queue: stage 6)."""
+    return _editor(request).render(project_id, moment_id)
 
 
 # --- models ------------------------------------------------------------------

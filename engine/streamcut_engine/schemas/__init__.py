@@ -30,6 +30,19 @@ from .composition import (
     SplitParams,
     PRESET_SIZES,
 )
+from .editor import (
+    Animation,
+    ClipEdit,
+    ClipEditPut,
+    ClipEditView,
+    Cue,
+    FontInfo,
+    ProxyState,
+    StyleOverrides,
+    SubWord,
+    SubtitleStyle,
+    TimeRange,
+)
 from .source import (
     ModelInfo,
     Moment,
@@ -108,6 +121,17 @@ WsServerMessage = Annotated[Union[WsHello, WsTaskUpdate], Field(discriminator="t
 WS_MODELS: list[type[BaseModel]] = [WsHello, WsTaskUpdate]
 
 __all__ = [
+    "Animation",
+    "ClipEdit",
+    "ClipEditPut",
+    "ClipEditView",
+    "Cue",
+    "FontInfo",
+    "ProxyState",
+    "StyleOverrides",
+    "SubWord",
+    "SubtitleStyle",
+    "TimeRange",
     "AssetUpload",
     "Background",
     "BannerInfo",

@@ -39,6 +39,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/fonts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Fonts
+         * @description Bundled fonts (Cyrillic): the editor preview loads the same files libass uses for the export.
+         */
+        get: operations["listFonts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fonts/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Font */
+        get: operations["getFont"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -260,6 +297,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/clips/{moment_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Clip Edit */
+        get: operations["getClipEdit"];
+        /**
+         * Put Clip Edit
+         * @description Subtitle phrases, style, cuts, banner timing; start/end move the clip bounds (trim).
+         */
+        put: operations["putClipEdit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/clips/{moment_id}/preview": {
         parameters: {
             query?: never;
@@ -267,8 +325,71 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Clip Preview */
+        /**
+         * Get Clip Preview
+         * @description One composed frame at t (output seconds). Overlays are drawn by the app on top unless asked for here.
+         */
         get: operations["getClipPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/clips/{moment_id}/proxy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ensure Clip Proxy
+         * @description Start building the editor's preview video (composition + cuts, without overlays) unless cached.
+         */
+        post: operations["ensureClipProxy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/clips/{moment_id}/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render Clip
+         * @description Test render of the full clip with subtitles and banner into <project>/renders/ (queue: stage 6).
+         */
+        post: operations["renderClip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/clips/{moment_id}/subtitles.ass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Clip Subtitles
+         * @description The exact ASS script the export burns in (output time, after cuts).
+         */
+        get: operations["getClipSubtitles"];
         put?: never;
         post?: never;
         delete?: never;
@@ -440,6 +561,23 @@ export interface paths {
          * @description Metadata for a Twitch / YouTube / Kick link without downloading.
          */
         post: operations["probeLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subtitle-styles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Subtitle Styles */
+        get: operations["listSubtitleStyles"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -634,6 +772,11 @@ export interface components {
              */
             show_safe_zones: boolean;
             /**
+             * Subtitle Style
+             * @default classic
+             */
+            subtitle_style: string;
+            /**
              * Subtitles Enabled
              * @default true
              */
@@ -691,6 +834,93 @@ export interface components {
             zones: components["schemas"]["SafeZone"][];
             /** Zones Approximate */
             zones_approximate: boolean;
+        };
+        /**
+         * ClipEdit
+         * @description Editor changes of one clip, kept in project.json -> clip_edits[moment_id].
+         */
+        ClipEdit: {
+            /** @description Banner visibility (source seconds); null = whole clip */
+            banner_range?: components["schemas"]["TimeRange"] | null;
+            /**
+             * Cues
+             * @description Edited phrases; null = built from the transcript
+             */
+            cues?: components["schemas"]["Cue"][] | null;
+            /**
+             * Cuts
+             * @description Removed parts (source seconds)
+             */
+            cuts?: components["schemas"]["TimeRange"][];
+            style?: components["schemas"]["StyleOverrides"];
+            /**
+             * Style Id
+             * @description null = batch default style
+             */
+            style_id?: string | null;
+        };
+        /**
+         * ClipEditPut
+         * @description Save editor changes; start/end update the moment bounds (same as on the Moments screen).
+         */
+        ClipEditPut: {
+            edit: components["schemas"]["ClipEdit"];
+            /** End */
+            end?: number | null;
+            /** Start */
+            start?: number | null;
+        };
+        /**
+         * ClipEditView
+         * @description Everything the editor needs for one clip.
+         */
+        ClipEditView: {
+            /** Auto End */
+            auto_end: number;
+            /** Auto Start */
+            auto_start: number;
+            banner: components["schemas"]["OverlayBox"] | null;
+            /**
+             * Banner Url Name
+             * @description Banner asset file name, if any
+             */
+            banner_url_name?: string | null;
+            /**
+             * Cues
+             * @description Effective phrases
+             */
+            cues: components["schemas"]["Cue"][];
+            /**
+             * Duration
+             * @description Output duration after cuts
+             */
+            duration: number;
+            edit: components["schemas"]["ClipEdit"];
+            /** End */
+            end: number;
+            frame: components["schemas"]["FrameFormat"];
+            /** Has Transcript */
+            has_transcript: boolean;
+            /** Moment Id */
+            moment_id: string;
+            proxy: components["schemas"]["ProxyState"];
+            /**
+             * Segments
+             * @description Kept parts in source seconds
+             */
+            segments: components["schemas"]["TimeRange"][];
+            /**
+             * Start
+             * @description Clip bounds in source seconds (trim)
+             */
+            start: number;
+            /** @description Effective style (with overrides) */
+            style: components["schemas"]["SubtitleStyle"];
+            subtitles: components["schemas"]["OverlayBox"] | null;
+            /** Warnings */
+            warnings: components["schemas"]["SafeZoneWarning"][];
+            /** Zones */
+            zones: components["schemas"]["SafeZone"][];
         };
         /** CreateFromFileRequest */
         CreateFromFileRequest: {
@@ -753,6 +983,20 @@ export interface components {
             source: "face" | "center";
         };
         /**
+         * Cue
+         * @description One subtitle phrase (2-4 words on screen).
+         */
+        Cue: {
+            /** End */
+            end: number;
+            /** Id */
+            id: string;
+            /** Start */
+            start: number;
+            /** Words */
+            words: components["schemas"]["SubWord"][];
+        };
+        /**
          * DemoTaskRequest
          * @description Synthetic task used to verify the progress/cancel pipeline end to end.
          */
@@ -787,6 +1031,16 @@ export interface components {
          * @enum {string}
          */
         FillMode: "crop" | "fit";
+        /** FontInfo */
+        FontInfo: {
+            /** File */
+            file: string;
+            /**
+             * Name
+             * @description Name used in ASS (lowercase for JASSUB lookup)
+             */
+            name: string;
+        };
         /**
          * FormatPreset
          * @enum {string}
@@ -1063,6 +1317,13 @@ export interface components {
             clip_compositions?: {
                 [key: string]: components["schemas"]["ClipComposition"];
             };
+            /**
+             * Clip Edits
+             * @description Editor changes by moment id
+             */
+            clip_edits?: {
+                [key: string]: components["schemas"]["ClipEdit"];
+            };
             composition?: components["schemas"]["BatchComposition"];
             /** Created At */
             created_at: number;
@@ -1210,6 +1471,15 @@ export interface components {
             project: components["schemas"]["Project"];
             task: components["schemas"]["TaskInfo"];
         };
+        /** ProxyState */
+        ProxyState: {
+            /** Key */
+            key: string;
+            /** Ready */
+            ready: boolean;
+            /** Task Id */
+            task_id?: string | null;
+        };
         /** QualityOption */
         QualityOption: {
             /** Fps */
@@ -1348,6 +1618,129 @@ export interface components {
             /** @description Default: engine config (small) */
             model?: components["schemas"]["WhisperModelName"] | null;
         };
+        /**
+         * StyleOverrides
+         * @description User tweaks on top of the chosen style (null = keep the style's value).
+         */
+        StyleOverrides: {
+            /** Accent Color */
+            accent_color?: string | null;
+            /** Color */
+            color?: string | null;
+            /** Size */
+            size?: number | null;
+            /** Uppercase */
+            uppercase?: boolean | null;
+            /** Words Per Line */
+            words_per_line?: number | null;
+        };
+        /** SubWord */
+        SubWord: {
+            /**
+             * Accent
+             * @default false
+             */
+            accent: boolean;
+            /** E */
+            e: number;
+            /** S */
+            s: number;
+            /** W */
+            w: string;
+        };
+        /** SubtitleStyle */
+        SubtitleStyle: {
+            /**
+             * Accent Color
+             * @default #FACC15
+             */
+            accent_color: string;
+            /**
+             * Animation
+             * @default none
+             * @enum {string}
+             */
+            animation: "none" | "karaoke" | "highlight" | "pop" | "word" | "bounce";
+            /**
+             * Bold
+             * @default false
+             */
+            bold: boolean;
+            /**
+             * Box
+             * @description Opaque box behind the text
+             * @default false
+             */
+            box: boolean;
+            /**
+             * Box Color
+             * @default #000000
+             */
+            box_color: string;
+            /**
+             * Color
+             * @default #FFFFFF
+             */
+            color: string;
+            /**
+             * Font
+             * @description Font family / full name as libass sees it
+             */
+            font: string;
+            /**
+             * Glow
+             * @description Blur of the outline (neon)
+             * @default 0
+             */
+            glow: number;
+            /** Id */
+            id: string;
+            /**
+             * Italic
+             * @default false
+             */
+            italic: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Outline
+             * @description % of the font size
+             * @default 0
+             */
+            outline: number;
+            /**
+             * Outline Color
+             * @default #000000
+             */
+            outline_color: string;
+            /**
+             * Shadow
+             * @description % of the font size
+             * @default 0
+             */
+            shadow: number;
+            /**
+             * Shadow Color
+             * @default #000000
+             */
+            shadow_color: string;
+            /**
+             * Size
+             * @description % of the frame height
+             * @default 6
+             */
+            size: number;
+            /**
+             * Uppercase
+             * @default false
+             */
+            uppercase: boolean;
+            /**
+             * Words Per Line
+             * @default 3
+             */
+            words_per_line: number;
+        };
         /** TaskInfo */
         TaskInfo: {
             /**
@@ -1429,6 +1822,13 @@ export interface components {
              * @default null
              */
             total_bytes: number | null;
+        };
+        /** TimeRange */
+        TimeRange: {
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
         };
         /** ToolInfo */
         ToolInfo: {
@@ -1691,6 +2091,178 @@ export interface operations {
                 };
                 content: {
                     "image/jpeg": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listFonts: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FontInfo"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getFont: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "font/ttf": unknown;
                 };
             };
             /** @description Bad Request */
@@ -2992,11 +3564,192 @@ export interface operations {
             };
         };
     };
+    getClipEdit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipEditView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    putClipEdit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClipEditPut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipEditView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getClipPreview: {
         parameters: {
             query?: {
                 t?: number;
                 banner?: boolean;
+                subtitles?: boolean;
             };
             header?: {
                 "x-engine-token"?: string | null;
@@ -3079,6 +3832,270 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ensureClipProxy: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipEditView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    renderClip: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getClipSubtitles: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -3900,6 +4917,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listSubtitleStyles: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleStyle"][];
                 };
             };
             /** @description Bad Request */

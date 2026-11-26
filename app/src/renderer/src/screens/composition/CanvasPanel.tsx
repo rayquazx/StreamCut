@@ -1,6 +1,7 @@
 import { useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OverlayBox, SafePlatform } from '@streamcut/shared'
+import { AssCanvas } from '../../components/AssCanvas'
 import { Card, cn } from '../../components/ui'
 import { timecode } from '../../lib/analysis'
 import { boxToPx, faceInFrame, moveBox, zonesHit, type OverlayName } from '../../lib/composition'
@@ -14,7 +15,7 @@ const PLATFORMS: SafePlatform[] = ['tiktok', 'reels', 'shorts']
 /** Canvas of the chosen format: engine preview frame + draggable HTML overlays + safe zones. */
 export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
   const { t } = useTranslation()
-  const { view, projectId, t: time, setT, overlay, setOverlay, setOverlayBox, updateBatch } = useCompositionStore()
+  const { view, projectId, t: time, setT, overlay, setOverlay, setOverlayBox, updateBatch, ass, assBox } = useCompositionStore()
   const client = useEngineStore((s) => s.client)
   const [scrub, setScrub] = useState<number | null>(null)
   if (!view || !projectId) return null
@@ -28,6 +29,11 @@ export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
   const showBanner = Boolean(bannerAsset) && view.batch.banner_enabled && view.clip.banner?.enabled
   const showSubs = view.batch.subtitles_enabled && view.clip.subtitles?.enabled
   const activeBox = view.clip[overlay]
+  const subsBox = view.clip.subtitles
+  // the ASS was built for the saved box: shift the canvas while dragging, re-fetched after saving
+  const assOffset = subsBox && assBox
+    ? { x: ((subsBox.x - assBox.x) / 100) * W * scale, y: ((subsBox.y - assBox.y) / 100) * H * scale }
+    : undefined
   const activeRect = activeBox ? boxToPx(activeBox, W, H, overlay === 'banner' ? bannerAspect : null) : null
 
   function startDrag(name: OverlayName, box: OverlayBox) {
@@ -102,15 +108,17 @@ export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
           </div>
         )}
         {showSubs && view.clip.subtitles && (
-          <div
-            data-testid="overlay-subtitles"
-            onPointerDown={startDrag('subtitles', view.clip.subtitles)}
-            className={cn('absolute flex cursor-move items-center justify-center rounded-md text-center font-extrabold uppercase text-white [text-shadow:0_2px_4px_#000]',
-              overlay === 'subtitles' ? 'outline outline-2 outline-accent' : 'outline outline-1 outline-white/40')}
-            style={{ ...overlayStyle(view.clip.subtitles, null), fontSize: Math.max(10, px(64)) }}
-          >
-            {t('composition.canvas.sampleSubs')}
-          </div>
+          <>
+            <AssCanvas ass={ass} frameW={W} frameH={H} time={time} offset={assOffset} />
+            <div
+              data-testid="overlay-subtitles"
+              title={t('composition.canvas.sampleSubs')}
+              onPointerDown={startDrag('subtitles', view.clip.subtitles)}
+              className={cn('absolute cursor-move rounded-md',
+                overlay === 'subtitles' ? 'outline outline-2 outline-accent' : 'outline-dashed outline-1 outline-white/40')}
+              style={overlayStyle(view.clip.subtitles, null)}
+            />
+          </>
         )}
         {showBanner && view.clip.banner && client && bannerAsset && (
           <div

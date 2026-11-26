@@ -2,15 +2,6 @@ import { useTranslation } from 'react-i18next'
 import { RecentProjects } from './source/RecentProjects'
 import { ScreenLayout, StubCard } from './ScreenLayout'
 
-export function EditorScreen() {
-  const { t } = useTranslation()
-  return (
-    <ScreenLayout title={t('screens.editor.title')} subtitle={t('screens.editor.subtitle')} hint={t('screens.editor.hint')}>
-      <StubCard text={t('screens.editor.placeholder')} stage={5} />
-    </ScreenLayout>
-  )
-}
-
 export function ExportScreen() {
   const { t } = useTranslation()
   return (

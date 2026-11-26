@@ -20,6 +20,9 @@ interface CompositionStore {
   saving: boolean
   error: UiError | null
   bannerWarning: string | null
+  /** Real subtitles (ASS, drawn by JASSUB) and the box they were built with. */
+  ass: string | null
+  assBox: OverlayBox | null
   load(momentId?: string | null): Promise<void>
   selectClip(momentId: string): Promise<void>
   setOverlay(name: OverlayName): void
@@ -53,6 +56,18 @@ let pendingBatch: BatchComposition | null = null
 let pendingClip: { projectId: string; momentId: string; clip: ClipComposition } | null = null
 
 export const useCompositionStore = create<CompositionStore>((set, get) => {
+  async function refreshAss(): Promise<void> {
+    const c = client()
+    const { projectId, momentId, view } = get()
+    if (!c || !projectId || !momentId || !view) return
+    try {
+      const ass = await c.getClipSubtitles(projectId, momentId)
+      if (get().momentId === momentId) set({ ass, assBox: view.clip.subtitles ?? null })
+    } catch {
+      set({ ass: null })
+    }
+  }
+
   async function saveBatch(): Promise<void> {
     const c = client()
     const pid = get().projectId
@@ -64,6 +79,7 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
       await c.putComposition(pid, batch)
       const mid = get().momentId
       if (mid) set({ view: await c.getClipComposition(pid, mid), error: null }) // new zones / warnings
+      await refreshAss()
     } catch (err) {
       set({ error: toUiError(err) })
     } finally {
@@ -80,7 +96,10 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
     try {
       const view = await c.putClipComposition(job.projectId, job.momentId, job.clip)
       // ignore stale answers after switching clips; keep local overlay edits made meanwhile
-      if (get().momentId === job.momentId && !pendingClip) set({ view, error: null })
+      if (get().momentId === job.momentId && !pendingClip) {
+        set({ view, error: null })
+        await refreshAss()
+      }
     } catch (err) {
       set({ error: toUiError(err) })
     } finally {
@@ -99,6 +118,8 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
     saving: false,
     error: null,
     bannerWarning: null,
+    ass: null,
+    assBox: null,
 
     load: async (momentId) => {
       const c = client()
@@ -106,11 +127,14 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
       if (!c || !pid) return
       const clips = selectedClips(useMomentsStore.getState().moments)
       const mid = momentId ?? get().momentId ?? clips[0]?.id ?? null
-      if (get().projectId !== pid) set({ view: null, momentId: null })
+      if (get().projectId !== pid) set({ view: null, momentId: null, ass: null })
       set({ projectId: pid, momentId: mid, loading: true, error: null })
       try {
         const [view, backgrounds] = await Promise.all([mid ? c.getClipComposition(pid, mid) : Promise.resolve(null), c.listBackgrounds()])
-        if (get().momentId === mid) set({ view, backgrounds, t: 0 })
+        if (get().momentId === mid) {
+          set({ view, backgrounds, t: 0 })
+          await refreshAss()
+        }
       } catch (err) {
         set({ error: toUiError(err) })
       } finally {

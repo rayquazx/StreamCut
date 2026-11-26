@@ -24,5 +24,12 @@ export default defineConfig({
       alias: { '@renderer': resolve(import.meta.dirname, 'src/renderer/src') },
     },
     plugins: [react(), tailwindcss()],
+    // JASSUB loads its worker and wasm via new URL(..., import.meta.url): keep it out of pre-bundling
+    // (its CommonJS deps still need pre-bundling; ESM abslink stays raw so 'abslink' and 'abslink/w3c' share one instance)
+    optimizeDeps: {
+      exclude: ['jassub', 'abslink', 'lfa-ponyfill'],
+      include: ['jassub > throughput', 'jassub > rvfc-polyfill'],
+    },
+    worker: { format: 'es' },
   },
 })

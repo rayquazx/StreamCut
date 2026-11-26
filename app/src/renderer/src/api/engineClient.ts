@@ -11,6 +11,10 @@ import {
   type BatchComposition,
   type ClipComposition,
   type ClipCompositionView,
+  type ClipEditPut,
+  type ClipEditView,
+  type FontInfo,
+  type SubtitleStyle,
   type SafeZonesConfig,
   type LinkInfo,
   type ModelInfo,
@@ -73,10 +77,25 @@ export interface EngineClient {
   uploadBanner(id: string, path: string, momentId?: string): Promise<BannerInfo>
   assetUrl(id: string, name: string): string
   getSafeZones(): Promise<SafeZonesConfig>
+  // stage 5: clip editor
+  getClipEdit(id: string, momentId: string): Promise<ClipEditView>
+  putClipEdit(id: string, momentId: string, body: ClipEditPut): Promise<ClipEditView>
+  /** The exact ASS script the export burns in (output time, after cuts). */
+  getClipSubtitles(id: string, momentId: string): Promise<string>
+  ensureClipProxy(id: string, momentId: string): Promise<ClipEditView>
+  renderClip(id: string, momentId: string): Promise<TaskInfo>
+  listSubtitleStyles(): Promise<SubtitleStyle[]>
+  listFonts(): Promise<FontInfo[]>
+  fontUrl(file: string): string
+}
+
+/** Editor preview video (composition + cuts) served by the main process. */
+export function proxyUrl(projectId: string, momentId: string, key: string): string {
+  return `streamcut-media://project/${encodeURIComponent(projectId)}/proxy/${momentId}/${key}`
 }
 
 export function createEngineClient(baseUrl: string, token: string, fetchFn: typeof fetch = fetch): EngineClient {
-  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function request<T>(method: string, path: string, body?: unknown, asText = false): Promise<T> {
     let res: Response
     try {
       res = await fetchFn(`${baseUrl}${path}`, {
@@ -94,7 +113,7 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
       const data = (await res.json().catch(() => null)) as Partial<ErrorResponse> | null
       throw new EngineApiError(data?.code ?? 'unknown', data?.message ?? res.statusText, res.status, data?.params ?? {})
     }
-    return (await res.json()) as T
+    return (asText ? await res.text() : await res.json()) as T
   }
 
   const project = (id: string) => `/projects/${encodeURIComponent(id)}`
@@ -138,5 +157,13 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
       request('POST', `${project(id)}/banner${mid ? `?moment_id=${encodeURIComponent(mid)}` : ''}`, { path }),
     assetUrl: (id, name) => `${baseUrl}${project(id)}/assets/${encodeURIComponent(name)}?token=${encodeURIComponent(token)}`,
     getSafeZones: () => request('GET', '/safezones'),
+    getClipEdit: (id, mid) => request('GET', `${project(id)}/clips/${encodeURIComponent(mid)}/edit`),
+    putClipEdit: (id, mid, body) => request('PUT', `${project(id)}/clips/${encodeURIComponent(mid)}/edit`, body),
+    getClipSubtitles: (id, mid) => request('GET', `${project(id)}/clips/${encodeURIComponent(mid)}/subtitles.ass`, undefined, true),
+    ensureClipProxy: (id, mid) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/proxy`),
+    renderClip: (id, mid) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/render`),
+    listSubtitleStyles: () => request('GET', '/subtitle-styles'),
+    listFonts: () => request('GET', '/fonts'),
+    fontUrl: (file) => `${baseUrl}/fonts/${encodeURIComponent(file)}?token=${encodeURIComponent(token)}`,
   }
 }

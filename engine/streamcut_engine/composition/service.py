@@ -72,6 +72,8 @@ class CompositionService:
         self._detector: FaceDetector | None = None
         self._lock = threading.Lock()
         self._crop_locks: dict[str, asyncio.Lock] = {}
+        # set by the editor: adds subtitles, cuts and banner timing to a render spec
+        self.decorate: Callable[[Project, ClipCompositionView, RenderSpec], RenderSpec] | None = None
 
     # --- helpers -----------------------------------------------------------------
     def _moment(self, project_id: str, moment_id: str) -> tuple[float, float]:
@@ -208,26 +210,35 @@ class CompositionService:
             banner_box=view.clip.banner, second_video=second,
         )
 
-    async def preview(self, project_id: str, moment_id: str, at: float, with_banner: bool = False) -> Path:
+    def spec(self, project_id: str, view: ClipCompositionView, cancel: threading.Event, width: int | None = None) -> RenderSpec:
+        """Full render spec: composition + (via the editor hook) subtitles, cuts, banner timing."""
+        p = self.store.load(project_id)
+        spec = self._spec(p, view, cancel, width)
+        return self.decorate(p, view, spec) if self.decorate is not None else spec
+
+    async def preview(self, project_id: str, moment_id: str, at: float, with_banner: bool = False,
+                      with_subtitles: bool = False) -> Path:
         p = self.store.load(project_id)
         view = await self.view(project_id, moment_id)
         width = int(self._defaults()["preview"]["width"])
+        spec = await run_in_thread(lambda c: self.spec(project_id, view, c, width))
+        extras = [spec.subtitles.name if spec.subtitles and with_subtitles else None, spec.segments, spec.banner_range]
         key = hashlib.sha1(
-            json.dumps([GRAPH_VERSION, view.model_dump(mode="json", exclude={"warnings", "zones"}), round(at, 1), with_banner, width],
-                       sort_keys=True).encode()
+            json.dumps([GRAPH_VERSION, view.model_dump(mode="json", exclude={"warnings", "zones"}), round(at, 1),
+                        with_banner, width, extras], sort_keys=True, default=str).encode()
         ).hexdigest()[:16]
         folder = Path(p.dir) / "analysis" / PREVIEWS_DIR
         dst = folder / f"{moment_id}-{key}.jpg"
         if dst.is_file():
             return dst
-        await run_in_thread(lambda c: render_preview(self._spec(p, view, c, width), at, dst, c, with_banner))
+        await run_in_thread(lambda c: render_preview(spec, at, dst, c, with_banner, with_subtitles))
         previews = sorted(folder.glob("*.jpg"), key=lambda f: f.stat().st_mtime)
         for old in previews[:-MAX_PREVIEWS]:
             old.unlink(missing_ok=True)
         return dst
 
     def spec_for_render(self, project_id: str, view: ClipCompositionView, cancel: threading.Event) -> RenderSpec:
-        return self._spec(self.store.load(project_id), view, cancel, None)
+        return self.spec(project_id, view, cancel, None)
 
     # --- banner ------------------------------------------------------------------
     def upload_banner(self, project_id: str, path: Path, moment_id: str | None) -> BannerInfo:

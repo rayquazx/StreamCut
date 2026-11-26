@@ -103,6 +103,7 @@ class BatchComposition(BaseModel):
     banner_asset: str | None = None
     banner_enabled: bool = True
     subtitles_enabled: bool = True
+    subtitle_style: str = "classic"
     safe_platform: SafePlatform = SafePlatform.tiktok
     show_safe_zones: bool = True
 

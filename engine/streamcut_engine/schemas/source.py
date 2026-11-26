@@ -7,6 +7,7 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from .composition import BatchComposition, ClipComposition
+from .editor import ClipEdit
 from .tasks import TaskInfo
 
 
@@ -181,6 +182,7 @@ class Project(BaseModel):
     )
     composition: BatchComposition = Field(default_factory=BatchComposition)
     clip_compositions: dict[str, ClipComposition] = Field(default_factory=dict, description="By moment id")
+    clip_edits: dict[str, ClipEdit] = Field(default_factory=dict, description="Editor changes by moment id")
 
 
 class MomentReason(BaseModel):

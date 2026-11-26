@@ -1,0 +1,295 @@
+// Clip editor state: local edits with undo/redo, debounced saves, the ASS script and the proxy video.
+import { create } from 'zustand'
+import type { ClipComposition, ClipEdit, ClipEditView, Cue, OverlayBox, SubtitleStyle } from '@streamcut/shared'
+import { toUiError, type UiError } from '../lib/errors'
+import { addCut, keptSegments, pieces, toOut, toSrc, type Seg } from '../lib/editor'
+import { useEngineStore } from './engine'
+import { useMomentsStore } from './moments'
+import { useProjectStore } from './project'
+import { selectedClips } from './composition'
+
+export const SAVE_DELAY_MS = 300
+export const HISTORY_LIMIT = 100
+/** Gestures (drags, typing) within this window become one undo step. */
+export const COALESCE_MS = 800
+
+export interface Snapshot {
+  edit: ClipEdit
+  start: number
+  end: number
+  splits: number[]
+  subtitles: OverlayBox | null
+  banner: OverlayBox | null
+}
+
+export type Selection = { kind: 'piece'; index: number } | { kind: 'cue'; id: string } | null
+
+interface EditorStore {
+  projectId: string | null
+  momentId: string | null
+  view: ClipEditView | null
+  comp: ClipComposition | null
+  doc: Snapshot | null
+  past: Snapshot[]
+  future: Snapshot[]
+  styles: SubtitleStyle[]
+  ass: string | null
+  /** Subtitle box the current ASS was built with (the canvas is shifted while dragging). */
+  assBox: OverlayBox | null
+  t: number
+  selection: Selection
+  saving: boolean
+  loading: boolean
+  error: UiError | null
+  load(momentId?: string | null): Promise<void>
+  selectClip(momentId: string): Promise<void>
+  apply(fn: (doc: Snapshot) => Snapshot, coalesceKey?: string): void
+  undo(): void
+  redo(): void
+  setT(t: number): void
+  select(sel: Selection): void
+  splitAtPlayhead(): void
+  deleteSelection(): void
+  setCues(fn: (cues: Cue[]) => Cue[], coalesceKey?: string): void
+  resetCues(): void
+  ensureProxy(): Promise<void>
+  render(): Promise<string | null>
+  flush(): Promise<void>
+}
+
+const client = () => useEngineStore.getState().client
+
+/** Kept segments of the current document. */
+export function docSegments(doc: Snapshot | null): Seg[] {
+  if (!doc) return []
+  return keptSegments(doc.start, doc.end, doc.edit.cuts ?? [])
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+let lastKey: { key: string; at: number } | null = null
+let dirtyEdit = false
+let dirtyComp = false
+
+export const useEditorStore = create<EditorStore>((set, get) => {
+  async function refreshAss(): Promise<void> {
+    const c = client()
+    const { projectId, momentId, doc } = get()
+    if (!c || !projectId || !momentId) return
+    try {
+      const ass = await c.getClipSubtitles(projectId, momentId)
+      if (get().momentId === momentId) set({ ass, assBox: doc?.subtitles ?? null })
+    } catch (err) {
+      set({ error: toUiError(err) })
+    }
+  }
+
+  async function save(): Promise<void> {
+    const c = client()
+    const { projectId, momentId, doc, comp } = get()
+    if (!c || !projectId || !momentId || !doc) return
+    const editDirty = dirtyEdit
+    const compDirty = dirtyComp
+    dirtyEdit = dirtyComp = false
+    if (!editDirty && !compDirty) return
+    set({ saving: true })
+    try {
+      if (compDirty && comp) {
+        const clip = { ...comp, subtitles: doc.subtitles, banner: doc.banner }
+        await c.putClipComposition(projectId, momentId, clip)
+        set({ comp: clip })
+      }
+      if (editDirty) {
+        const view = await c.putClipEdit(projectId, momentId, { edit: doc.edit, start: doc.start, end: doc.end })
+        if (get().momentId !== momentId) return
+        set({ view })
+        // the engine normalises (merges cuts, regroups phrases): adopt it unless the user kept editing
+        if (!dirtyEdit) set((s) => (s.doc ? { doc: { ...s.doc, edit: view.edit, start: view.start, end: view.end } } : s))
+        if (!view.proxy.ready && !view.proxy.task_id) void get().ensureProxy()
+      }
+      await refreshAss()
+      if (editDirty) void useMomentsStore.getState().load() // trim changes the moment bounds
+    } catch (err) {
+      set({ error: toUiError(err) })
+    } finally {
+      set({ saving: false })
+    }
+  }
+
+  function schedule(editChanged: boolean, compChanged: boolean): void {
+    dirtyEdit ||= editChanged
+    dirtyComp ||= compChanged
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => void save(), SAVE_DELAY_MS)
+  }
+
+  function replaceDoc(next: Snapshot, prev: Snapshot): void {
+    const editChanged = next.edit !== prev.edit || next.start !== prev.start || next.end !== prev.end
+    const compChanged = next.subtitles !== prev.subtitles || next.banner !== prev.banner
+    set({ doc: next })
+    if (editChanged || compChanged) schedule(editChanged, compChanged)
+  }
+
+  return {
+    projectId: null,
+    momentId: null,
+    view: null,
+    comp: null,
+    doc: null,
+    past: [],
+    future: [],
+    styles: [],
+    ass: null,
+    assBox: null,
+    t: 0,
+    selection: null,
+    saving: false,
+    loading: false,
+    error: null,
+
+    load: async (momentId) => {
+      const c = client()
+      const pid = useProjectStore.getState().current?.id
+      if (!c || !pid) return
+      const clips = selectedClips(useMomentsStore.getState().moments)
+      const mid = momentId ?? get().momentId ?? clips[0]?.id ?? null
+      if (get().projectId !== pid || get().momentId !== mid) {
+        set({ view: null, comp: null, doc: null, past: [], future: [], ass: null, selection: null, t: 0 })
+      }
+      set({ projectId: pid, momentId: mid, loading: true, error: null })
+      if (!mid) return set({ loading: false })
+      try {
+        const [view, comp, styles] = await Promise.all([
+          c.ensureClipProxy(pid, mid),
+          c.getClipComposition(pid, mid),
+          get().styles.length ? Promise.resolve(get().styles) : c.listSubtitleStyles(),
+        ])
+        if (get().momentId !== mid) return
+        const doc: Snapshot = {
+          edit: view.edit, start: view.start, end: view.end, splits: [],
+          subtitles: comp.clip.subtitles ?? null, banner: comp.clip.banner ?? null,
+        }
+        set({ view, comp: comp.clip, styles, doc })
+        await refreshAss()
+      } catch (err) {
+        set({ error: toUiError(err) })
+      } finally {
+        set({ loading: false })
+      }
+    },
+
+    selectClip: async (momentId) => {
+      await get().flush()
+      await get().load(momentId)
+    },
+
+    apply: (fn, coalesceKey) => {
+      const prev = get().doc
+      if (!prev) return
+      const next = fn(prev)
+      if (next === prev) return
+      const now = Date.now()
+      const merge = coalesceKey && lastKey && lastKey.key === coalesceKey && now - lastKey.at < COALESCE_MS
+      lastKey = coalesceKey ? { key: coalesceKey, at: now } : null
+      if (!merge) set((s) => ({ past: [...s.past, prev].slice(-HISTORY_LIMIT), future: [] }))
+      replaceDoc(next, prev)
+    },
+
+    undo: () => {
+      const { past, doc } = get()
+      if (!past.length || !doc) return
+      const prev = past[past.length - 1]
+      lastKey = null
+      set({ past: past.slice(0, -1), future: [doc, ...get().future] })
+      replaceDoc(prev, doc)
+    },
+
+    redo: () => {
+      const { future, doc } = get()
+      if (!future.length || !doc) return
+      const next = future[0]
+      lastKey = null
+      set({ future: future.slice(1), past: [...get().past, doc] })
+      replaceDoc(next, doc)
+    },
+
+    setT: (t) => set({ t }),
+    select: (selection) => set({ selection }),
+
+    splitAtPlayhead: () => {
+      const { doc, t } = get()
+      if (!doc) return
+      const src = toSrc(docSegments(doc), t)
+      get().apply((d) => ({ ...d, splits: [...d.splits, Math.round(src * 1000) / 1000] }))
+    },
+
+    deleteSelection: () => {
+      const { selection, doc } = get()
+      if (!doc || !selection) return
+      if (selection.kind === 'cue') {
+        get().setCues((cues) => cues.filter((c) => c.id !== selection.id))
+      } else {
+        const all = piecesOf(doc) // selection.index addresses pieces in time order
+        const piece = all[selection.index]
+        if (!piece || all.length <= 1) return
+        get().apply((d) => ({ ...d, edit: { ...d.edit, cuts: addCut(d.edit.cuts ?? [], piece[0], piece[1]) } }))
+      }
+      set({ selection: null })
+    },
+
+    setCues: (fn, coalesceKey) => {
+      const view = get().view
+      get().apply((d) => {
+        const base = d.edit.cues ?? view?.cues ?? []
+        return { ...d, edit: { ...d.edit, cues: fn(base.map((c) => ({ ...c, words: [...c.words] }))) } }
+      }, coalesceKey)
+    },
+
+    resetCues: () => get().apply((d) => ({ ...d, edit: { ...d.edit, cues: null } })),
+
+    ensureProxy: async () => {
+      const c = client()
+      const { projectId, momentId } = get()
+      if (!c || !projectId || !momentId) return
+      try {
+        const view = await c.ensureClipProxy(projectId, momentId)
+        if (get().momentId === momentId) set({ view })
+      } catch (err) {
+        set({ error: toUiError(err) })
+      }
+    },
+
+    render: async () => {
+      const c = client()
+      const { projectId, momentId } = get()
+      if (!c || !projectId || !momentId) return null
+      await get().flush()
+      try {
+        const task = await c.renderClip(projectId, momentId)
+        useEngineStore.getState().addTask(task)
+        return task.id
+      } catch (err) {
+        set({ error: toUiError(err) })
+        return null
+      }
+    },
+
+    flush: async () => {
+      if (saveTimer) clearTimeout(saveTimer)
+      saveTimer = null
+      await save()
+    },
+  }
+})
+
+/** Video pieces in time order (kept segments split at the user's split points). */
+export function piecesOf(doc: Snapshot): Seg[] {
+  return pieces(docSegments(doc), doc.splits)
+}
+
+/** Banner visibility in output seconds (null range = the whole clip). */
+export function bannerOut(doc: Snapshot): [number, number] {
+  const segs = docSegments(doc)
+  const r = doc.edit.banner_range
+  if (!r) return [0, toOut(segs, doc.end)]
+  return [toOut(segs, r.start), toOut(segs, r.end)]
+}

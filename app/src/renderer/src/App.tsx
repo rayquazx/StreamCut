@@ -6,11 +6,8 @@ import { useMomentsSync } from './hooks/useMomentsSync'
 import { useProjectSync } from './hooks/useProjectSync'
 import { useNavigation, type Screen } from './store/navigation'
 import { SettingsScreen } from './screens/SettingsScreen'
-import {
-  EditorScreen,
-  ExportScreen,
-  HistoryScreen,
-} from './screens/stubs'
+import { ExportScreen, HistoryScreen } from './screens/stubs'
+import { EditorScreen } from './screens/editor/EditorScreen'
 import { MomentsScreen } from './screens/moments/MomentsScreen'
 import { CompositionScreen } from './screens/composition/CompositionScreen'
 import { SourceScreen } from './screens/source/SourceScreen'

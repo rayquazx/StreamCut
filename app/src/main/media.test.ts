@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { handleMediaRequest, parseMediaUrl, parseRange } from './media'
+import { handleMediaRequest, parseMediaTarget, parseMediaUrl, parseRange } from './media'
 
 describe('parseMediaUrl', () => {
   it('accepts only project video URLs', () => {
@@ -19,6 +19,23 @@ describe('parseMediaUrl', () => {
     ]) {
       expect(parseMediaUrl(bad), bad).toBeNull()
     }
+  })
+})
+
+describe('parseMediaTarget', () => {
+  it('accepts editor proxies with plain-token parts only', () => {
+    expect(parseMediaTarget('streamcut-media://project/abc/proxy/funny-111/0123abcd')).toEqual({
+      id: 'abc', kind: 'proxy', momentId: 'funny-111', key: '0123abcd',
+    })
+    for (const bad of [
+      'streamcut-media://project/abc/proxy/..%2F..%2Fx/key',
+      'streamcut-media://project/abc/proxy/m.mp4/key',
+      'streamcut-media://project/abc/proxy/m',
+      'streamcut-media://project/abc/proxy/m/k/extra',
+    ]) {
+      expect(parseMediaTarget(bad), bad).toBeNull()
+    }
+    expect(parseMediaUrl('streamcut-media://project/abc/proxy/m/k')).toBeNull() // not the source video
   })
 })
 

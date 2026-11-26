@@ -12,7 +12,7 @@ import json
 import logging
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from ..errors import EngineError
 from ..media import ffmpeg
@@ -28,6 +28,9 @@ log = logging.getLogger(__name__)
 SCORING_VERSION = 1
 MIGRATE_MIN_OVERLAP = 0.5
 THUMB_DIR = "thumbs"
+
+
+E = TypeVar("E")
 
 
 def moment_id(d: Draft) -> str:
@@ -66,9 +69,8 @@ def run_scoring(p: Project, cache: StepStore) -> dict[str, Any]:
     return data
 
 
-def migrate_edits(
-    old: list[dict[str, Any]], new: list[dict[str, Any]], edits: dict[str, MomentEdit]
-) -> dict[str, MomentEdit]:
+def migrate_edits(old: list[dict[str, Any]], new: list[dict[str, Any]], edits: dict[str, E]) -> dict[str, E]:
+    """Carry per-moment user data over to the re-scored moment with the largest overlap."""
     new_ids = {m["id"] for m in new}
     by_id_old = {m["id"]: m for m in old}
     result = {mid: e for mid, e in edits.items() if mid in new_ids}
@@ -162,6 +164,8 @@ class MomentService:
             old = (self._raw(p) or {}).get("moments", [])
             data = run_scoring(p, StepStore(Path(p.dir)))
             p.moment_edits = migrate_edits(old, data["moments"], p.moment_edits)
+            p.clip_compositions = migrate_edits(old, data["moments"], p.clip_compositions)
+            p.clip_edits = migrate_edits(old, data["moments"], p.clip_edits)
             self.store.save(p)
         return self.list(project_id)
 
@@ -170,6 +174,8 @@ class MomentService:
             p = self.store.load(project_id)
             new = (self._raw(p) or {}).get("moments", [])
             p.moment_edits = migrate_edits(old, new, p.moment_edits)
+            p.clip_compositions = migrate_edits(old, new, p.clip_compositions)
+            p.clip_edits = migrate_edits(old, new, p.clip_edits)
             self.store.save(p)
 
     # --- thumbnails ----------------------------------------------------------

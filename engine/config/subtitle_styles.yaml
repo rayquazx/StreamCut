@@ -1,0 +1,126 @@
+# Subtitle styles (stage 5). Rendered through ASS + libass both in the export
+# (ffmpeg) and in the editor preview (JASSUB), so they look the same.
+#
+# font      - family or full name as libass sees it (files in engine/assets/fonts)
+# size      - % of the frame height; outline / shadow - % of the font size
+# animation - none | karaoke (fill word by word) | highlight (current word in the
+#             accent colour) | pop (current word pops) | word (words appear one by
+#             one) | bounce (the phrase jumps in, current word in accent colour)
+# Every style colours the phrase's accent word (emotional / longest) with accent_color.
+
+defaults:
+  style: classic
+  # phrase building
+  max_pause_s: 0.35        # a longer pause starts a new phrase
+  hold_s: 0.4              # keep the phrase on screen after its last word
+  min_duration_s: 0.5
+  max_line_width: 0.84     # of the frame width (characters estimated from the font size)
+
+styles:
+  - id: classic
+    name: Классика
+    font: Inter ExtraBold
+    size: 5.2
+    outline: 9
+    accent_color: "#FACC15"
+    animation: none
+  - id: dense
+    name: Плотный
+    font: Montserrat Black
+    size: 6.2
+    outline: 11
+    shadow: 6
+    accent_color: "#22D3EE"
+    animation: pop
+    words_per_line: 2
+  - id: karaoke
+    name: Караоке
+    font: Montserrat ExtraBold
+    size: 5.6
+    color: "#FFFFFF"
+    accent_color: "#22C55E"
+    outline: 9
+    animation: karaoke
+    words_per_line: 4
+  - id: kinetic
+    name: Кинетика
+    font: Oswald
+    bold: true
+    size: 7.0
+    uppercase: true
+    outline: 8
+    shadow: 6
+    accent_color: "#F97316"
+    animation: bounce
+    words_per_line: 2
+  - id: neon
+    name: Неон
+    font: Comfortaa
+    bold: true
+    size: 5.4
+    color: "#FDF4FF"
+    outline_color: "#EC4899"
+    outline: 10
+    glow: 8
+    accent_color: "#22D3EE"
+    animation: highlight
+  - id: meme
+    name: Мем
+    font: Russo One
+    size: 6.4
+    uppercase: true
+    outline: 12
+    accent_color: "#FFFFFF"
+    animation: word
+  - id: box
+    name: Плашка
+    font: Rubik
+    bold: true
+    size: 5.0
+    box: true
+    box_color: "#7C3AED"
+    outline: 18
+    accent_color: "#FDE047"
+    animation: highlight
+  - id: shadow
+    name: Тень
+    font: Montserrat ExtraBold
+    size: 5.6
+    shadow: 12
+    shadow_color: "#000000"
+    accent_color: "#F472B6"
+    animation: pop
+  - id: caps
+    name: КАПС
+    font: Montserrat Black
+    size: 5.8
+    uppercase: true
+    outline: 9
+    accent_color: "#EC4899"
+    animation: highlight
+  - id: minimal
+    name: Минимал
+    font: Inter SemiBold
+    size: 4.2
+    shadow: 5
+    accent_color: "#E5E7EB"
+    animation: word
+    words_per_line: 4
+  - id: handwritten
+    name: Рукописный
+    font: Caveat
+    bold: true
+    size: 7.6
+    outline: 6
+    shadow: 6
+    accent_color: "#FDE047"
+    animation: word
+  - id: outline
+    name: Обводка
+    font: Montserrat Black
+    size: 6.0
+    color: "#FFFFFF"
+    outline_color: "#7C3AED"
+    outline: 15
+    accent_color: "#FDE047"
+    animation: pop
