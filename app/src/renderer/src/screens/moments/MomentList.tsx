@@ -6,16 +6,15 @@ import { Badge, Button, Card, cn } from '../../components/ui'
 import { CATEGORY_BAR, CATEGORY_EMOJI, CATEGORY_TONE, timecode } from '../../lib/analysis'
 import { formatDuration } from '../../lib/format'
 import { useEngineStore } from '../../store/engine'
-import { CATEGORIES, categoryCounts, duration, filterAndSort, useMomentsStore, type CategoryFilter, type SortKey } from '../../store/moments'
+import { CATEGORIES, categoryCounts, duration, useMomentsStore, type CategoryFilter, type SortKey } from '../../store/moments'
 import { useProjectStore } from '../../store/project'
 
 const SORTS: SortKey[] = ['score', 'time', 'duration']
 
-export function MomentList() {
+export function MomentList({ list, activeId }: { list: Moment[]; activeId?: string }) {
   const { t } = useTranslation()
   const { moments, filter, sort, visible, setFilter, setSort, showMore, rescore, busy } = useMomentsStore()
   const counts = categoryCounts(moments)
-  const list = filterAndSort(moments, filter, sort)
   const filters: CategoryFilter[] = ['all', ...CATEGORIES]
 
   return (
@@ -66,7 +65,7 @@ export function MomentList() {
       ) : (
         <ul className="flex flex-col gap-2" data-testid="moment-list">
           {list.slice(0, visible).map((m) => (
-            <MomentRow key={m.id} moment={m} />
+            <MomentRow key={m.id} moment={m} active={m.id === activeId} />
           ))}
         </ul>
       )}
@@ -79,13 +78,12 @@ export function MomentList() {
   )
 }
 
-function MomentRow({ moment: m }: { moment: Moment }) {
+function MomentRow({ moment: m, active }: { moment: Moment; active: boolean }) {
   const { t } = useTranslation()
-  const { activeId, setActive, toggleSelected, vote } = useMomentsStore()
+  const { setActive, toggleSelected, vote } = useMomentsStore()
   const client = useEngineStore((s) => s.client)
   const projectId = useProjectStore((s) => s.current?.id)
   const [thumbFailed, setThumbFailed] = useState(false)
-  const active = activeId === m.id
 
   return (
     <li

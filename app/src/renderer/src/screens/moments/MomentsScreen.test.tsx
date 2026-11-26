@@ -86,6 +86,8 @@ describe('MomentsScreen', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Рейдж 1/ }))
     expect(screen.getAllByTestId('moment-row')).toHaveLength(1)
     expect(screen.getByRole('tab', { name: /Все 3/ })).toBeTruthy()
+    expect(screen.getByTestId('why-panel').textContent).toContain('55/100')
+    expect(screen.getByRole('button', { name: /Собрать 1 клип$/ })).toBeTruthy()
   })
 
   it('explains the active moment and summarises the selection', () => {
@@ -107,6 +109,22 @@ describe('MomentsScreen', () => {
     expect(updateMoment).toHaveBeenCalledWith(project.id, 'funny-100', { selected: true })
     fireEvent.click(within(row).getByRole('button', { name: 'Хороший момент' }))
     expect(updateMoment).toHaveBeenLastCalledWith(project.id, 'funny-100', { vote: 1 })
+  })
+
+  it('rolls back a failed selection without undoing a saved selection on another row', async () => {
+    let rejectSelection!: (error: Error) => void
+    updateMoment.mockImplementationOnce(() => new Promise<Moment>((_resolve, reject) => {
+      rejectSelection = reject
+    }))
+    const first = useMomentsStore.getState().toggleSelected('funny-100')
+    await useMomentsStore.getState().toggleSelected('rage-300')
+    rejectSelection(new Error('request failed'))
+    await first
+
+    render(<MomentsScreen />)
+    expect(screen.getByRole('button', { name: /Собрать 2 клипа$/ })).toBeTruthy()
+    expect(useMomentsStore.getState().moments.filter((m) => m.selected).map((m) => m.id))
+      .toEqual(['rage-300', 'sad-500'])
   })
 
   it('plays the moment from the local media protocol', () => {
