@@ -30,18 +30,30 @@ export function LinkCard() {
   const detected = probe?.platform ?? platformOfUrl(url)
   const quality = probe?.qualities.find((q) => q.id === qualityId)
   const approx = t('screens.source.link.approx')
-  // The task panel belongs here while the current project came from this link.
-  const showProjectPanel = project?.source.kind === 'url' && (!probe || probe.url === project.source.url)
+  const showProjectPanel = project?.source.kind === 'url'
+  const showDownload = probe && (!showProjectPanel || probe.url !== project.source.url)
 
   function onChange(value: string) {
     setUrl(value)
+    stopDebounce()
+    const trimmed = value.trim()
+    if (looksLikeLink(trimmed)) {
+      debounce.current = setTimeout(() => {
+        if (useSourceStore.getState().url === value) void check()
+      }, 600)
+    }
+  }
+
+  function stopDebounce() {
     if (debounce.current) clearTimeout(debounce.current)
-    if (looksLikeLink(value)) debounce.current = setTimeout(() => void check(), 600)
+    debounce.current = null
   }
 
   async function paste() {
     const text = (await window.streamcut?.readClipboardText().catch(() => '')) ?? ''
-    if (text.trim()) void check(text.trim())
+    if (!text.trim()) return
+    stopDebounce()
+    void check(text.trim())
   }
 
   return (
@@ -55,7 +67,11 @@ export function LinkCard() {
             type="url"
             value={url}
             onChange={(e) => onChange(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && void check()}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              stopDebounce()
+              void check()
+            }}
             placeholder={t('screens.source.link.placeholder')}
             aria-label={t('screens.source.link.title')}
             spellCheck={false}
@@ -63,7 +79,15 @@ export function LinkCard() {
           />
           {probing && <Loader2 className="size-4 shrink-0 animate-spin text-muted" aria-label={t('screens.source.link.checking')} />}
           {url && !probing && (
-            <button type="button" onClick={clear} className="text-subtle hover:text-fg" aria-label={t('screens.source.link.clear')}>
+            <button
+              type="button"
+              onClick={() => {
+                stopDebounce()
+                clear()
+              }}
+              className="text-subtle hover:text-fg"
+              aria-label={t('screens.source.link.clear')}
+            >
               <X className="size-4" aria-hidden />
             </button>
           )}
@@ -135,15 +159,12 @@ export function LinkCard() {
 
       {startError && <p className="text-sm text-danger">{errorText(t, startError, lang)}</p>}
 
-      {showProjectPanel ? (
-        <ProjectTaskPanel />
-      ) : (
-        probe && (
-          <Button variant="primary" size="lg" disabled={!quality || starting} onClick={() => void startDownload()}>
-            {starting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
-            {t('screens.source.link.download', { quality: quality?.label ?? '' })}
-          </Button>
-        )
+      {showProjectPanel && <ProjectTaskPanel />}
+      {showDownload && (
+        <Button variant="primary" size="lg" disabled={!quality || starting} onClick={() => void startDownload()}>
+          {starting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
+          {t('screens.source.link.download', { quality: quality?.label ?? '' })}
+        </Button>
       )}
     </Card>
   )

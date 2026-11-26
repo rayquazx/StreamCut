@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Film, HardDrive } from 'lucide-react'
 import type { Project, ProjectStatus } from '@streamcut/shared'
 import { Badge, Card, CardTitle, cn, type BadgeTone } from '../../components/ui'
 import { formatDuration } from '../../lib/format'
+import { errorText, toUiError, type UiError } from '../../lib/errors'
+import { useEngineStore } from '../../store/engine'
 import { useProjectStore } from '../../store/project'
 import { useSourceStore } from '../../store/source'
 
@@ -17,20 +20,31 @@ const tone: Record<ProjectStatus, BadgeTone> = {
 }
 
 export function RecentProjects({ limit = 6 }: { limit?: number }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const [opening, setOpening] = useState(false)
+  const [error, setError] = useState<UiError | null>(null)
+  const client = useEngineStore((s) => s.client)
   const recent = useProjectStore((s) => s.recent)
   const current = useProjectStore((s) => s.current)
-  const setCurrent = useProjectStore((s) => s.setCurrent)
+  const openProject = useProjectStore((s) => s.open)
   const clearLink = useSourceStore((s) => s.clear)
 
-  function open(p: Project) {
-    clearLink()
-    setCurrent(p)
+  async function open(p: Project) {
+    setError(null)
+    setOpening(true)
+    try {
+      if (await openProject(p.id)) clearLink()
+    } catch (err) {
+      setError(toUiError(err))
+    } finally {
+      setOpening(false)
+    }
   }
 
   return (
     <Card className="flex flex-col">
       <CardTitle>{t('screens.source.recent.title')}</CardTitle>
+      {error && <p role="alert" className="py-2 text-sm text-danger">{errorText(t, error, i18n.language)}</p>}
       {recent.length === 0 ? (
         <p className="py-6 text-center text-sm text-subtle">{t('screens.source.recent.empty')}</p>
       ) : (
@@ -39,7 +53,8 @@ export function RecentProjects({ limit = 6 }: { limit?: number }) {
             <li key={p.id}>
               <button
                 type="button"
-                onClick={() => open(p)}
+                disabled={!client || opening}
+                onClick={() => void open(p)}
                 aria-current={current?.id === p.id || undefined}
                 className={cn(
                   'flex w-full items-center gap-3 rounded-ctl px-2 py-2 text-left transition hover:bg-surface-2',

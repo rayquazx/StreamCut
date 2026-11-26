@@ -29,7 +29,7 @@ interface ProjectStore {
   /** Bumped on every reload so <img> re-fetches the poster. */
   version: number
   setCurrent(project: Project | null): void
-  open(id: string): Promise<void>
+  open(id: string): Promise<boolean>
   refresh(): Promise<void>
   loadRecent(): Promise<void>
 }
@@ -46,8 +46,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
   open: async (id) => {
     const c = client()
-    if (!c) return
-    get().setCurrent(await c.getProject(id))
+    if (!c) return false
+    const currentId = get().current?.id
+    const project = await c.getProject(id)
+    if (client() !== c || get().current?.id !== currentId) return false
+    get().setCurrent(project)
+    return true
   },
   refresh: async () => {
     const c = client()
@@ -55,10 +59,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     if (!c || !id) return
     try {
       const project = await c.getProject(id)
-      if (get().current?.id === id) set((s) => ({ current: project, version: s.version + 1 }))
+      if (client() === c && get().current?.id === id) set((s) => ({ current: project, version: s.version + 1 }))
     } catch (err) {
       // Only a deleted project folder closes the project; network hiccups keep it.
-      if (err instanceof EngineApiError && err.code === 'project_not_found' && get().current?.id === id) get().setCurrent(null)
+      if (client() === c && err instanceof EngineApiError && err.code === 'project_not_found' && get().current?.id === id) {
+        get().setCurrent(null)
+      }
     }
   },
   loadRecent: async () => {

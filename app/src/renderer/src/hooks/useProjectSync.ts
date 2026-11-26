@@ -13,18 +13,30 @@ export function useProjectSync(): void {
     if (!client) return
     const store = useProjectStore.getState()
     void store.loadRecent()
-    const id = store.current?.id ?? lastProjectId()
-    // Forget the project only if it is really gone; transient errors keep it for the next try.
-    if (id) void store.open(id).catch((err) => err instanceof EngineApiError && err.code === 'project_not_found' && store.setCurrent(null))
+    const id = lastProjectId()
+    if (store.current) void store.refresh()
+    else if (id)
+      void store.open(id).catch((err) => {
+        // Forget the project only if it is really gone and nothing else was opened meanwhile;
+        // transient errors keep it for the next try.
+        if (err instanceof EngineApiError && err.code === 'project_not_found' && !useProjectStore.getState().current) {
+          store.setCurrent(null)
+        }
+      })
   }, [client])
 
   useEffect(
     () =>
       useEngineStore.subscribe((state, prev) => {
+        const projects = useProjectStore.getState()
+        if (state.connected && !prev.connected) {
+          void projects.refresh()
+          void projects.loadRecent()
+          return
+        }
         for (const task of Object.values(state.tasks)) {
           const before = prev.tasks[task.id]
           if (!task.ref || !before || !isActive(before) || isActive(task)) continue
-          const projects = useProjectStore.getState()
           if (projects.current?.id === task.ref) void projects.refresh()
           void projects.loadRecent()
         }

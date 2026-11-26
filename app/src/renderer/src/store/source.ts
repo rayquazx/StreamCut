@@ -86,9 +86,9 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
   selectQuality: (id) => set({ qualityId: id }),
 
   startDownload: async () => {
-    const { probe, qualityId } = get()
+    const { probe, qualityId, starting } = get()
     const c = client()
-    if (!probe || !qualityId || !c) return
+    if (starting || !probe || !qualityId || !c) return
     await startWith(set, async () => {
       const res = await c.createProjectFromUrl({ url: probe.url, quality_id: qualityId })
       useEngineStore.getState().addTask(res.task)
@@ -99,7 +99,11 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
 
   importFile: async (path) => {
     const c = client()
-    if (!c) return
+    if (get().starting) return
+    if (!c) {
+      set({ startError: { code: 'network' } })
+      return
+    }
     await startWith(set, async () => {
       const res = await c.createProjectFromFile(path)
       useEngineStore.getState().addTask(res.task)
@@ -112,7 +116,7 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
   retry: async () => {
     const c = client()
     const project = useProjectStore.getState().current
-    if (!c || !project) return
+    if (get().starting || !c || !project) return
     await startWith(set, async () => {
       const res = await c.retryProject(project.id)
       useEngineStore.getState().addTask(res.task)

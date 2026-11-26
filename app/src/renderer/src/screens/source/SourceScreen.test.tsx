@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
-import type { EngineClient } from '../../api/engineClient'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { EngineApiError, type EngineClient } from '../../api/engineClient'
+import { useProjectSync } from '../../hooks/useProjectSync'
 import { useEngineStore } from '../../store/engine'
 import { useProjectStore } from '../../store/project'
 import { useSourceStore } from '../../store/source'
@@ -11,7 +12,7 @@ describe('SourceScreen', () => {
   beforeEach(() => {
     useSourceStore.getState().clear()
     useProjectStore.setState({ current: null, recent: [] })
-    useEngineStore.setState({ tasks: {}, client: null })
+    useEngineStore.setState({ tasks: {}, client: null, connected: false })
   })
 
   it('shows the recognized-link summary and switches size with quality', () => {
@@ -62,5 +63,60 @@ describe('SourceScreen', () => {
   it('lists supported formats in the file drop zone', () => {
     render(<SourceScreen />)
     expect(screen.getByTestId('dropzone').textContent).toContain('MP4 · MOV · MKV · WEBM · AVI · TS · M2TS · FLV')
+  })
+
+  it('imports a dropped video and rejects a file without a video extension', async () => {
+    const pathForFile = vi.fn()
+      .mockReturnValueOnce('C:/test.mp4/mp4')
+      .mockReturnValueOnce('C:/test/clip.MP4')
+    const project = makeProject({ source: { kind: 'file', file_path: 'C:/test/clip.MP4' }, status: 'ready' })
+    const createProjectFromFile = vi.fn(async () => ({ project, task: makeTask() }))
+    useEngineStore.setState({
+      client: { createProjectFromFile, listProjects: async () => [] } as unknown as EngineClient,
+    })
+    vi.stubGlobal('streamcut', { getPathForFile: pathForFile })
+    try {
+      render(<SourceScreen />)
+      const dropzone = screen.getByTestId('dropzone')
+      const event = { dataTransfer: { files: [new File([], 'clip.MP4')] } }
+      fireEvent.drop(dropzone, event)
+      expect(screen.getByRole('alert').textContent).toContain('не поддерживается')
+      expect(createProjectFromFile).not.toHaveBeenCalled()
+      fireEvent.drop(dropzone, event)
+      await waitFor(() => expect(useProjectStore.getState().current).toEqual(project))
+      expect(createProjectFromFile).toHaveBeenCalledWith('C:/test/clip.MP4')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('opens the latest version of a recent project and reports a missing project', async () => {
+    const project = makeProject({ status: 'processing' })
+    const ready = { ...project, status: 'ready' as const }
+    const getProject = vi.fn()
+      .mockResolvedValueOnce(ready)
+      .mockRejectedValueOnce(new EngineApiError('project_not_found', 'missing', 404))
+    useProjectStore.setState({ recent: [project] })
+    useEngineStore.setState({ client: { getProject } as unknown as EngineClient })
+    render(<SourceScreen />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Мой стрим/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /моментам/i })).toBeTruthy())
+    expect(getProject).toHaveBeenCalledWith(project.id)
+    fireEvent.click(screen.getByRole('button', { name: /Мой стрим/ }))
+    expect((await screen.findByRole('alert')).textContent).toContain('Проект не найден')
+  })
+
+  it('refreshes the active project when WebSocket reconnects after a missed completion', async () => {
+    const project = makeProject({ status: 'processing' })
+    const ready = { ...project, status: 'ready' as const }
+    const getProject = vi.fn().mockResolvedValueOnce(project).mockResolvedValueOnce(ready)
+    useProjectStore.setState({ current: project })
+    useEngineStore.setState({ client: { getProject, listProjects: async () => [] } as unknown as EngineClient })
+    renderHook(useProjectSync)
+    await waitFor(() => expect(getProject).toHaveBeenCalledTimes(1))
+
+    act(() => useEngineStore.getState().setConnected(true))
+    await waitFor(() => expect(useProjectStore.getState().current?.status).toBe('ready'))
   })
 })
