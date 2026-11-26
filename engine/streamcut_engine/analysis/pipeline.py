@@ -40,6 +40,7 @@ from . import wav
 from .audio import EventDetector, analyze_audio
 from .cache import StepStore, file_sig, fingerprint
 from .chat_signals import analyze_chat
+from .moments import MomentService, read_scoring, run_scoring, scoring_fingerprint
 from .config import lexicons_hash, load_emotes, load_yaml, merged_lexicons, stable_hash
 from .sentiment import SentimentModel
 from .text import analyze_text
@@ -48,9 +49,11 @@ from .transcribe import PARTIAL_FILE, Transcriber, run_transcription
 
 log = logging.getLogger(__name__)
 
-STEPS = ["transcribe", "audio", "text", "chat", "timeline"]
-UPSTREAM = {"text": ["transcribe"], "timeline": ["audio", "text", "chat"]}
-WEIGHTS = {"models": 0.08, "transcribe": 0.74, "audio": 0.08, "text": 0.05, "chat": 0.02, "timeline": 0.01}
+STEPS = ["transcribe", "audio", "text", "chat", "timeline", "scoring"]
+UPSTREAM = {"text": ["transcribe"], "timeline": ["audio", "text", "chat"], "scoring": ["timeline", "transcribe", "chat"]}
+WEIGHTS = {
+    "models": 0.08, "transcribe": 0.72, "audio": 0.08, "text": 0.05, "chat": 0.02, "timeline": 0.01, "scoring": 0.02,
+}
 VERSIONS = {"transcribe": 1, "audio": 1, "text": 1, "chat": 1, "timeline": 1}
 
 
@@ -132,10 +135,12 @@ class AnalysisService:
         self,
         store: ProjectStore,
         tasks: TaskManager,
+        moments: MomentService,
         engines_factory: Callable[[], AnalysisEngines] = default_engines,
     ) -> None:
         self.store = store
         self.tasks = tasks
+        self.moments = moments
         self.engines_factory = engines_factory
 
     # --- fingerprints --------------------------------------------------------
@@ -158,6 +163,7 @@ class AnalysisService:
         fps["timeline"] = fingerprint(
             v=VERSIONS["timeline"], parts=[file_sig(cache.path(s)) for s in UPSTREAM["timeline"]]
         )
+        fps["scoring"] = scoring_fingerprint(p, cache)
         return fps
 
     def _pending(self, p: Project, cfg: dict[str, Any], model: str, cache: StepStore) -> list[str]:
@@ -318,6 +324,15 @@ class AnalysisService:
                 cache.save("timeline", fp("timeline"), build_timeline(n_seconds, *parts))
 
             await timed("timeline", timeline)
+
+        if "scoring" in pending:
+            old = read_scoring(cache)
+
+            def scoring(cancel: threading.Event) -> None:
+                run_scoring(self.store.load(project_id), cache)  # fresh: picks up saved weight overrides
+
+            await timed("scoring", scoring)
+            self.moments.after_pipeline_scoring(project_id, old)
         return language
 
 

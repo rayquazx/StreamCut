@@ -151,18 +151,22 @@ def extract_audio(
     return dst
 
 
-def make_poster(src: Path, dst: Path, duration_s: float | None, cancel: threading.Event) -> Path:
-    """Grab a frame from the middle of the video, max 640 px wide JPEG."""
-    at = max((duration_s or 0) / 2, 0)
+def make_frame(src: Path, dst: Path, at_s: float, width: int, cancel: threading.Event) -> Path:
+    """Grab one frame at `at_s`, at most `width` px wide, as JPEG."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     _run_ffmpeg(
         [
-            "-ss", f"{at:.3f}", "-i", str(src), "-frames:v", "1",
-            "-vf", "scale='min(640,iw)':-2", "-q:v", "3", str(dst),
+            "-ss", f"{max(at_s, 0):.3f}", "-i", str(src), "-frames:v", "1",
+            "-vf", f"scale='min({width},iw)':-2", "-q:v", "3", str(dst),
         ],
         None,
         cancel,
     )
     if not dst.is_file():
-        raise EngineError("ffmpeg_failed", "Poster was not created", 500)
+        raise EngineError("ffmpeg_failed", "Frame was not created", 500)
     return dst
+
+
+def make_poster(src: Path, dst: Path, duration_s: float | None, cancel: threading.Event) -> Path:
+    """Frame from the middle of the video, max 640 px wide."""
+    return make_frame(src, dst, (duration_s or 0) / 2, 640, cancel)

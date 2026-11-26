@@ -145,6 +145,21 @@ class ProjectAnalysis(BaseModel):
     timings: dict[str, float] = Field(default_factory=dict, description="Seconds spent per step in the last run")
 
 
+class MomentCategory(str, Enum):
+    funny = "funny"
+    rage = "rage"
+    sad = "sad"
+
+
+class MomentEdit(BaseModel):
+    """User changes to a detected moment (kept across re-scoring)."""
+
+    selected: bool = False
+    vote: int = Field(default=0, ge=-1, le=1, description="-1 / 0 / +1")
+    start: float | None = None
+    end: float | None = None
+
+
 class Project(BaseModel):
     schema_version: int = 1
     id: str = Field(description="Project folder name")
@@ -159,6 +174,58 @@ class Project(BaseModel):
     error: ProjectError | None = None
     task_id: str | None = None
     analysis: ProjectAnalysis | None = None
+    moment_edits: dict[str, MomentEdit] = Field(default_factory=dict, description="By moment id")
+    scoring_overrides: dict[str, dict[str, float]] = Field(
+        default_factory=dict, description="category -> signal -> points, merged over scoring.yaml"
+    )
+
+
+class MomentReason(BaseModel):
+    signal: str
+    label: str = Field(description="Human-readable, e.g. «Чат ×4 к среднему»")
+    points: int
+
+
+class Moment(BaseModel):
+    id: str
+    start: float
+    end: float
+    peak: float
+    auto_start: float = Field(description="Detected bounds (start/end may be edited by the user)")
+    auto_end: float
+    score: int = Field(ge=0, le=100)
+    category: MomentCategory
+    secondary: MomentCategory | None = None
+    scores: dict[str, int]
+    reasons: list[MomentReason]
+    tags: list[str]
+    title: str
+    hook: bool = False
+    selected: bool = False
+    vote: int = 0
+    edited: bool = False
+
+
+class MomentsResponse(BaseModel):
+    project_id: str
+    ready: bool = Field(description="Scoring has been run")
+    has_chat: bool = False
+    moments: list[Moment]
+
+
+class MomentPatch(BaseModel):
+    selected: bool | None = None
+    vote: int | None = Field(default=None, ge=-1, le=1)
+    start: float | None = Field(default=None, ge=0)
+    end: float | None = Field(default=None, ge=0)
+    reset_bounds: bool = False
+
+
+class RescoreRequest(BaseModel):
+    weights: dict[str, dict[str, float]] | None = Field(
+        default=None, description="category -> signal -> points; null keeps the saved overrides"
+    )
+    reset: bool = Field(default=False, description="Drop saved overrides (back to scoring.yaml)")
 
 
 class StartAnalysisRequest(BaseModel):

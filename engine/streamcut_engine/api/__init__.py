@@ -13,9 +13,14 @@ from fastapi.responses import FileResponse
 
 from .. import __version__
 from ..errors import EngineError
+from ..analysis.moments import MomentService
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    Moment,
+    MomentPatch,
+    MomentsResponse,
+    RescoreRequest,
     AnalysisStatus,
     StartAnalysisRequest,
     CreateFromFileRequest,
@@ -33,7 +38,7 @@ from ..schemas import (
     WsTaskUpdate,
 )
 from ..source.service import SourceService
-from ..tasks import TaskManager, demo_job
+from ..tasks import TaskManager, demo_job, run_in_thread
 from ..tools_service import tools_status, ytdlp_update_job
 
 
@@ -167,6 +172,41 @@ async def start_analysis(project_id: str, body: StartAnalysisRequest, request: R
 @router.get("/projects/{project_id}/analysis", response_model=AnalysisStatus, operation_id="getAnalysisStatus")
 async def get_analysis_status(project_id: str, request: Request) -> AnalysisStatus:
     return _analysis(request).status(project_id)
+
+
+def _moments(request: Request) -> MomentService:
+    return request.app.state.moments
+
+
+@router.get("/projects/{project_id}/moments", response_model=MomentsResponse, operation_id="listMoments")
+async def list_moments(project_id: str, request: Request) -> MomentsResponse:
+    return _moments(request).list(project_id)
+
+
+@router.patch("/projects/{project_id}/moments/{moment_id}", response_model=Moment, operation_id="updateMoment")
+async def update_moment(project_id: str, moment_id: str, body: MomentPatch, request: Request) -> Moment:
+    """Select for the batch, vote, or trim start/end by hand."""
+    return _moments(request).patch(project_id, moment_id, body)
+
+
+@router.post("/projects/{project_id}/moments/rescore", response_model=MomentsResponse, operation_id="rescoreMoments")
+async def rescore_moments(project_id: str, body: RescoreRequest, request: Request) -> MomentsResponse:
+    """Re-run scoring with new weights; transcription and signals are reused."""
+    if _tasks(request).find_active(project_id):
+        raise EngineError("task_running", "This project is already being processed", 409)
+    service = _moments(request)
+    return await run_in_thread(lambda _: service.rescore_sync(project_id, body.weights, body.reset))
+
+
+@router.get(
+    "/projects/{project_id}/moments/{moment_id}/thumb",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}}}},
+    operation_id="getMomentThumb",
+)
+async def get_moment_thumb(project_id: str, moment_id: str, request: Request) -> FileResponse:
+    path = await _moments(request).thumbnail(project_id, moment_id)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
 
 
 # --- tools -------------------------------------------------------------------

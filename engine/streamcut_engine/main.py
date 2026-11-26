@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic.json_schema import models_json_schema
 
 from . import __version__
+from .analysis.moments import MomentService
 from .analysis.pipeline import AnalysisEngines, AnalysisService, default_engines
 from .api import router, ws_router
 from .config import default_projects_dir
@@ -49,7 +50,8 @@ def create_app(
     app.state.tasks = TaskManager()
     app.state.projects = ProjectStore(projects_dir or default_projects_dir())
     app.state.source = SourceService(app.state.projects, app.state.tasks)
-    app.state.analysis = AnalysisService(app.state.projects, app.state.tasks, analysis_engines)
+    app.state.moments = MomentService(app.state.projects)
+    app.state.analysis = AnalysisService(app.state.projects, app.state.tasks, app.state.moments, analysis_engines)
 
     app.add_middleware(
         CORSMiddleware,

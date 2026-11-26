@@ -1,0 +1,112 @@
+# Moment scoring (stage 3B). Everything here can be tuned and re-applied with
+# "Пересчитать" (POST /projects/{id}/moments/rescore) without re-transcribing.
+
+# Raw per-second features are turned into 0..1 "signals" first.
+# kind: linear  -> clip((x - lo) / (hi - lo), 0, 1)
+#       inverse -> 1 - linear (e.g. slow speech)
+# window: max over +-window seconds before mapping (keeps short spikes visible).
+signals:
+  chat_burst:   {feature: chat_ratio,   kind: linear, lo: 1.5, hi: 5.0, window: 3}
+  laugh:        {feature: laugh,        kind: linear, lo: 0.25, hi: 0.8, window: 1}
+  scream:       {feature: scream,       kind: linear, lo: 0.25, hi: 0.8, window: 1}
+  applause:     {feature: applause,     kind: linear, lo: 0.3, hi: 0.8, window: 1}
+  cry:          {feature: cry,          kind: linear, lo: 0.2, hi: 0.7, window: 2}
+  loud_peak:    {feature: loud_rel,     kind: linear, lo: 6.0, hi: 18.0, window: 1}
+  profanity:    {feature: kw_profanity, kind: linear, lo: 0.0, hi: 2.0, window: 3}
+  kw_funny:     {feature: kw_funny,     kind: linear, lo: 0.0, hi: 1.5, window: 3}
+  kw_rage:      {feature: kw_rage,      kind: linear, lo: 0.0, hi: 1.5, window: 3}
+  kw_sad:       {feature: kw_sad,       kind: linear, lo: 0.0, hi: 1.0, window: 4}
+  exclaim:      {feature: exclaim,      kind: linear, lo: 0.0, hi: 2.0, window: 2}
+  negative:     {feature: sent_neg,     kind: linear, lo: 0.5, hi: 0.95, window: 2}
+  positive:     {feature: sent_pos,     kind: linear, lo: 0.5, hi: 0.95, window: 2}
+  fast_speech:  {feature: speech_rate,  kind: linear, lo: 2.8, hi: 4.5, window: 2}
+  slow_speech:  {feature: speech_rate,  kind: inverse, lo: 0.6, hi: 2.0, window: 2, requires: speech}
+  quiet:        {feature: loud_rel,     kind: inverse, lo: -8.0, hi: 0.0, window: 2, requires: speech}
+  emote_funny:  {feature: emote_funny,  kind: linear, lo: 0.1, hi: 1.0, window: 3}
+  emote_rage:   {feature: emote_rage,   kind: linear, lo: 0.1, hi: 0.8, window: 3}
+  emote_sad:    {feature: emote_sad,    kind: linear, lo: 0.1, hi: 0.6, window: 4}
+
+# Points per category: score = sum(weight * signal), capped at 100.
+# Without chat the chat weights are redistributed proportionally to the rest.
+categories:
+  funny:
+    chat_burst: 22
+    emote_funny: 18
+    laugh: 22
+    kw_funny: 10
+    positive: 8
+    loud_peak: 8
+    exclaim: 6
+    fast_speech: 6
+  rage:
+    chat_burst: 18
+    emote_rage: 16
+    scream: 20
+    profanity: 16
+    kw_rage: 10
+    negative: 8
+    loud_peak: 10
+    fast_speech: 6
+  sad:
+    chat_burst: 10
+    emote_sad: 24
+    cry: 16
+    kw_sad: 16
+    negative: 14
+    slow_speech: 10
+    quiet: 10
+chat_signals: [chat_burst, emote_funny, emote_rage, emote_sad]
+
+# Human-readable reasons. {value} is formatted from the raw feature at the peak.
+reasons:
+  chat_burst:  "Чат ×{ratio} к среднему"
+  emote_funny: "Эмоуты смеха в чате"
+  emote_rage:  "Эмоуты злости в чате"
+  emote_sad:   "Грустные эмоуты в чате"
+  laugh:       "Смех — {count} всплеск(а)"
+  scream:      "Крик — {count} всплеск(а)"
+  applause:    "Аплодисменты / овации"
+  cry:         "Плач в голосе"
+  loud_peak:   "Пик громкости +{db} дБ"
+  profanity:   "Мат — {count} раз"
+  kw_funny:    "Шутки и смех в речи"
+  kw_rage:     "Злые слова в речи"
+  kw_sad:      "Грустные слова в речи"
+  exclaim:     "Восклицания"
+  negative:    "Негативный тон фраз"
+  positive:    "Позитивный тон фраз"
+  fast_speech: "Быстрая эмоциональная речь"
+  slow_speech: "Медленная речь"
+  quiet:       "Тихий голос"
+  hook:        "Сильный хук в первые секунды"
+
+candidates:
+  smooth_s: 3            # moving average before peak search
+  min_peak_score: 22     # ignore weaker peaks (0..100)
+  min_peak_distance_s: 20
+  max_candidates: 40
+  context_before_s: 12   # initial window around the peak
+  context_after_s: 10
+
+boundaries:
+  min_len_s: 15
+  max_len_s: 90
+  pause_min_s: 0.35      # a cut point must be a gap between words at least this long
+  search_s: 6            # look this far for a pause before giving up
+  padding_s: 0.25        # keep a bit of air before the first / after the last word
+
+hook:
+  window_s: 3            # the first N seconds should already be interesting
+  min_signal: 0.45       # strongest signal in the hook window
+  max_shift_s: 8         # move the start forward at most this much
+  bonus: 5               # points for a strong hook
+
+dedupe:
+  max_overlap: 0.3       # intersection / shorter window; more -> keep the better one
+
+secondary:
+  min_ratio: 0.6         # secondary category if its score >= ratio * primary
+  min_score: 25
+
+title:
+  max_chars: 60

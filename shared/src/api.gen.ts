@@ -107,6 +107,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/moments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Moments */
+        get: operations["listMoments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/moments/rescore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rescore Moments
+         * @description Re-run scoring with new weights; transcription and signals are reused.
+         */
+        post: operations["rescoreMoments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/moments/{moment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Moment
+         * @description Select for the batch, vote, or trim start/end by hand.
+         */
+        patch: operations["updateMoment"];
+        trace?: never;
+    };
+    "/projects/{project_id}/moments/{moment_id}/thumb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Moment Thumb */
+        get: operations["getMomentThumb"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/poster": {
         parameters: {
             query?: never;
@@ -373,6 +447,129 @@ export interface components {
          * @enum {string}
          */
         LinkKind: "vod" | "clip" | "video" | "live";
+        /** Moment */
+        Moment: {
+            /** Auto End */
+            auto_end: number;
+            /**
+             * Auto Start
+             * @description Detected bounds (start/end may be edited by the user)
+             */
+            auto_start: number;
+            category: components["schemas"]["MomentCategory"];
+            /**
+             * Edited
+             * @default false
+             */
+            edited: boolean;
+            /** End */
+            end: number;
+            /**
+             * Hook
+             * @default false
+             */
+            hook: boolean;
+            /** Id */
+            id: string;
+            /** Peak */
+            peak: number;
+            /** Reasons */
+            reasons: components["schemas"]["MomentReason"][];
+            /** Score */
+            score: number;
+            /** Scores */
+            scores: {
+                [key: string]: number;
+            };
+            secondary?: components["schemas"]["MomentCategory"] | null;
+            /**
+             * Selected
+             * @default false
+             */
+            selected: boolean;
+            /** Start */
+            start: number;
+            /** Tags */
+            tags: string[];
+            /** Title */
+            title: string;
+            /**
+             * Vote
+             * @default 0
+             */
+            vote: number;
+        };
+        /**
+         * MomentCategory
+         * @enum {string}
+         */
+        MomentCategory: "funny" | "rage" | "sad";
+        /**
+         * MomentEdit
+         * @description User changes to a detected moment (kept across re-scoring).
+         */
+        MomentEdit: {
+            /** End */
+            end?: number | null;
+            /**
+             * Selected
+             * @default false
+             */
+            selected: boolean;
+            /** Start */
+            start?: number | null;
+            /**
+             * Vote
+             * @description -1 / 0 / +1
+             * @default 0
+             */
+            vote: number;
+        };
+        /** MomentPatch */
+        MomentPatch: {
+            /** End */
+            end?: number | null;
+            /**
+             * Reset Bounds
+             * @default false
+             */
+            reset_bounds: boolean;
+            /** Selected */
+            selected?: boolean | null;
+            /** Start */
+            start?: number | null;
+            /** Vote */
+            vote?: number | null;
+        };
+        /** MomentReason */
+        MomentReason: {
+            /**
+             * Label
+             * @description Human-readable, e.g. «Чат ×4 к среднему»
+             */
+            label: string;
+            /** Points */
+            points: number;
+            /** Signal */
+            signal: string;
+        };
+        /** MomentsResponse */
+        MomentsResponse: {
+            /**
+             * Has Chat
+             * @default false
+             */
+            has_chat: boolean;
+            /** Moments */
+            moments: components["schemas"]["Moment"][];
+            /** Project Id */
+            project_id: string;
+            /**
+             * Ready
+             * @description Scoring has been run
+             */
+            ready: boolean;
+        };
         /**
          * Platform
          * @enum {string}
@@ -400,6 +597,13 @@ export interface components {
              */
             id: string;
             metadata: components["schemas"]["ProjectMetadata"];
+            /**
+             * Moment Edits
+             * @description By moment id
+             */
+            moment_edits?: {
+                [key: string]: components["schemas"]["MomentEdit"];
+            };
             /** Name */
             name: string;
             paths?: components["schemas"]["ProjectPaths"];
@@ -408,6 +612,15 @@ export interface components {
              * @default 1
              */
             schema_version: number;
+            /**
+             * Scoring Overrides
+             * @description category -> signal -> points, merged over scoring.yaml
+             */
+            scoring_overrides?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
             source: components["schemas"]["ProjectSource"];
             status: components["schemas"]["ProjectStatus"];
             /** Task Id */
@@ -539,6 +752,24 @@ export interface components {
              * @default false
              */
             size_is_approx: boolean;
+        };
+        /** RescoreRequest */
+        RescoreRequest: {
+            /**
+             * Reset
+             * @description Drop saved overrides (back to scoring.yaml)
+             * @default false
+             */
+            reset: boolean;
+            /**
+             * Weights
+             * @description category -> signal -> points; null keeps the saved overrides
+             */
+            weights?: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            } | null;
         };
         /**
          * SourceKind
@@ -1245,6 +1476,364 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listMoments: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MomentsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rescoreMoments: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RescoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MomentsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateMoment: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MomentPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Moment"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getMomentThumb: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
                 };
             };
             /** @description Bad Request */
