@@ -14,6 +14,7 @@ const bridge: StreamcutBridge = {
   },
   pickVideoFile: () => ipcRenderer.invoke(IPC.pickVideoFile),
   pickAssetFile: (kind) => ipcRenderer.invoke(IPC.pickAssetFile, kind),
+  pickFolder: (current) => ipcRenderer.invoke(IPC.pickFolder, current),
   readClipboardText: () => ipcRenderer.invoke(IPC.readClipboard),
   getPathForFile: (file) => webUtils.getPathForFile(file),
   showInFolder: (path) => ipcRenderer.invoke(IPC.showInFolder, path),

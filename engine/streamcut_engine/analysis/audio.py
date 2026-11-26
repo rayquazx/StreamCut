@@ -9,6 +9,8 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from ..resources import governor
+
 from ..media.ffmpeg import Cancelled
 from . import wav
 
@@ -84,6 +86,7 @@ def analyze_audio(
     gain_cache: dict[int, np.ndarray] = {}
 
     for start, samples in wav.iter_blocks(wav_path, block_s):
+        governor.wait_if_paused(cancel)
         if cancel.is_set():
             raise Cancelled()
         n = int(np.ceil(len(samples) / wav.SAMPLE_RATE))

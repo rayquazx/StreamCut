@@ -85,7 +85,10 @@ export class EngineProcess {
       ['-m', 'streamcut_engine', '--port', String(port), '--log-dir', this.opts.logDir],
       {
         cwd: this.opts.engineDir,
-        env: { ...process.env, STREAMCUT_ENGINE_TOKEN: token, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' },
+        env: {
+          ...process.env, STREAMCUT_ENGINE_TOKEN: token, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8',
+          STREAMCUT_APP_PID: String(process.pid), // lets the engine list the app's processes in the system widget
+        },
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
       },

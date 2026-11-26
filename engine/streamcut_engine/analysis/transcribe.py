@@ -20,6 +20,8 @@ from typing import Any, Protocol
 
 import numpy as np
 
+from ..resources import governor
+
 from ..media.ffmpeg import Cancelled
 from . import wav
 
@@ -51,7 +53,7 @@ class WhisperTranscriber:
 
         self.cfg = cfg
         device = cfg.get("device", "cpu")
-        threads = int(cfg.get("cpu_threads", 0))
+        threads = int(cfg.get("cpu_threads", 0)) or (governor.threads() if governor.limited() else 0)
         if device in ("cuda", "auto"):
             try:
                 self.model = WhisperModel(str(model_dir), device="cuda", compute_type="float16")
@@ -86,6 +88,7 @@ class WhisperTranscriber:
         drop = {normalize_phrase(x) for x in self.cfg.get("drop_phrases", [])}
         out: list[Segment] = []
         for seg in segments:  # generator: decoding happens while iterating
+            governor.wait_if_paused(cancel)
             if cancel.is_set():
                 raise Cancelled()
             on_progress(seg.end)
@@ -197,6 +200,7 @@ def run_transcription(
 
     report(pos)
     while pos < total - 0.5:
+        governor.wait_if_paused(cancel)
         if cancel.is_set():
             raise Cancelled()
         end = total if pos + chunk_s >= total - search_s else _quietest_cut(wav_path, pos + chunk_s, search_s)

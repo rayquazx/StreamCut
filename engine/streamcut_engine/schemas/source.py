@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from .composition import BatchComposition, ClipComposition
 from .editor import ClipEdit
+from .export import ExportSettings
 from .tasks import TaskInfo
 
 
@@ -183,6 +184,7 @@ class Project(BaseModel):
     composition: BatchComposition = Field(default_factory=BatchComposition)
     clip_compositions: dict[str, ClipComposition] = Field(default_factory=dict, description="By moment id")
     clip_edits: dict[str, ClipEdit] = Field(default_factory=dict, description="Editor changes by moment id")
+    export: ExportSettings = Field(default_factory=ExportSettings)
 
 
 class MomentReason(BaseModel):
@@ -282,3 +284,4 @@ class ToolsStatus(BaseModel):
     ffprobe: ToolInfo
     ytdlp: ToolInfo
     projects_dir: str
+    ytdlp_latest: str | None = Field(default=None, description="Newest yt-dlp on PyPI (checked on start when enabled)")

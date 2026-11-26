@@ -161,12 +161,13 @@ def overlay_px(box: OverlayBox, out_w: int, out_h: int) -> tuple[int, int, int]:
 
 def build_graph(
     spec: RenderSpec, offset: float = 0.0, with_banner: bool = True, with_subtitles: bool = True,
-    stream: bool = False,
+    stream: bool = False, audio_filter: str | None = None,
 ) -> tuple[list[str], str]:
     """Returns (extra input args, filter_complex) producing [out] of out_w x out_h.
 
     stream=True: a whole-clip render (cuts are applied with trim+concat; audio -> [aout]).
     Otherwise a single frame at output time `offset` (the input is already seeked there).
+    audio_filter (stream only, e.g. loudnorm): applied to the final audio -> [afin].
     """
     W, H = even(spec.out_w), even(spec.out_h)
     inputs: list[str] = []
@@ -284,7 +285,18 @@ def build_graph(
         parts.append(f"[{last}]{shift}subtitles=filename={filter_path(spec.subtitles)}{fonts}[withsub]")
         last = "withsub"
     parts.append(f"[{last}]format=yuv420p[out]")
+    if stream and audio_filter and spec.has_audio:
+        parts.append(f"[{'aout' if spec.has_cuts else '0:a'}]{audio_filter}[afin]")
     return inputs, ";".join(parts)
+
+
+def audio_label(spec: RenderSpec, audio_filter: str | None) -> list[str]:
+    """-map arguments for the audio of a stream render."""
+    if not spec.has_audio:
+        return []
+    if audio_filter:
+        return ["-map", "[afin]"]
+    return ["-map", "[aout]"] if spec.has_cuts else ["-map", "0:a?"]
 
 
 def render_preview(
@@ -309,6 +321,8 @@ def render_clip(
     spec: RenderSpec, dst: Path, cancel: threading.Event, max_seconds: float | None = None, *,
     with_overlays: bool = True, preset: str = "veryfast", crf: int = 23,
     on_progress: Callable[[float], None] | None = None,
+    video_args: list[str] | None = None, audio_args: list[str] | None = None, audio_filter: str | None = None,
+    fps: int | None = None, container_args: list[str] | None = None,
 ) -> Path:
     """Compose the clip into an H.264 file (export presets/queue: stage 6).
 
@@ -316,16 +330,24 @@ def render_clip(
     """
     dur = min(spec.duration, max_seconds) if max_seconds else spec.duration
     src_dur = spec.segments[-1][1] if spec.has_cuts and spec.segments else spec.end - spec.start
-    extra, graph = build_graph(spec, with_banner=with_overlays, with_subtitles=with_overlays, stream=True)
-    audio = ["-map", "[aout]"] if spec.has_cuts and spec.has_audio else ["-map", "0:a?"]
+    extra, graph = build_graph(spec, with_banner=with_overlays, with_subtitles=with_overlays, stream=True,
+                               audio_filter=audio_filter)
+    audio = audio_label(spec, audio_filter)
+    vargs = video_args or ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p"]
+    aargs = (audio_args or ["-c:a", "aac", "-b:a", "160k"]) if audio else []
+    rate = ["-r", str(fps), "-fps_mode", "cfr"] if fps else []
+    cargs = ["-movflags", "+faststart"] if container_args is None else container_args
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.stem + ".part" + dst.suffix)
-    _run_ffmpeg(
-        ["-ss", f"{spec.start:.3f}", "-t", f"{src_dur:.3f}", "-i", str(spec.video), *extra, "-filter_complex", graph,
-         "-map", "[out]", *audio, "-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
-         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(tmp)],
-        dur, cancel, on_progress,
-    )
+    try:
+        _run_ffmpeg(
+            ["-ss", f"{spec.start:.3f}", "-t", f"{src_dur:.3f}", "-i", str(spec.video), *extra, "-filter_complex", graph,
+             "-map", "[out]", *audio, "-t", f"{dur:.3f}", *vargs, *rate, *aargs, *cargs, str(tmp)],
+            dur, cancel, on_progress,
+        )
+    except BaseException:
+        tmp.unlink(missing_ok=True)  # never leave half-written files next to finished clips
+        raise
     if not tmp.is_file():
         raise EngineError("ffmpeg_failed", "Clip was not rendered", 500)
     tmp.replace(dst)

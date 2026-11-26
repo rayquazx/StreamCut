@@ -18,9 +18,27 @@ from .tasks import ProgressFn, run_in_thread
 log = logging.getLogger(__name__)
 
 YTDLP_REQUIREMENT = "yt-dlp[default]"
+PYPI_URL = "https://pypi.org/pypi/yt-dlp/json"
 
 
-def tools_status(projects_dir: Path) -> ToolsStatus:
+def latest_ytdlp(timeout: float = 5.0) -> str | None:
+    """Newest yt-dlp version on PyPI; None when offline. Sends nothing about the user."""
+    import json
+    import os
+    import urllib.request
+
+    if os.environ.get("STREAMCUT_OFFLINE"):
+        return None
+    try:
+        req = urllib.request.Request(PYPI_URL, headers={"User-Agent": "StreamCut"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - fixed https URL
+            return str(json.load(resp)["info"]["version"])
+    except Exception as exc:  # noqa: BLE001 - offline / blocked: just skip the hint
+        log.info("yt-dlp update check skipped: %s", exc)
+        return None
+
+
+def tools_status(projects_dir: Path, latest: str | None = None) -> ToolsStatus:
     def info(name: str) -> ToolInfo:
         path = find_tool(name)
         return ToolInfo(available=path is not None, path=path, version=tool_version(path) if path else None)
@@ -31,6 +49,7 @@ def tools_status(projects_dir: Path) -> ToolsStatus:
         ffprobe=info("ffprobe"),
         ytdlp=ToolInfo(available=version is not None, version=version),
         projects_dir=str(projects_dir),
+        ytdlp_latest=latest,
     )
 
 

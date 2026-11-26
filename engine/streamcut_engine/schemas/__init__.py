@@ -43,6 +43,25 @@ from .editor import (
     SubtitleStyle,
     TimeRange,
 )
+from .export import (
+    ExportJob,
+    ExportPreset,
+    ExportSettings,
+    ExportState,
+    JobStatus,
+    StartExportRequest,
+)
+from .system import (
+    AppSettings,
+    DiskInfo,
+    EncoderInfo,
+    EncoderPref,
+    GpuInfo,
+    PauseState,
+    ProcessUsage,
+    SettingsView,
+    SystemSnapshot,
+)
 from .source import (
     ModelInfo,
     Moment,
@@ -115,12 +134,34 @@ class WsTaskUpdate(BaseModel):
     task: TaskInfo
 
 
-WsServerMessage = Annotated[Union[WsHello, WsTaskUpdate], Field(discriminator="type")]
+class WsSystem(BaseModel):
+    """Live CPU/RAM/GPU/disk snapshot, pushed every couple of seconds."""
+
+    type: Literal["system"] = "system"
+    system: SystemSnapshot
+
+
+WsServerMessage = Annotated[Union[WsHello, WsTaskUpdate, WsSystem], Field(discriminator="type")]
 
 # Models that are not used by any REST route but belong to the contract.
-WS_MODELS: list[type[BaseModel]] = [WsHello, WsTaskUpdate]
+WS_MODELS: list[type[BaseModel]] = [WsHello, WsTaskUpdate, WsSystem]
 
 __all__ = [
+    "ExportJob",
+    "ExportPreset",
+    "ExportSettings",
+    "ExportState",
+    "JobStatus",
+    "StartExportRequest",
+    "AppSettings",
+    "DiskInfo",
+    "EncoderInfo",
+    "EncoderPref",
+    "GpuInfo",
+    "PauseState",
+    "ProcessUsage",
+    "SettingsView",
+    "SystemSnapshot",
     "Animation",
     "ClipEdit",
     "ClipEditPut",
@@ -197,4 +238,5 @@ __all__ = [
     "WsHello",
     "WsServerMessage",
     "WsTaskUpdate",
+    "WsSystem",
 ]

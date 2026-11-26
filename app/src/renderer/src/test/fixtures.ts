@@ -32,6 +32,8 @@ export function makeTask(patch: Partial<TaskInfo> = {}): TaskInfo {
     eta_s: null,
     ref: null,
     created_at: 1,
+    paused: false,
+    items: null,
     ...patch,
   }
 }

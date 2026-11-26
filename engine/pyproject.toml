@@ -20,6 +20,8 @@ dependencies = [
     "tokenizers>=0.20",
     "numpy>=1.26",
     "PyYAML>=6",
+    # Stage 6: system metrics, process priority and pause (suspend/resume ffmpeg).
+    "psutil>=6",
 ]
 
 [project.optional-dependencies]

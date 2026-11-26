@@ -6,6 +6,8 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
+from .export import TaskItem
+
 
 class TaskStatus(str, Enum):
     queued = "queued"
@@ -37,3 +39,5 @@ class TaskInfo(BaseModel):
     eta_s: float | None = Field(default=None, description="Estimated seconds left (long analysis steps)")
     ref: str | None = Field(default=None, description="Related object id (project id)")
     created_at: float = Field(description="Unix timestamp, seconds")
+    paused: bool = Field(default=False, description="Processing is paused globally")
+    items: list[TaskItem] | None = Field(default=None, description="Per-item progress of batch tasks (export)")

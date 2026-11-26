@@ -11,7 +11,8 @@ export type DemoTaskRequest = Schemas['DemoTaskRequest']
 export type ErrorResponse = Schemas['ErrorResponse']
 export type WsHello = Schemas['WsHello']
 export type WsTaskUpdate = Schemas['WsTaskUpdate']
-export type WsServerMessage = WsHello | WsTaskUpdate
+export type WsSystem = Schemas['WsSystem']
+export type WsServerMessage = WsHello | WsTaskUpdate | WsSystem
 
 export type Platform = Schemas['Platform']
 export type LinkKind = Schemas['LinkKind']
@@ -59,6 +60,17 @@ export type ClipEditPut = Schemas['ClipEditPut']
 export type ClipEditView = Schemas['ClipEditView']
 export type ProxyState = Schemas['ProxyState']
 export type FontInfo = Schemas['FontInfo']
+// stage 6: export, settings, system
+export type AppSettings = Schemas['AppSettings']
+export type SettingsView = Schemas['SettingsView']
+export type SystemSnapshot = Schemas['SystemSnapshot']
+export type ProcessUsage = Schemas['ProcessUsage']
+export type EncoderInfo = Schemas['EncoderInfo']
+export type ExportSettings = Schemas['ExportSettings']
+export type ExportPreset = Schemas['ExportPreset']
+export type ExportJob = Schemas['ExportJob']
+export type ExportState = Schemas['ExportState']
+export type TaskItem = Schemas['TaskItem']
 
 export type { components, paths, operations } from './api.gen'
 

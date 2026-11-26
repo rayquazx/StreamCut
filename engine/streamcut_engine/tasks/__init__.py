@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import logging
 import threading
 import time
@@ -17,7 +18,9 @@ from collections.abc import Awaitable, Callable
 from typing import Protocol, TypeVar
 
 from ..errors import EngineError
+from ..resources import governor, task_label
 from ..schemas import TaskInfo, TaskStatus, TaskTransfer
+from ..schemas.export import TaskItem
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +36,7 @@ class ProgressFn(Protocol):
         stage: str | None = None,
         transfer: TaskTransfer | None = None,
         eta_s: float | None = None,
+        items: list[TaskItem] | None = None,
     ) -> None: ...
 
 
@@ -46,6 +50,7 @@ class TaskManager:
         self._tasks: dict[str, TaskInfo] = {}
         self._handles: dict[str, asyncio.Task[None]] = {}
         self._subscribers: set[asyncio.Queue[TaskInfo]] = set()
+        governor.on_pause_change(self._on_pause)
 
     # --- subscriptions ---------------------------------------------------
     def subscribe(self) -> asyncio.Queue[TaskInfo]:
@@ -60,6 +65,12 @@ class TaskManager:
         snapshot = info.model_copy(deep=True)
         for queue in self._subscribers:
             queue.put_nowait(snapshot)
+
+    def _on_pause(self, paused: bool) -> None:
+        for info in self._tasks.values():
+            if info.status in (TaskStatus.queued, TaskStatus.running) and info.paused != paused:
+                info.paused = paused
+                self._publish(info)
 
     # --- queries ---------------------------------------------------------
     def list(self) -> list[TaskInfo]:
@@ -85,6 +96,7 @@ class TaskManager:
             progress=0.0,
             ref=ref,
             created_at=time.time(),
+            paused=governor.paused,
         )
         self._tasks[task_id] = info
         self._publish(info)
@@ -118,8 +130,11 @@ class TaskManager:
             stage: str | None = None,
             transfer: TaskTransfer | None = None,
             eta_s: float | None = None,
+            items: list[TaskItem] | None = None,
         ) -> None:
             info.progress = min(max(value, 0.0), 1.0)
+            if items is not None:
+                info.items = items
             info.message = message
             if stage is not None:
                 info.stage = stage
@@ -127,6 +142,7 @@ class TaskManager:
             info.eta_s = round(eta_s, 1) if eta_s is not None else None
             self._publish(info)
 
+        task_label.set(info.kind)  # ffmpeg / threads started by this job report what they do
         info.status = TaskStatus.running
         self._publish(info)
         try:
@@ -152,6 +168,7 @@ class TaskManager:
             self._handles.pop(info.id, None)
             info.transfer = None
             info.eta_s = None
+            info.paused = False
             assert info.status in _FINISHED
             self._publish(info)
 
@@ -164,7 +181,8 @@ async def run_in_thread(fn: Callable[[threading.Event], T]) -> T:
     """
     cancel = threading.Event()
     loop = asyncio.get_running_loop()
-    future = loop.run_in_executor(None, fn, cancel)
+    ctx = contextvars.copy_context()  # keeps the task label in the worker thread
+    future = loop.run_in_executor(None, ctx.run, fn, cancel)
     try:
         return await asyncio.shield(future)
     except asyncio.CancelledError:

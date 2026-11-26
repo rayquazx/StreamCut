@@ -7,7 +7,8 @@ import { ModelCard } from './ModelCard'
 import { EngineApiError } from '../api/engineClient'
 import { Badge, Button, Card, CardTitle, ProgressBar, type BadgeTone } from '../components/ui'
 import { isActive, useEngineStore } from '../store/engine'
-import { ScreenLayout, StubCard } from './ScreenLayout'
+import { ScreenLayout } from './ScreenLayout'
+import { FoldersCard, GpuCard, LanguageCard, PerformanceCard, UpdatesCard } from './SettingsCards'
 
 const statusTone: Record<TaskInfo['status'], BadgeTone> = {
   queued: 'neutral',
@@ -22,10 +23,14 @@ export function SettingsScreen() {
   return (
     <ScreenLayout title={t('screens.settings.title')} subtitle={t('screens.settings.subtitle')} hint={t('screens.settings.hint')}>
       <div className="grid gap-6 xl:grid-cols-2">
-        <EngineDiagnostics />
-        <ToolsCard />
+        <LanguageCard />
+        <PerformanceCard />
+        <FoldersCard />
+        <GpuCard />
         <ModelCard />
-        <StubCard text={t('screens.settings.placeholder')} stage={6} />
+        <ToolsCard />
+        <UpdatesCard />
+        <EngineDiagnostics />
       </div>
     </ScreenLayout>
   )
@@ -133,7 +138,12 @@ function ToolsCard() {
       <p className="text-sm text-muted">{k('description')}</p>
       <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
         <dt className="text-subtle">{k('ytdlp')}</dt>
-        <dd className="num text-muted">{tool(tools?.ytdlp)}</dd>
+        <dd className="num text-muted">
+          {tool(tools?.ytdlp)}
+          {tools?.ytdlp_latest && tools.ytdlp.version && tools.ytdlp_latest !== tools.ytdlp.version && (
+            <span className="ml-2 text-warning" data-testid="ytdlp-newer">{k('newer', { version: tools.ytdlp_latest })}</span>
+          )}
+        </dd>
         <dt className="text-subtle">{k('ffmpeg')}</dt>
         <dd className="num text-muted">{tool(tools?.ffmpeg)}</dd>
         <dt className="text-subtle">{k('projectsDir')}</dt>

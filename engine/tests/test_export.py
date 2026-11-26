@@ -1,0 +1,180 @@
+import json
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+from streamcut_engine.export.naming import clean, render_name, unique_path
+from streamcut_engine.media import encoders
+from streamcut_engine.media.tools import NO_WINDOW, find_tool
+from streamcut_engine.projects import ProjectStore
+from streamcut_engine.resources import governor
+
+from .test_analysis_pipeline import cfg_dir  # noqa: F401
+from .test_composition_api import comp, ff  # noqa: F401
+
+
+# --- naming ----------------------------------------------------------------------
+
+
+def test_names_from_template(tmp_path):
+    assert clean("«Бужи, бля, Let's go!»") == "Бужи_бля_Lets_go"
+    assert render_name("{номер}_{тема}", index=1, title="«Бужи, бля, Let's go!»", category="funny", project="p", ext="mp4") \
+        == "01_Бужи_бля_Lets_go.mp4"
+    assert render_name("{n}-{category}-{title}.mp4", index=12, title='a/b:c*?"<>|', category="rage", project="p", ext="mp4") \
+        == "12-rage-a_b_c.mp4"
+    assert render_name("{тема}", index=3, title="!!!", category="", project="", ext="webm") == "clip.webm"
+    assert render_name("CON", index=1, title="x", category="", project="", ext="mp4") == "_CON.mp4"
+    (tmp_path / "01_x.mp4").write_bytes(b"old")
+    taken: set[str] = set()
+    assert unique_path(tmp_path, "01_x.mp4", taken).name == "01_x (2).mp4"
+    assert unique_path(tmp_path, "01_x.mp4", taken).name == "01_x (3).mp4"  # unique within the batch too
+
+
+# --- helpers -----------------------------------------------------------------------
+
+
+def probe(path: Path) -> dict:
+    out = subprocess.run([find_tool("ffprobe"), "-v", "error", "-show_entries",
+                          "stream=codec_type,codec_name,width,height,r_frame_rate:format=duration", "-of", "json", str(path)],
+                         capture_output=True, text=True, creationflags=NO_WINDOW).stdout
+    return json.loads(out)
+
+
+def lufs(path: Path) -> float:
+    err = subprocess.run([find_tool("ffmpeg"), "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128", "-f", "null", "-"],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW).stderr
+    line = [x for x in err.splitlines() if x.strip().startswith("I:")][-1]
+    return float(line.split()[1])
+
+
+def wait_export(c, pid, timeout=120):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        s = c.get(f"/projects/{pid}/export").json()
+        if not s["running"]:
+            return s
+        time.sleep(0.2)
+    raise AssertionError("export did not finish")
+
+
+@pytest.fixture
+def exp(comp, projects_dir, tmp_path):  # noqa: F811
+    """The composition project with a quiet audio track and two short selected clips (2 s each)."""
+    c, pid, mid, _ = comp
+    store = ProjectStore(projects_dir)
+    p = store.load(pid)
+    video = tmp_path / "av.mp4"  # quiet sine (about -30 LUFS) so normalisation has work to do
+    ff(["-f", "lavfi", "-i", "testsrc=size=640x360:rate=30", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000",
+        "-t", "120", "-af", "volume=0.03", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        str(video)])
+    p.paths.video = str(video)
+    store.save(p)
+    # the synthetic stream yields one moment: add a second one 30 s later
+    scoring = Path(p.dir) / "analysis" / "scoring.json"
+    data = json.loads(scoring.read_text(encoding="utf-8"))
+    extra = dict(data["moments"][0], id="rage-999", title="«Второй клип»", category="rage")
+    extra["start"], extra["end"], extra["peak"] = extra["start"] + 30, extra["end"] + 30, extra["peak"] + 30
+    data["moments"].append(extra)
+    scoring.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    moments = c.get(f"/projects/{pid}/moments").json()["moments"][:2]
+    assert len(moments) == 2
+    for m in moments:
+        c.patch(f"/projects/{pid}/moments/{m['id']}", json={"selected": True, "start": m["start"], "end": m["start"] + 2})
+    st = c.get("/settings").json()["settings"]
+    c.put("/settings", json=st | {"encoder": "cpu"})
+    return c, pid, [m["id"] for m in sorted(moments, key=lambda m: m["start"])]
+
+
+def test_export_batch_mp4_loudness_names_report(exp):
+    c, pid, ids = exp
+    s = c.get(f"/projects/{pid}/export").json()
+    assert [j["moment_id"] for j in s["jobs"]] == ids and all(j["status"] == "queued" for j in s["jobs"])
+    started = c.post(f"/projects/{pid}/export", json={})
+    assert started.status_code == 200 and started.json()["running"]
+    assert c.post(f"/projects/{pid}/export", json={}).json()["code"] == "export_running"
+    s = wait_export(c, pid)
+    files = [Path(j["file"]) for j in s["jobs"]]
+    assert all(j["status"] == "done" and j["encoder"] == "CPU" for j in s["jobs"])
+    assert [f.name[:3] for f in files] == ["01_", "02_"] and all(f.suffix == ".mp4" and f.is_file() for f in files)
+    assert not list(files[0].parent.glob("*.part*"))  # atomic: no leftovers
+    info = probe(files[0])
+    video = next(x for x in info["streams"] if x["codec_type"] == "video")
+    assert (video["width"], video["height"], video["r_frame_rate"]) == (1080, 1920, "30/1")
+    assert float(info["format"]["duration"]) == pytest.approx(2.0, abs=0.15)
+    assert lufs(files[0]) == pytest.approx(-14, abs=1.0)
+    assert s["jobs"][0]["loudness_lufs"] < -20  # measured source loudness
+    report = json.loads((files[0].parent / "report.json").read_text(encoding="utf-8"))
+    assert len(report["clips"]) == 2
+    # the result survives a restart (persisted next to the project)
+    assert c.get(f"/projects/{pid}/export").json()["jobs"][0]["status"] == "done"
+
+
+def test_export_4k60_webm(exp):
+    c, pid, ids = exp
+    es = c.get(f"/projects/{pid}/export/settings").json()
+    c.put(f"/projects/{pid}/export/settings", json=es | {"container": "webm", "resolution": "4k", "fps": 60, "loudnorm": False})
+    c.post(f"/projects/{pid}/export", json={"moment_ids": ids[:1]})
+    s = wait_export(c, pid, 240)
+    job = s["jobs"][0]
+    assert job["status"] == "done", job
+    info = probe(Path(job["file"]))
+    v = next(x for x in info["streams"] if x["codec_type"] == "video")
+    a = next(x for x in info["streams"] if x["codec_type"] == "audio")
+    assert (v["codec_name"], v["width"], v["height"], v["r_frame_rate"], a["codec_name"]) == ("vp9", 2160, 3840, "60/1", "opus")
+
+
+def test_hardware_failure_falls_back_to_cpu(exp, monkeypatch):
+    c, pid, ids = exp
+    broken = encoders.Encoder("h264_definitely_missing", "nvenc", "h264")
+    monkeypatch.setattr(encoders, "select", lambda codec, pref: broken)
+    c.post(f"/projects/{pid}/export", json={"moment_ids": ids[:1]})
+    job = wait_export(c, pid)["jobs"][0]
+    assert job["status"] == "done" and job["fell_back"] is True and job["encoder"] == "CPU"
+
+
+def test_cancel_one_clip_keeps_the_batch(exp):
+    c, pid, ids = exp
+    c.post(f"/projects/{pid}/export", json={})
+    c.post(f"/projects/{pid}/export/{ids[1]}/cancel")  # still queued (one at a time)
+    s = wait_export(c, pid)
+    assert [j["status"] for j in s["jobs"]] == ["done", "cancelled"]
+    # retry the cancelled one: a new run that keeps the finished clip's result
+    c.post(f"/projects/{pid}/export/{ids[1]}/retry")
+    s = wait_export(c, pid)
+    assert [j["status"] for j in s["jobs"]] == ["done", "done"]
+    assert [j["index"] for j in s["jobs"]] == [1, 2]
+
+
+def test_pause_holds_export_until_resume(exp):
+    c, pid, ids = exp
+    c.post("/system/pause")
+    c.post(f"/projects/{pid}/export", json={"moment_ids": ids[:1]})
+    time.sleep(2.5)
+    s = c.get(f"/projects/{pid}/export").json()
+    assert s["running"] and s["paused"] and s["jobs"][0]["status"] in ("queued", "running")
+    c.post("/system/resume")
+    assert wait_export(c, pid)["jobs"][0]["status"] == "done"
+
+
+def test_ram_limit_waits_then_runs(exp):
+    c, pid, ids = exp
+    st = c.get("/settings").json()["settings"]
+    c.put("/settings", json=st | {"ram_limit_gb": 1})
+    governor.ram_limit_gb = 0.001  # below what the engine already uses: every heavy job waits
+    c.post(f"/projects/{pid}/export", json={"moment_ids": ids[:1]})
+    time.sleep(1.5)
+    assert c.get("/system").json()["waiting_for_memory"] is True
+    assert c.get(f"/projects/{pid}/export").json()["jobs"][0]["status"] == "running"
+    governor.ram_limit_gb = None
+    assert wait_export(c, pid)["jobs"][0]["status"] == "done"
+
+
+def test_disk_full_is_checked_before_start(exp, monkeypatch):
+    c, pid, _ = exp
+    import streamcut_engine.storage as storage
+
+    monkeypatch.setattr(storage, "free_bytes", lambda _p: 1000)
+    r = c.post(f"/projects/{pid}/export", json={})
+    assert r.status_code == 507 and r.json()["code"] == "disk_full"

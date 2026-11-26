@@ -1,0 +1,672 @@
+{
+  "app": {
+    "name": "StreamCut"
+  },
+  "nav": {
+    "steps": "Steps",
+    "source": "Source",
+    "moments": "Moments",
+    "composition": "Composition",
+    "editor": "Clip editor",
+    "export": "Export",
+    "history": "History",
+    "settings": "Settings",
+    "lockedHint": "Prepare the source first"
+  },
+  "project": {
+    "label": "Project",
+    "untitled": "New project",
+    "notSaved": "Not saved",
+    "openFolder": "Open project folder",
+    "status": {
+      "created": "Created",
+      "downloading": "Downloading",
+      "processing": "Processing",
+      "ready": "Ready",
+      "failed": "Error",
+      "cancelled": "Cancelled",
+      "interrupted": "Interrupted"
+    }
+  },
+  "batch": {
+    "title": "Batch progress",
+    "idle": "No active tasks",
+    "running": "Running tasks: {{count}}"
+  },
+  "engine": {
+    "label": "Engine",
+    "state": {
+      "starting": "Starting…",
+      "running": "Running",
+      "crashed": "Error",
+      "stopped": "Stopped"
+    },
+    "connecting": "Connecting…",
+    "restart": "Restart"
+  },
+  "system": {
+    "cpu": "CPU",
+    "ram": "RAM",
+    "gpu": "GPU",
+    "disk": "Disk",
+    "pause": "Pause processing",
+    "resume": "Resume processing",
+    "paused": "Processing paused",
+    "pausedHint": "Export and analysis are paused — press «Resume».",
+    "waitingMemory": "Waiting for free memory (RAM limit)",
+    "title": "What uses resources",
+    "app": "StreamCut total",
+    "none": "no data",
+    "free": "{{free}} free",
+    "gpuNone": "no GPU data",
+    "label": {
+      "engine": "Engine",
+      "app": "Interface",
+      "export": "Export",
+      "analysis": "Analysis",
+      "proxy": "Clip preview",
+      "render": "Test render",
+      "source": "Download",
+      "download": "Download",
+      "model_download": "Model download"
+    }
+  },
+  "common": {
+    "comingInStage": "Coming in stage {{stage}}",
+    "cancel": "Cancel",
+    "retry": "Retry"
+  },
+  "screens": {
+    "source": {
+      "title": "Source",
+      "subtitle": "Paste a VOD link or pick a file from disk",
+      "hint": "Metadata first: you see the length, quality and size and can change your mind before downloading.",
+      "link": {
+        "title": "VOD link",
+        "placeholder": "https://www.twitch.tv/videos/… or youtube.com/watch?v=…",
+        "paste": "Paste",
+        "check": "Check",
+        "clear": "Clear",
+        "checking": "Fetching metadata…",
+        "recognized": "Link recognised",
+        "quality": "Quality",
+        "download": "Download {{quality}}",
+        "approx": "≈",
+        "chat": "chat available"
+      },
+      "preview": {
+        "title": "Preview",
+        "empty": "Paste a link or pick a file — the poster and metadata appear here",
+        "channel": "Channel",
+        "duration": "Duration",
+        "quality": "Quality",
+        "size": "Size",
+        "chat": "Chat",
+        "chatYes": "will be downloaded",
+        "chatNo": "no",
+        "file": "File",
+        "codecs": "Codecs"
+      },
+      "file": {
+        "accessError": "Could not open the file. Pick the video again.",
+        "title": "File from disk",
+        "drop": "Drop a video here",
+        "or": "or",
+        "choose": "Choose file",
+        "formats": "Supported: {{list}}",
+        "inPlace": "The file is not copied — the project refers to it in place."
+      },
+      "recent": {
+        "title": "Recent projects",
+        "empty": "Empty for now — projects appear here after the first download",
+        "open": "Open"
+      },
+      "task": {
+        "stage": {
+          "download": "Downloading video",
+          "merge": "Merging video and audio",
+          "audio": "Extracting audio (16 kHz)",
+          "poster": "Poster",
+          "chat": "Chat"
+        },
+        "of": "of",
+        "cancelled": "Download cancelled. You can continue from the same point.",
+        "interrupted": "Processing was interrupted. You can continue from the same point.",
+        "failed": "Something went wrong",
+        "ready": "Source ready: video, audio for recognition{{chat}}.",
+        "readyChat": " and chat",
+        "toMoments": "To moments",
+        "resume": "Continue"
+      }
+    },
+    "moments": {
+      "title": "Moments",
+      "subtitle": "Funny, rage and sad moments found automatically",
+      "hint": "The score is a heuristic, not a verdict. Check the hook in the first seconds."
+    },
+    "composition": {
+      "title": "Composition",
+      "subtitle": "Frame format, layout, background and overlays for each clip",
+      "hint": "Watch the TikTok, Reels and Shorts safe zones — nothing important should hide under the interface."
+    },
+    "editor": {
+      "title": "Clip editor",
+      "subtitle": "Trimming, subtitles and banner on the timeline",
+      "placeholder": "Preview, timeline (Video / Subtitles / Banner), line editing, undo/redo",
+      "hint": "The preview matches the final file: subtitles are drawn by the same libass. Space — pause, S — split, Ctrl+Z — undo."
+    },
+    "export": {
+      "title": "Export",
+      "subtitle": "Render queue and finished files",
+      "hint": "Finished clips appear in the export folder right away. The pause button in the header pauses export too."
+    },
+    "history": {
+      "title": "History",
+      "subtitle": "Recent projects and exports",
+      "placeholder": "Your projects will be here",
+      "hint": "Projects are saved automatically to project.json in the project folder."
+    },
+    "settings": {
+      "title": "Settings",
+      "subtitle": "Language, models, folders and resources",
+      "hint": "Settings are saved at once; resource limits also apply to processing already running.",
+      "diagnostics": {
+        "title": "Engine diagnostics",
+        "description": "A test task checks the whole chain: UI → engine → WebSocket → progress → cancel.",
+        "url": "Address",
+        "version": "Version",
+        "run": "Run a test task",
+        "lastTask": "Last task"
+      },
+      "ytdlp": {
+        "title": "Tools",
+        "description": "Platforms change their sites often — if links stop downloading, update yt-dlp.",
+        "ytdlp": "yt-dlp",
+        "ffmpeg": "ffmpeg",
+        "missing": "not found",
+        "projectsDir": "Projects folder",
+        "update": "Update yt-dlp",
+        "updating": "Updating…",
+        "updated": "Version {{version}} installed. Restart the engine to apply it.",
+        "upToDate": "Already the latest version ({{version}}).",
+        "restart": "Restart engine",
+        "newer": "{{version}} available"
+      },
+      "model": {
+        "title": "Speech recognition",
+        "description": "Whisper model for transcription. Runs locally on the CPU.",
+        "small": {
+          "label": "Small — fast",
+          "hint": "Recommended. Good for RU/EN."
+        },
+        "medium": {
+          "label": "Medium — more accurate",
+          "hint": "2–3 times slower, better with noisy speech."
+        },
+        "installed": "installed",
+        "notInstalled": "not downloaded",
+        "download": "Download now",
+        "lazy": "No need to download — the model is fetched on the first analysis."
+      }
+    }
+  },
+  "task": {
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Error",
+      "cancelled": "Cancelled"
+    },
+    "kind": {
+      "demo": "Test task",
+      "download": "Download",
+      "import": "File import",
+      "ytdlp_update": "yt-dlp update",
+      "analysis": "Analysis",
+      "model_download": "Model download"
+    }
+  },
+  "errors": {
+    "python_missing": "Python engine not found. Run «npm run setup».",
+    "engine_crashed": "The engine quit unexpectedly. See the log for details.",
+    "engine_start_timeout": "The engine did not respond in time. See the log for details.",
+    "unauthorized": "No access to the engine.",
+    "task_not_found": "Task not found.",
+    "network": "No connection to the engine.",
+    "unknown": "Unknown error.",
+    "internal": "Internal engine error. See the log for details.",
+    "invalid_url": "This is not a video link. A link to a VOD, clip or video is needed.",
+    "unsupported_platform": "Twitch, YouTube and Kick links are supported.",
+    "live_not_supported": "This is a live stream. Paste a link to the recording (VOD).",
+    "vod_private": "The video is private — only the author has access.",
+    "vod_not_found": "The video was deleted or does not exist.",
+    "vod_subscribers_only": "This VOD is for the channel's subscribers only.",
+    "vod_age_restricted": "Age-restricted video — it cannot be downloaded without signing in.",
+    "ytdlp_blocked": "The platform blocked the download. Update yt-dlp in Settings and try again.",
+    "ytdlp_failed": "The downloader failed. Try updating yt-dlp in Settings.",
+    "ytdlp_missing": "yt-dlp is not installed. Run «npm run setup».",
+    "ytdlp_update_failed": "Could not update yt-dlp. See the log for details.",
+    "no_internet": "No internet connection or the platform is unavailable.",
+    "no_formats": "The video has no downloadable formats.",
+    "quality_unavailable": "The chosen quality is no longer available — check the link again.",
+    "disk_full": "Not enough disk space: {{need}} needed, {{free}} free.",
+    "ffmpeg_missing": "ffmpeg not found. Install it: winget install Gyan.FFmpeg (Windows) or brew install ffmpeg (macOS).",
+    "ffmpeg_failed": "ffmpeg failed. See the log for details.",
+    "file_not_found": "File not found: {{path}}",
+    "file_unreadable": "The file is damaged or not a video.",
+    "unsupported_format": "The {{ext}} format is not supported.",
+    "no_video_stream": "The file has no video track.",
+    "no_audio_stream": "The video has no audio track — nothing to find moments in.",
+    "project_not_found": "Project not found.",
+    "project_corrupted": "The project file is damaged.",
+    "poster_not_found": "The poster is not ready yet.",
+    "task_running": "The project is already being processed.",
+    "source_not_ready": "Prepare the source first.",
+    "analysis_not_ready": "Run the analysis first.",
+    "audio_unreadable": "Could not read the project's audio. Repeat the «Source» step.",
+    "model_download_failed": "Could not download the {{model}} model. Check the internet and try again.",
+    "model_not_found": "Unknown model.",
+    "moment_not_found": "Moment not found — refresh the list.",
+    "invalid_bounds": "The start must be before the end (at least 1 s).",
+    "invalid_weights": "Invalid weights.",
+    "asset_not_found": "Asset file not found.",
+    "no_thumbnail": "No preview for this background.",
+    "invalid_style": "Unknown subtitle style",
+    "export_running": "Export of this project is already running",
+    "no_clips": "No clips selected for export",
+    "export_failed": "Export failed"
+  },
+  "sourceStep": {
+    "checked": "link checked",
+    "downloading": "downloading {{percent}} %",
+    "processing": "processing {{percent}} %",
+    "ready": "ready",
+    "failed": "error",
+    "cancelled": "cancelled",
+    "interrupted": "interrupted"
+  },
+  "platform": {
+    "twitch": "Twitch",
+    "youtube": "YouTube",
+    "kick": "Kick"
+  },
+  "units": {
+    "perSecond": "{{size}}/s"
+  },
+  "eta": {
+    "seconds": "~{{count}} s left",
+    "minutes": "~{{count}} min left",
+    "hours": "~{{count}} h left"
+  },
+  "momentsStep": {
+    "analysing": "analysis {{percent}} %",
+    "summary": "{{count}} · selected {{selected}}"
+  },
+  "moments": {
+    "analysis": {
+      "title": "Find moments",
+      "description": "Transcription, audio signals and chat → a score for each moment with an explanation.",
+      "modelNote": "Recognition model: {{model}} (change it in Settings). The first run downloads the models.",
+      "start": "Find moments",
+      "resume": "Continue analysis",
+      "running": "Analysing",
+      "background": "You can switch screens — the analysis keeps running in the background.",
+      "cancelled": "Analysis cancelled. Finished steps are kept — we will continue from the same point.",
+      "interrupted": "Analysis was interrupted. Finished steps are kept — we will continue from the same point.",
+      "downloadingModel": "Downloading models: {{done}} of {{total}}",
+      "step": {
+        "transcribe": "Transcription",
+        "audio": "Audio",
+        "chat": "Text and chat",
+        "scoring": "Scoring"
+      },
+      "stage": {
+        "models": "Downloading models",
+        "transcribe": "Recognising speech",
+        "audio": "Loudness, laughter, screams",
+        "text": "Keywords and tone",
+        "chat": "Chat bursts and emotes",
+        "timeline": "Combining signals",
+        "scoring": "Scoring moments"
+      }
+    },
+    "filter": {
+      "all": "All",
+      "funny": "Funny",
+      "rage": "Rage",
+      "sad": "Sad"
+    },
+    "category": {
+      "funny": "Funny",
+      "rage": "Rage",
+      "sad": "Sad"
+    },
+    "sort": {
+      "label": "Sort",
+      "score": "by score",
+      "time": "by time",
+      "duration": "by length"
+    },
+    "rescore": "Rescore",
+    "rescoreHint": "Recompute scores with the current weights (no new transcription)",
+    "showMore": "Show {{count}} more",
+    "empty": "No bright moments found. Try rescoring with other weights.",
+    "emptyFilter": "No moments in this category.",
+    "scoreTitle": "Score /100",
+    "edited": "edited",
+    "toComposition": "To composition",
+    "inComposition": "In composition",
+    "voteUp": "Good moment",
+    "voteDown": "Bad moment",
+    "signal": {
+      "chat_burst": "chat",
+      "emote_funny": "KEKW",
+      "emote_rage": "Madge",
+      "emote_sad": "Sadge",
+      "laugh": "laughter",
+      "scream": "scream",
+      "applause": "applause",
+      "cry": "crying",
+      "loud_peak": "loud",
+      "profanity": "swearing",
+      "kw_funny": "jokes",
+      "kw_rage": "anger",
+      "kw_sad": "sadness",
+      "exclaim": "exclamations",
+      "negative": "negative",
+      "positive": "positive",
+      "fast_speech": "fast speech",
+      "slow_speech": "slow speech",
+      "quiet": "quiet",
+      "hook": "hook"
+    },
+    "preview": {
+      "title": "Preview",
+      "play": "Play",
+      "pause": "Pause",
+      "reset": "Restore auto bounds",
+      "start": "Clip start",
+      "end": "Clip end",
+      "trimHint": "Drag the handles to trim the start and end. Found automatically: {{len}}."
+    },
+    "why": {
+      "title": "Why it is listed",
+      "none": "No notable signals."
+    },
+    "selection": {
+      "title": "Selection",
+      "count": "Clips",
+      "total": "Total",
+      "avg": "Average length",
+      "left": "Not selected",
+      "build_one": "Build {{count}} clip",
+      "build_other": "Build {{count}} clips"
+    }
+  },
+  "composition": {
+    "toMoments": "To moments",
+    "toEditor_one": "Edit {{count}} clip",
+    "toEditor_other": "Edit {{count}} clips",
+    "noClips": "No clips selected yet. Mark moments with «To composition» on the «Moments» screen.",
+    "clipOf": "Clip {{n}} of {{total}}",
+    "prevClip": "Previous clip",
+    "nextClip": "Next clip",
+    "saving": "Saving…",
+    "format": {
+      "title": "Frame format",
+      "custom": "Custom",
+      "width": "Width",
+      "height": "Height"
+    },
+    "layout": {
+      "title": "Layout",
+      "clean": "Clean",
+      "split": "Two videos",
+      "pip": "PiP",
+      "ratio": "Top {{top}} % / bottom {{bottom}} %",
+      "faceOnTop": "Face on top",
+      "corner": "Window corner",
+      "corners": {
+        "tl": "↖",
+        "tr": "↗",
+        "bl": "↙",
+        "br": "↘"
+      },
+      "pipSize": "Window size: {{size}} %"
+    },
+    "crop": {
+      "title": "Crop",
+      "face": "Follow face",
+      "center": "Centre",
+      "manual": "Manual",
+      "redetect": "Find the face again"
+    },
+    "fill": {
+      "title": "Fill",
+      "crop": "Crop",
+      "fit": "Fit on background"
+    },
+    "backgrounds": {
+      "title": "Background library",
+      "add": "Add your own image or video",
+      "hint": "The background shows when the video is fitted into the frame. It loops to the clip length.",
+      "onlyFit": "The background is used in «Fit on background» mode."
+    },
+    "banner": {
+      "title": "Banner",
+      "oncePerBatch": "One banner per batch. A single clip can have its own.",
+      "upload": "Upload PNG",
+      "replace": "Replace PNG",
+      "forClip": "Own banner for this clip",
+      "noAlpha": "The PNG has no transparency — the banner will cover the video with a rectangle.",
+      "responsibility": "You are responsible for the rights to the logo or image on the banner."
+    },
+    "canvas": {
+      "platform": "Platform preview",
+      "face": "face {{score}}",
+      "sampleSubs": "Subtitles — drag to move, the style is chosen in the editor",
+      "coords": "{{name}}: X {{x}} · Y {{y}} px",
+      "time": "Time in clip",
+      "approxZones": "Safe zones are defined for 9:16 — for this format they are approximate."
+    },
+    "platform": {
+      "tiktok": "TikTok",
+      "reels": "Reels",
+      "shorts": "Shorts"
+    },
+    "overlays": {
+      "title": "Overlays",
+      "safeZones": "Safe zones",
+      "target": "What to move",
+      "width": "Width: {{pct}} %"
+    },
+    "overlay": {
+      "subtitles": "Subtitles",
+      "banner": "Banner"
+    },
+    "align": {
+      "left": "Left",
+      "hcenter": "Centre",
+      "right": "Right",
+      "top": "Top",
+      "vcenter": "Middle",
+      "bottom": "Bottom"
+    },
+    "margin": {
+      "top": "Top",
+      "bottom": "Bottom",
+      "left": "Left",
+      "right": "Right"
+    },
+    "side": {
+      "top": "top",
+      "bottom": "bottom",
+      "right": "buttons on the right"
+    },
+    "warning": {
+      "banner": "The banner is in the {{platform}} interface zone ({{zones}}) — it may be covered. Export is not blocked.",
+      "subtitles": "Subtitles enter the interface zone ({{zones}})."
+    }
+  },
+  "editor": {
+    "toComposition": "To composition",
+    "toExport": "To export",
+    "testRender": "Test render",
+    "rendering": "Rendering… {{percent}} %",
+    "rendered": "Clip rendered.",
+    "showFile": "Show file",
+    "renderFailed": "Render failed — see the engine log for details.",
+    "undo": "Undo",
+    "redo": "Redo",
+    "keys": "Space — play/pause · ←/→ — frame (Shift — 1 s) · S — split · Delete — remove piece or line · I / O — start / end · Ctrl+Z / Ctrl+Shift+Z — undo / redo",
+    "player": {
+      "preparing": "Preparing preview… {{percent}} %",
+      "play": "Play",
+      "pause": "Pause",
+      "back": "Back 1 s",
+      "forward": "Forward 1 s",
+      "dragSubs": "Drag to move the subtitles",
+      "zoneWarning": "An overlay enters the platform's button zone — it may be covered."
+    },
+    "timeline": {
+      "video": "Video",
+      "subtitles": "Subtitles",
+      "banner": "Banner",
+      "split": "Split",
+      "delete": "Delete",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "trimStart": "Clip start",
+      "trimEnd": "Clip end",
+      "bannerStart": "Banner appears",
+      "bannerEnd": "Banner disappears",
+      "noBanner": "No banner — add one in «Composition»",
+      "bounds": "{{start}} – {{end}} · result {{duration}}"
+    },
+    "style": {
+      "title": "Subtitle style",
+      "sample": "Oh my",
+      "sampleAccent": "god",
+      "size": "Size",
+      "color": "Colour",
+      "accent": "Accent",
+      "caps": "CAPS",
+      "wordsPerLine": "Words on screen",
+      "resetText": "Restore text from the transcript"
+    },
+    "cues": {
+      "title_one": "Lines · {{count}}",
+      "title_other": "Lines · {{count}}",
+      "add": "Add",
+      "newText": "Text",
+      "text": "Line text {{n}}",
+      "merge": "Merge with the next one",
+      "delete": "Delete line",
+      "split": "Split here",
+      "splitAfter": "Split after «{{word}}»",
+      "accentHint": "Accent word (highlighted in colour)",
+      "noTranscript": "No transcript — add lines manually."
+    }
+  },
+  "exportStep": {
+    "summary": "{{done}} of {{total}} done",
+    "running": "export {{percent}}%"
+  },
+  "export": {
+    "start_one": "Export {{count}} clip",
+    "start_other": "Export {{count}} clips",
+    "toEditor": "To editor",
+    "pause": "Pause",
+    "resume": "Resume",
+    "cancelAll": "Cancel all",
+    "openFolder": "Open folder",
+    "overall": "Done {{done}} of {{total}}",
+    "eta": "~{{time}} left",
+    "settings": {
+      "title": "Export settings",
+      "preset": "Platform",
+      "custom": "Custom",
+      "container": "Format",
+      "codec": "Codec",
+      "resolution": "Resolution",
+      "fps": "Frames per second",
+      "quality": "Quality",
+      "high": "High",
+      "standard": "Standard",
+      "loudnorm": "Loudness −14 LUFS",
+      "loudnormHint": "Evens out loudness to the platforms' recommendations (peak −1 dBTP)",
+      "name": "File name",
+      "nameHint": "Variables: {n}, {title}, {category}, {project}, {date} (Russian names work too)",
+      "example": "Example: {{name}}",
+      "folder": "Folder",
+      "choose": "Choose…",
+      "resetFolder": "Default"
+    },
+    "queue": {
+      "title": "Queue",
+      "empty": "Mark clips on the «Moments» screen — they will appear here."
+    },
+    "status": {
+      "queued": "Queued",
+      "running": "Rendering",
+      "done": "Done",
+      "failed": "Error",
+      "cancelled": "Cancelled"
+    },
+    "job": {
+      "cancel": "Cancel",
+      "retry": "Retry",
+      "show": "Show in folder",
+      "fellBack": "The GPU failed — re-encoded on the CPU",
+      "loudness": "source loudness {{lufs}} LUFS",
+      "tooLong": "Longer than the platform allows"
+    },
+    "diskFull": "Low disk space"
+  },
+  "settingsCards": {
+    "language": {
+      "title": "Language",
+      "ru": "Русский",
+      "en": "English"
+    },
+    "folders": {
+      "title": "Folders",
+      "projects": "Projects",
+      "export": "Finished clips",
+      "choose": "Change…",
+      "reset": "Default",
+      "projectsHint": "New projects are created here; already opened ones stay where they are."
+    },
+    "performance": {
+      "title": "Performance",
+      "cpu": "CPU limit",
+      "cpuValue": "{{percent}} % · {{threads}} of {{cores}} threads",
+      "cpuHint": "Limits the number of processing threads (not a hard OS quota).",
+      "ram": "Memory limit",
+      "ramOff": "No limit",
+      "ramValue": "{{gb}} GB",
+      "ramHint": "New heavy tasks wait until enough memory is free.",
+      "priority": "Priority",
+      "normal": "Normal",
+      "low": "Low (keeps the computer responsive)",
+      "parallel": "Clips at once"
+    },
+    "gpu": {
+      "title": "GPU and encoder",
+      "encoder": "Encoder",
+      "auto": "Automatic",
+      "cpu": "CPU only (libx264)",
+      "available": "available",
+      "unavailable": "unavailable",
+      "probing": "Checking the GPU…",
+      "hint": "If a hardware encoder fails on a clip, it is re-encoded on the CPU automatically."
+    },
+    "updates": {
+      "title": "Updates",
+      "version": "App version",
+      "app": "App auto-update comes with the installer.",
+      "checkYtdlp": "Check for yt-dlp updates on start"
+    }
+  }
+}

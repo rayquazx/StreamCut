@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, Clock, FolderOpen, Lock, Scissors, Settings } from 'lucide-react'
 import { useSourceStatus } from '../../hooks/useSourceStatus'
 import { isActive, useEngineStore } from '../../store/engine'
+import { useExportStore } from '../../store/export'
 import { useMomentsStore } from '../../store/moments'
 import { STEPS, stepOf, useNavigation, type Screen } from '../../store/navigation'
 import { isProjectReady, useProjectStore } from '../../store/project'
@@ -27,6 +28,15 @@ export function Sidebar() {
     ? t('momentsStep.analysing', { percent: Math.round(analysisTask.progress * 100) })
     : momentsCount != null
       ? t('momentsStep.summary', { count: momentsCount, selected: selectedCount })
+      : null
+  const exportTask = useEngineStore((st) =>
+    Object.values(st.tasks).find((x) => x.kind === 'export' && x.ref === project?.id && isActive(x)),
+  )
+  const exportJobs = useExportStore((st) => (st.projectId === project?.id ? st.state?.jobs : undefined))
+  const exportSub = exportTask
+    ? t('exportStep.running', { percent: Math.round(exportTask.progress * 100) })
+    : exportJobs?.some((j) => j.status === 'done')
+      ? t('exportStep.summary', { done: exportJobs.filter((j) => j.status === 'done').length, total: exportJobs.length })
       : null
 
   return (
@@ -64,7 +74,9 @@ export function Sidebar() {
                 ? t(`sourceStep.${sourceStatus.state}`, { percent: sourceStatus.percent ?? 0 })
                 : step === 'moments' && !locked
                   ? momentsSub
-                  : null
+                  : step === 'export' && !locked
+                    ? exportSub
+                    : null
             return (
               <li key={step}>
                 <button

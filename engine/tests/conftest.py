@@ -11,6 +11,19 @@ TOKEN = "test-token"
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+@pytest.fixture(autouse=True)
+def _isolated_user_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Tests never touch the real settings.json, export folder or global pause state."""
+    from streamcut_engine.resources import governor
+
+    monkeypatch.setenv("STREAMCUT_SETTINGS_FILE", str(tmp_path / "user" / "settings.json"))
+    monkeypatch.setenv("STREAMCUT_EXPORT_DIR", str(tmp_path / "exports"))
+    monkeypatch.setenv("STREAMCUT_OFFLINE", "1")  # no update checks from tests
+    yield
+    governor.resume()
+    governor.configure(100, None, "normal")
+
+
 @pytest.fixture
 def projects_dir(tmp_path: Path) -> Path:
     return tmp_path / "projects"

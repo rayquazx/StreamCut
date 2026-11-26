@@ -30,7 +30,9 @@ class OnnxSentiment:
         id2label = config.get("id2label", {})
         self.labels = [str(id2label.get(str(i), id2label.get(i, i))).lower() for i in range(len(id2label))]
         opts = ort.SessionOptions()
-        opts.intra_op_num_threads = threads
+        from ..resources import governor
+
+        opts.intra_op_num_threads = min(threads, governor.threads()) if governor.limited() else threads
         opts.log_severity_level = 3
         self.session = ort.InferenceSession(str(model_dir / "model_int8.onnx"), opts, providers=["CPUExecutionProvider"])
         self.inputs = {i.name for i in self.session.get_inputs()}

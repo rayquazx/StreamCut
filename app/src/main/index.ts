@@ -108,6 +108,14 @@ if (!app.requestSingleInstanceLock()) {
     const res = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
     return res.canceled ? null : (res.filePaths[0] ?? null)
   })
+  ipcMain.handle(IPC.pickFolder, async (_e, current: unknown) => {
+    const options: Electron.OpenDialogOptions = {
+      properties: ['openDirectory', 'createDirectory'],
+      ...(typeof current === 'string' && current ? { defaultPath: current } : {}),
+    }
+    const res = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
   ipcMain.handle(IPC.showInFolder, async (_e, path: unknown) => {
     if (typeof path !== 'string' || !path) return
     try {

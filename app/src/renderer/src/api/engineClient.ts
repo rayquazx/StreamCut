@@ -13,6 +13,13 @@ import {
   type ClipCompositionView,
   type ClipEditPut,
   type ClipEditView,
+  type AppSettings,
+  type EncoderInfo,
+  type ExportPreset,
+  type ExportSettings,
+  type ExportState,
+  type SettingsView,
+  type SystemSnapshot,
   type FontInfo,
   type SubtitleStyle,
   type SafeZonesConfig,
@@ -87,6 +94,20 @@ export interface EngineClient {
   listSubtitleStyles(): Promise<SubtitleStyle[]>
   listFonts(): Promise<FontInfo[]>
   fontUrl(file: string): string
+  // stage 6: settings, system, export
+  getSettings(): Promise<SettingsView>
+  putSettings(settings: AppSettings): Promise<SettingsView>
+  getSystem(): Promise<SystemSnapshot>
+  pauseProcessing(): Promise<{ paused: boolean }>
+  resumeProcessing(): Promise<{ paused: boolean }>
+  listEncoders(): Promise<EncoderInfo[]>
+  listExportPresets(): Promise<ExportPreset[]>
+  getExportSettings(id: string): Promise<ExportSettings>
+  putExportSettings(id: string, settings: ExportSettings): Promise<ExportSettings>
+  getExportState(id: string): Promise<ExportState>
+  startExport(id: string, momentIds?: string[]): Promise<ExportState>
+  cancelExportClip(id: string, momentId: string): Promise<ExportState>
+  retryExportClip(id: string, momentId: string): Promise<ExportState>
 }
 
 /** Editor preview video (composition + cuts) served by the main process. */
@@ -164,6 +185,19 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     renderClip: (id, mid) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/render`),
     listSubtitleStyles: () => request('GET', '/subtitle-styles'),
     listFonts: () => request('GET', '/fonts'),
+    getSettings: () => request('GET', '/settings'),
+    putSettings: (settings) => request('PUT', '/settings', settings),
+    getSystem: () => request('GET', '/system'),
+    pauseProcessing: () => request('POST', '/system/pause'),
+    resumeProcessing: () => request('POST', '/system/resume'),
+    listEncoders: () => request('GET', '/encoders'),
+    listExportPresets: () => request('GET', '/export-presets'),
+    getExportSettings: (id) => request('GET', `${project(id)}/export/settings`),
+    putExportSettings: (id, settings) => request('PUT', `${project(id)}/export/settings`, settings),
+    getExportState: (id) => request('GET', `${project(id)}/export`),
+    startExport: (id, momentIds) => request('POST', `${project(id)}/export`, momentIds ? { moment_ids: momentIds } : {}),
+    cancelExportClip: (id, mid) => request('POST', `${project(id)}/export/${encodeURIComponent(mid)}/cancel`),
+    retryExportClip: (id, mid) => request('POST', `${project(id)}/export/${encodeURIComponent(mid)}/retry`),
     fontUrl: (file) => `${baseUrl}/fonts/${encodeURIComponent(file)}?token=${encodeURIComponent(token)}`,
   }
 }

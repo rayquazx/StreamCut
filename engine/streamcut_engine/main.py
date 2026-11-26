@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,6 +18,7 @@ from .analysis.moments import MomentService
 from .composition.faces import FaceDetector
 from .composition.service import CompositionService, default_detector
 from .editor.service import EditorService
+from .export.service import ExportService
 from .analysis.pipeline import AnalysisEngines, AnalysisService, default_engines
 from .api import router, ws_router
 from .config import default_projects_dir
@@ -24,6 +26,7 @@ from .errors import EngineError, engine_error_handler
 from .schemas import WS_MODELS
 from .projects import ProjectStore
 from .source.service import SourceService
+from .settings import SettingsStore
 from .tasks import TaskManager
 
 log = logging.getLogger(__name__)
@@ -46,17 +49,32 @@ def create_app(
                 log.info("marked %d interrupted project(s)", stale)
         except OSError as exc:
             log.warning("cannot scan projects dir: %s", exc)
+        app.state.ytdlp_latest = None
+        if app.state.settings.current.check_updates:
+            async def check() -> None:
+                from .tasks import run_in_thread
+                from .tools_service import latest_ytdlp
+
+                app.state.ytdlp_latest = await run_in_thread(lambda _: latest_ytdlp())
+
+            app.state.update_check = asyncio.create_task(check())
         yield
         await app.state.tasks.shutdown()
 
     app = FastAPI(title="StreamCut Engine", version=__version__, lifespan=lifespan)
     app.state.token = token
+    app.state.settings = SettingsStore()
     app.state.tasks = TaskManager()
-    app.state.projects = ProjectStore(projects_dir or default_projects_dir())
+    # explicit projects_dir (tests, STREAMCUT_PROJECTS_DIR) wins over the folder chosen in Settings
+    app.state.projects = ProjectStore(projects_dir or app.state.settings.projects_dir())
+    if projects_dir is None:
+        app.state.settings.on_change(lambda s: setattr(app.state.projects, 'root', app.state.settings.projects_dir()))
     app.state.source = SourceService(app.state.projects, app.state.tasks)
     app.state.moments = MomentService(app.state.projects)
     app.state.composition = CompositionService(app.state.projects, app.state.moments, face_detector)
     app.state.editor = EditorService(app.state.projects, app.state.moments, app.state.composition, app.state.tasks)
+    app.state.export = ExportService(app.state.projects, app.state.moments, app.state.composition, app.state.editor,
+                                     app.state.tasks, app.state.settings)
     app.state.analysis = AnalysisService(app.state.projects, app.state.tasks, app.state.moments, analysis_engines)
 
     app.add_middleware(

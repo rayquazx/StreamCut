@@ -93,12 +93,17 @@ def _run_ffmpeg(
     on_progress: Callable[[float], None] | None = None,
 ) -> None:
     """Run ffmpeg with `-progress pipe:1`, report 0..1, kill on cancel."""
+    from ..resources import governor
+
     ffmpeg = require_tool("ffmpeg")
+    if governor.limited() and "-threads" not in args and args:
+        args = [*args[:-1], "-threads", str(governor.threads()), args[-1]]  # output option, before the output path
     cmd = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:1", "-nostats", *args]
     proc = subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
     )
+    governor.register(proc)
     stderr_tail: deque[str] = deque(maxlen=20)
     reader = threading.Thread(target=lambda: stderr_tail.extend(proc.stderr or []), daemon=True)
     reader.start()
@@ -117,6 +122,7 @@ def _run_ffmpeg(
         if key == "out_time_us" and duration_s and on_progress and value.isdigit():
             on_progress(min(int(value) / 1e6 / duration_s, 1.0))
     proc.wait()
+    governor.unregister(proc)
     reader.join(timeout=2)
     if cancel.is_set():
         raise Cancelled()

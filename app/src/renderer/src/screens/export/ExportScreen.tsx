@@ -1,0 +1,225 @@
+import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowLeft, Ban, CircleAlert, FolderOpen, Pause, Play, RotateCw, Rocket, X } from 'lucide-react'
+import type { ExportJob, ExportSettings } from '@streamcut/shared'
+import { Badge, Button, Card, CardTitle, ProgressBar, cn, type BadgeTone } from '../../components/ui'
+import { exampleName } from '../../lib/exportName'
+import { errorText } from '../../lib/errors'
+import { formatDuration } from '../../lib/format'
+import { useEngineStore } from '../../store/engine'
+import { liveJobs, useExportStore } from '../../store/export'
+import { useNavigation } from '../../store/navigation'
+import { useProjectStore } from '../../store/project'
+import { ScreenLayout } from '../ScreenLayout'
+
+const TONE: Record<ExportJob['status'], BadgeTone> = { queued: 'neutral', running: 'accent', done: 'success', failed: 'danger', cancelled: 'warning' }
+
+function Seg<T extends string | number>({ label, value, options, onChange }: {
+  label: string; value: T; options: Array<[T, string]>; onChange: (v: T) => void
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs text-muted">{label}</span>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1 rounded-ctl border border-border bg-bg p-1">
+        {options.map(([v, text]) => (
+          <button key={String(v)} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
+            className={cn('rounded-lg px-2.5 py-1 text-xs', value === v ? 'bg-surface-3 text-fg' : 'text-muted hover:text-fg')}>
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SettingsPanel({ disabled }: { disabled: boolean }) {
+  const { t } = useTranslation()
+  const { state, presets, update } = useExportStore()
+  const project = useProjectStore((s) => s.current)
+  if (!state) return null
+  const s = state.settings
+  const k = (key: string, o: Record<string, string | number> = {}) => t(`export.settings.${key}`, o)
+  const set = (patch: Partial<ExportSettings>) => update(patch)
+  const first = state.jobs[0]
+  const example = exampleName(s.name_template, {
+    index: first?.index ?? 1, title: first?.title ?? 'clip', category: 'funny', project: project?.name ?? '', ext: s.container,
+  })
+  const codecOptions: Array<[ExportSettings['codec'], string]> =
+    s.container === 'mp4' ? [['h264', 'H.264'], ['hevc', 'HEVC']] : s.container === 'mov' ? [['h264', 'H.264'], ['prores', 'ProRes 422']] : []
+
+  return (
+    <Card className={cn('flex flex-col gap-4', disabled && 'pointer-events-none opacity-60')} aria-disabled={disabled}>
+      <CardTitle>{k('title')}</CardTitle>
+      <Seg label={k('preset')} value={s.preset}
+        options={[...presets.map((p) => [p.id, p.name] as [ExportSettings['preset'], string]), ['custom', k('custom')]]}
+        onChange={(preset) => set({ preset })} />
+      {presets.find((p) => p.id === s.preset)?.note && (
+        <span className="-mt-2 text-[11px] text-subtle">{presets.find((p) => p.id === s.preset)?.note}</span>
+      )}
+      <Seg label={k('container')} value={s.container} options={[['mp4', 'MP4'], ['mov', 'MOV'], ['webm', 'WebM']]}
+        onChange={(container) => set({ container })} />
+      {codecOptions.length > 0 && <Seg label={k('codec')} value={s.codec} options={codecOptions} onChange={(codec) => set({ codec })} />}
+      <div className="grid grid-cols-2 gap-3">
+        <Seg label={k('resolution')} value={s.resolution} options={[['1080p', '1080p'], ['4k', '4K']]} onChange={(resolution) => set({ resolution })} />
+        <Seg label={k('fps')} value={s.fps} options={[[30, '30'], [60, '60']]} onChange={(fps) => set({ fps })} />
+      </div>
+      <Seg label={k('quality')} value={s.quality} options={[['high', k('high')], ['standard', k('standard')]]} onChange={(quality) => set({ quality })} />
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={s.loudnorm} onChange={(e) => set({ loudnorm: e.target.checked })} />
+        <span>{k('loudnorm')}<span className="block text-[11px] text-subtle">{k('loudnormHint')}</span></span>
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-muted">{k('name')}</span>
+        <input value={s.name_template} aria-label={k('name')} onChange={(e) => e.target.value.trim() && set({ name_template: e.target.value })}
+          className="num rounded-lg border border-border bg-bg px-2 py-1.5 text-sm" />
+        <span className="text-[11px] text-subtle">{k('nameHint')}</span>
+        <span className="num truncate text-xs text-muted" data-testid="name-example">{k('example', { name: example })}</span>
+      </label>
+      <div className="flex flex-col gap-1">
+        <span className="text-xs text-muted">{k('folder')}</span>
+        <div className="flex items-center gap-2">
+          <span className="num min-w-0 flex-1 truncate rounded-lg border border-border bg-bg px-2 py-1.5 text-xs" title={state.output_dir}>{state.output_dir}</span>
+          <Button size="sm" variant="secondary" onClick={async () => {
+            const dir = await window.streamcut?.pickFolder(state.output_dir)
+            if (dir) set({ output_dir: dir })
+          }}>{k('choose')}</Button>
+        </div>
+        {s.output_dir && <button type="button" className="self-start text-[11px] text-subtle underline" onClick={() => set({ output_dir: null })}>{k('resetFolder')}</button>}
+      </div>
+    </Card>
+  )
+}
+
+function JobRow({ job, running }: { job: ExportJob; running: boolean }) {
+  const { t } = useTranslation()
+  const client = useEngineStore((s) => s.client)
+  const projectId = useProjectStore((s) => s.current?.id)
+  const { cancel, retry } = useExportStore()
+  const k = (key: string, o: Record<string, string | number> = {}) => t(`export.job.${key}`, o)
+  return (
+    <li className="flex items-center gap-3 rounded-xl border border-border p-3" data-testid="export-job">
+      {client && projectId && (
+        <img src={client.momentThumbUrl(projectId, job.moment_id)} alt="" className="h-14 w-24 shrink-0 rounded-lg object-cover" />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex items-center gap-2">
+          <span className="num text-xs text-subtle">{String(job.index).padStart(2, '0')}</span>
+          <span className="truncate text-sm">{job.title}</span>
+          <span className="num ml-auto shrink-0 text-xs text-muted">{formatDuration(job.duration)}</span>
+        </div>
+        <div className="flex items-center gap-2 text-xs">
+          <Badge tone={TONE[job.status]}>{t(`export.status.${job.status}`)}</Badge>
+          {job.encoder && <span className="num text-subtle">{job.encoder}</span>}
+          {job.status === 'running' && job.eta_s != null && <span className="num text-subtle">~{formatDuration(job.eta_s)}</span>}
+          {job.too_long && <span className="flex items-center gap-1 text-warning" title={k('tooLong')}><CircleAlert className="size-3.5" aria-hidden />{k('tooLong')}</span>}
+          {job.fell_back && <span className="text-warning" title={k('fellBack')}>{k('fellBack')}</span>}
+          {job.status === 'done' && job.loudness_lufs != null && <span className="text-subtle">{k('loudness', { lufs: job.loudness_lufs })}</span>}
+          {job.status === 'failed' && job.error && <span className="truncate text-danger" title={job.error}>{job.error}</span>}
+        </div>
+        {job.status === 'running' && <ProgressBar value={job.progress} />}
+      </div>
+      <div className="flex shrink-0 gap-1">
+        {(job.status === 'queued' || job.status === 'running') && running && (
+          <Button size="sm" variant="ghost" aria-label={k('cancel')} title={k('cancel')} onClick={() => void cancel(job.moment_id)}>
+            <X className="size-4" aria-hidden />
+          </Button>
+        )}
+        {(job.status === 'failed' || job.status === 'cancelled') && (
+          <Button size="sm" variant="ghost" aria-label={k('retry')} title={k('retry')} onClick={() => void retry(job.moment_id)}>
+            <RotateCw className="size-4" aria-hidden />
+          </Button>
+        )}
+        {job.status === 'done' && job.file && (
+          <Button size="sm" variant="ghost" aria-label={k('show')} title={k('show')} onClick={() => void window.streamcut?.showInFolder(job.file!)}>
+            <FolderOpen className="size-4" aria-hidden />
+          </Button>
+        )}
+      </div>
+    </li>
+  )
+}
+
+export function ExportScreen() {
+  const { t, i18n } = useTranslation()
+  const go = useNavigation((s) => s.go)
+  const projectId = useProjectStore((s) => s.current?.id)
+  const client = useEngineStore((s) => s.client)
+  const { state, error, busy, load, refresh, start, cancelAll, flush } = useExportStore()
+  const task = useEngineStore((s) => (state?.task_id ? s.tasks[state.task_id] : undefined))
+  const paused = useEngineStore((s) => s.system?.paused ?? false)
+  const jobs = liveJobs(state, task)
+  const running = Boolean(task && (task.status === 'queued' || task.status === 'running'))
+
+  useEffect(() => {
+    if (client && projectId) void load()
+  }, [client, projectId, load])
+  useEffect(() => () => void flush(), [flush])
+
+  // reload the full state whenever a clip changes status or the batch ends (files, encoder, loudness)
+  const signature = task ? `${task.status}|${(task.items ?? []).map((i) => i.status).join(',')}` : ''
+  const last = useRef('')
+  useEffect(() => {
+    if (signature && signature !== last.current) {
+      last.current = signature
+      void refresh()
+    }
+  }, [signature, refresh])
+
+  const done = jobs.filter((j) => j.status === 'done').length
+  const total = jobs.length
+  const startable = total > 0 && !running
+
+  const actions = (
+    <div className="flex items-center gap-2">
+      <Button variant="ghost" onClick={() => go('editor')}>
+        <ArrowLeft className="size-4" aria-hidden />
+        {t('export.toEditor')}
+      </Button>
+      {state && (
+        <Button variant="secondary" onClick={() => void window.streamcut?.showInFolder(state.output_dir)}>
+          <FolderOpen className="size-4" aria-hidden />
+          {t('export.openFolder')}
+        </Button>
+      )}
+      {running ? (
+        <>
+          <Button variant="secondary" onClick={() => void (paused ? client?.resumeProcessing() : client?.pauseProcessing())}>
+            {paused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
+            {paused ? t('export.resume') : t('export.pause')}
+          </Button>
+          <Button variant="danger" onClick={() => void cancelAll()}>
+            <Ban className="size-4" aria-hidden />
+            {t('export.cancelAll')}
+          </Button>
+        </>
+      ) : (
+        <Button variant="primary" disabled={!startable || busy} onClick={() => void start()}>
+          <Rocket className="size-4" aria-hidden />
+          {t('export.start', { count: total })}
+        </Button>
+      )}
+    </div>
+  )
+
+  return (
+    <ScreenLayout title={t('screens.export.title')} subtitle={t('screens.export.subtitle')} hint={t('screens.export.hint')} actions={actions}>
+      {error && <p className="mb-3 text-center text-sm text-danger">{errorText(t, error, i18n.language)}</p>}
+      <div className="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
+        <SettingsPanel disabled={running} />
+        <Card className="flex flex-col gap-3">
+          <CardTitle aside={total > 0 && <span className="num text-xs text-muted">{t('export.overall', { done, total })}</span>}>
+            {t('export.queue.title')}
+          </CardTitle>
+          {running && task && <ProgressBar value={task.progress} />}
+          {total === 0 ? (
+            <p className="py-8 text-center text-sm text-subtle">{t('export.queue.empty')}</p>
+          ) : (
+            <ul className="flex flex-col gap-2" data-testid="export-queue">
+              {jobs.map((j) => <JobRow key={j.moment_id} job={j} running={running} />)}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </ScreenLayout>
+  )
+}

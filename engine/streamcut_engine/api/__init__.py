@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
+from typing import Any
 
 from pathlib import Path
 
@@ -22,6 +23,16 @@ from ..subtitles import styles as sub_styles
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    ExportPreset,
+    ExportSettings,
+    ExportState,
+    StartExportRequest,
+    AppSettings,
+    EncoderInfo,
+    PauseState,
+    SettingsView,
+    SystemSnapshot,
+    WsSystem,
     ClipEditPut,
     ClipEditView,
     FontInfo,
@@ -55,6 +66,8 @@ from ..schemas import (
     WsTaskUpdate,
 )
 from ..source.service import SourceService
+from ..resources import governor
+from ..resources import metrics as sys_metrics
 from ..tasks import TaskManager, demo_job, run_in_thread
 from ..tools_service import tools_status, ytdlp_update_job
 
@@ -387,6 +400,99 @@ async def render_clip(project_id: str, moment_id: str, request: Request) -> Task
     return _editor(request).render(project_id, moment_id)
 
 
+# --- settings, system, pause (stage 6) ------------------------------------------
+
+
+@router.get("/settings", response_model=SettingsView, operation_id="getSettings")
+async def get_settings(request: Request) -> SettingsView:
+    return request.app.state.settings.view()
+
+
+@router.put("/settings", response_model=SettingsView, operation_id="putSettings")
+async def put_settings(body: AppSettings, request: Request) -> SettingsView:
+    """Saved to settings.json and applied at once (limits act on running ffmpeg too)."""
+    store = request.app.state.settings
+    store.put(body)
+    return store.view()
+
+
+def _metric_dirs(request: Request) -> list[Path]:
+    store = request.app.state.settings
+    return [Path(request.app.state.projects.root), store.export_dir()]
+
+
+@router.get("/system", response_model=SystemSnapshot, operation_id="getSystem")
+async def get_system(request: Request) -> SystemSnapshot:
+    dirs = _metric_dirs(request)
+    return await run_in_thread(lambda _: sys_metrics.snapshot(dirs))
+
+
+@router.post("/system/pause", response_model=PauseState, operation_id="pauseProcessing")
+async def pause_processing() -> PauseState:
+    """Suspend all processing (ffmpeg processes and analysis workers) until resumed."""
+    governor.pause()
+    return PauseState(paused=True)
+
+
+@router.post("/system/resume", response_model=PauseState, operation_id="resumeProcessing")
+async def resume_processing() -> PauseState:
+    governor.resume()
+    return PauseState(paused=False)
+
+
+@router.get("/encoders", response_model=list[EncoderInfo], operation_id="listEncoders")
+async def list_encoders() -> list[EncoderInfo]:
+    """Hardware encoders are probed once per session (a short synthetic encode)."""
+    from ..media.encoders import list_encoders as probe_all
+
+    return await run_in_thread(lambda _: probe_all())
+
+
+# --- export (stage 6) -------------------------------------------------------------
+
+
+def _export(request: Request):
+    return request.app.state.export
+
+
+@router.get("/export-presets", response_model=list[ExportPreset], operation_id="listExportPresets")
+async def list_export_presets() -> list[ExportPreset]:
+    from ..export.service import load_presets
+
+    return load_presets()
+
+
+@router.get("/projects/{project_id}/export/settings", response_model=ExportSettings, operation_id="getExportSettings")
+async def get_export_settings(project_id: str, request: Request) -> ExportSettings:
+    return _export(request).get_settings(project_id)
+
+
+@router.put("/projects/{project_id}/export/settings", response_model=ExportSettings, operation_id="putExportSettings")
+async def put_export_settings(project_id: str, body: ExportSettings, request: Request) -> ExportSettings:
+    return _export(request).put_settings(project_id, body)
+
+
+@router.get("/projects/{project_id}/export", response_model=ExportState, operation_id="getExportState")
+async def get_export_state(project_id: str, request: Request) -> ExportState:
+    return _export(request).state(project_id)
+
+
+@router.post("/projects/{project_id}/export", response_model=ExportState, operation_id="startExport")
+async def start_export(project_id: str, body: StartExportRequest, request: Request) -> ExportState:
+    """Render the batch into the export folder (one task; per-clip progress in TaskInfo.items)."""
+    return _export(request).start(project_id, body.moment_ids)
+
+
+@router.post("/projects/{project_id}/export/{moment_id}/cancel", response_model=ExportState, operation_id="cancelExportClip")
+async def cancel_export_clip(project_id: str, moment_id: str, request: Request) -> ExportState:
+    return _export(request).cancel_job(project_id, moment_id)
+
+
+@router.post("/projects/{project_id}/export/{moment_id}/retry", response_model=ExportState, operation_id="retryExportClip")
+async def retry_export_clip(project_id: str, moment_id: str, request: Request) -> ExportState:
+    return _export(request).retry_job(project_id, moment_id)
+
+
 # --- models ------------------------------------------------------------------
 
 
@@ -429,7 +535,7 @@ async def download_model(model_id: str, request: Request) -> TaskInfo:
 
 @router.get("/tools", response_model=ToolsStatus, operation_id="getToolsStatus")
 async def get_tools_status(request: Request) -> ToolsStatus:
-    return tools_status(_projects(request).root)
+    return tools_status(_projects(request).root, getattr(request.app.state, "ytdlp_latest", None))
 
 
 @router.post("/tools/ytdlp/update", response_model=TaskInfo, operation_id="updateYtdlp")
@@ -458,19 +564,46 @@ async def events(ws: WebSocket) -> None:
         hello = WsHello(version=__version__, tasks=manager.list())
         await ws.send_text(hello.model_dump_json())
         receiver = asyncio.create_task(_drain(ws))
+        ticker = asyncio.create_task(_system_snapshot(ws, delay=0.0))
+        getter = asyncio.create_task(queue.get())
         while not receiver.done():
-            getter = asyncio.create_task(queue.get())
-            done, _ = await asyncio.wait({getter, receiver}, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait({getter, receiver, ticker}, return_when=asyncio.FIRST_COMPLETED)
             if getter in done:
                 await ws.send_text(WsTaskUpdate(task=getter.result()).model_dump_json())
-            else:
-                getter.cancel()
+                getter = asyncio.create_task(queue.get())
+            if ticker in done:
+                snap = ticker.result()
+                if snap is not None:
+                    await ws.send_text(WsSystem(system=snap).model_dump_json())
+                ticker = asyncio.create_task(_system_snapshot(ws, delay=SYSTEM_PUSH_S))
+        getter.cancel()
+        ticker.cancel()
     except (WebSocketDisconnect, RuntimeError):
         pass  # client went away mid-send
     finally:
         manager.unsubscribe(queue)
         if receiver is not None:
             receiver.cancel()
+
+
+SYSTEM_PUSH_S = 2.0
+_snap_cache: dict[str, Any] = {"at": 0.0, "value": None}
+
+
+async def _system_snapshot(ws: WebSocket, delay: float) -> SystemSnapshot | None:
+    """One shared snapshot per push interval, whatever the number of connected windows."""
+    await asyncio.sleep(delay)
+    loop = asyncio.get_running_loop()
+    if loop.time() - _snap_cache["at"] < SYSTEM_PUSH_S * 0.75 and _snap_cache["value"] is not None:
+        return _snap_cache["value"]
+    app = ws.app
+    dirs = [Path(app.state.projects.root), app.state.settings.export_dir()]
+    try:
+        snap = await run_in_thread(lambda _: sys_metrics.snapshot(dirs))
+    except Exception:  # noqa: BLE001 - metrics must never break the event stream
+        return None
+    _snap_cache.update(at=loop.time(), value=snap)
+    return snap
 
 
 async def _drain(ws: WebSocket) -> None:
