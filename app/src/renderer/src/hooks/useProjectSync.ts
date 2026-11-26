@@ -12,17 +12,23 @@ export function useProjectSync(): void {
     if (!client) return
     const store = useProjectStore.getState()
     void store.loadRecent()
-    const id = store.current?.id ?? lastProjectId()
-    if (id) void store.open(id).catch(() => store.setCurrent(null))
+    const id = lastProjectId()
+    if (store.current) void store.refresh()
+    else if (id) void store.open(id).catch(() => {})
   }, [client])
 
   useEffect(
     () =>
       useEngineStore.subscribe((state, prev) => {
+        const projects = useProjectStore.getState()
+        if (state.connected && !prev.connected) {
+          void projects.refresh()
+          void projects.loadRecent()
+          return
+        }
         for (const task of Object.values(state.tasks)) {
           const before = prev.tasks[task.id]
           if (!task.ref || !before || !isActive(before) || isActive(task)) continue
-          const projects = useProjectStore.getState()
           if (projects.current?.id === task.ref) void projects.refresh()
           void projects.loadRecent()
         }

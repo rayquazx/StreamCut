@@ -1,6 +1,7 @@
 // Current project + recent projects (read from the engine's projects folder).
 import { create } from 'zustand'
 import type { Project, TaskInfo } from '@streamcut/shared'
+import { EngineApiError } from '../api/engineClient'
 import { useEngineStore } from './engine'
 
 const LAST_PROJECT_KEY = 'streamcut.lastProjectId'
@@ -28,7 +29,7 @@ interface ProjectStore {
   /** Bumped on every reload so <img> re-fetches the poster. */
   version: number
   setCurrent(project: Project | null): void
-  open(id: string): Promise<void>
+  open(id: string): Promise<boolean>
   refresh(): Promise<void>
   loadRecent(): Promise<void>
 }
@@ -45,8 +46,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
   open: async (id) => {
     const c = client()
-    if (!c) return
-    get().setCurrent(await c.getProject(id))
+    if (!c) return false
+    const currentId = get().current?.id
+    const project = await c.getProject(id)
+    if (client() !== c || get().current?.id !== currentId) return false
+    get().setCurrent(project)
+    return true
   },
   refresh: async () => {
     const c = client()
@@ -54,10 +59,11 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     if (!c || !id) return
     try {
       const project = await c.getProject(id)
-      if (get().current?.id === id) set((s) => ({ current: project, version: s.version + 1 }))
-    } catch {
-      // project folder removed from disk
-      if (get().current?.id === id) get().setCurrent(null)
+      if (client() === c && get().current?.id === id) set((s) => ({ current: project, version: s.version + 1 }))
+    } catch (err) {
+      if (client() === c && err instanceof EngineApiError && err.status === 404 && get().current?.id === id) {
+        get().setCurrent(null)
+      }
     }
   },
   loadRecent: async () => {

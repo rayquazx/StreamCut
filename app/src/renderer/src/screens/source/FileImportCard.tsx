@@ -17,25 +17,36 @@ export function FileImportCard() {
   const starting = useSourceStore((s) => s.starting)
   const client = useEngineStore((s) => s.client)
   const project = useProjectStore((s) => s.current)
-  const probe = useSourceStore((s) => s.probe)
-  const showPanel = project?.source.kind === 'file' && !probe
+  const showPanel = project?.source.kind === 'file'
 
   function accept(path: string | null | undefined) {
     setError(null)
     if (!path) return
-    const ext = path.split('.').pop()?.toLowerCase() ?? ''
+    const filename = path.split(/[/\\]/).pop() ?? ''
+    const ext = /\.([^.]+)$/.exec(filename)?.[1]?.toLowerCase() ?? ''
     if (!(SUPPORTED_VIDEO_EXTENSIONS as readonly string[]).includes(ext)) {
-      setError(errorText(t, { code: 'unsupported_format', params: { ext: `.${ext}` } }, i18n.language))
+      setError(errorText(t, { code: 'unsupported_format', params: { ext: ext ? `.${ext}` : filename } }, i18n.language))
       return
     }
     void importFile(path)
+  }
+
+  function showFileError() {
+    setError(t('screens.source.file.accessError'))
   }
 
   function onDrop(e: DragEvent) {
     e.preventDefault()
     setOver(false)
     const file = e.dataTransfer.files[0]
-    if (file) accept(window.streamcut?.getPathForFile(file))
+    if (!file) return
+    try {
+      const path = window.streamcut?.getPathForFile(file)
+      if (path) accept(path)
+      else showFileError()
+    } catch {
+      showFileError()
+    }
   }
 
   return (
@@ -63,7 +74,7 @@ export function FileImportCard() {
         <Button
           size="sm"
           disabled={!client || starting}
-          onClick={() => void window.streamcut?.pickVideoFile().then(accept)}
+          onClick={() => void window.streamcut?.pickVideoFile().then(accept).catch(showFileError)}
         >
           {t('screens.source.file.choose')}
         </Button>
@@ -72,7 +83,7 @@ export function FileImportCard() {
         </div>
       </div>
       <p className="text-xs text-subtle">{t('screens.source.file.inPlace')}</p>
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {showPanel && <ProjectTaskPanel />}
     </Card>
   )
