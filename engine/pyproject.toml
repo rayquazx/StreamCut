@@ -14,6 +14,12 @@ dependencies = [
     "pydantic>=2.7",
     # Pinned: platforms break downloaders often; update in-app (Settings -> yt-dlp).
     "yt-dlp[default]==2026.11.23",
+    # Stage 3 analysis: CPU int8 whisper, ONNX models (YAMNet, sentiment), config files.
+    "faster-whisper>=1.2,<2",
+    "onnxruntime>=1.20",
+    "tokenizers>=0.20",
+    "numpy>=1.26",
+    "PyYAML>=6",
 ]
 
 [project.optional-dependencies]
@@ -28,5 +34,8 @@ include = ["streamcut_engine*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Network tests (real yt-dlp / Twitch calls) are opt-in: npm run test:engine -- -m network
-addopts = "-m 'not network'"
-markers = ["network: needs internet access (deselected by default)"]
+addopts = "-m 'not network and not model'"
+markers = [
+    "network: needs internet access (deselected by default)",
+    "model: downloads/uses real ML models (deselected by default)",
+]

@@ -72,7 +72,7 @@ describe('Sidebar', () => {
   it('shows batch progress for active tasks', () => {
     useEngineStore.setState({
       tasks: {
-        a: { id: 'a', kind: 'demo', status: 'running', progress: 0.5, message: '', error: null, error_code: null, stage: null, transfer: null, ref: null, created_at: 1 },
+        a: { id: 'a', kind: 'demo', status: 'running', progress: 0.5, message: '', error: null, error_code: null, stage: null, transfer: null, eta_s: null, ref: null, created_at: 1 },
       },
     })
     render(<Sidebar />)

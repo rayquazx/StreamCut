@@ -1,0 +1,19 @@
+# One term per line. A trailing * matches any ending (prefix). Lines starting with # are comments.
+# Multi-word lines are matched as phrases.
+hate*
+stupid
+idiot*
+moron*
+trash
+garbage
+annoying
+shut up
+angry
+rage*
+furious
+cheater*
+lagging
+ridiculous
+unbelievable
+are you kidding
+what the hell

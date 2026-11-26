@@ -1,0 +1,14 @@
+# One term per line. A trailing * matches any ending (prefix). Lines starting with # are comments.
+lol
+lmao
+lmfao
+rofl
+haha*
+hahah*
+hilarious
+funny
+joke*
+laugh*
+dying
+dead
+xd

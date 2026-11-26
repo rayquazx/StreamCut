@@ -86,6 +86,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Analysis Status */
+        get: operations["getAnalysisStatus"];
+        put?: never;
+        /**
+         * Start Analysis
+         * @description Run (or resume) the moment-detection pipeline. Finished steps are not recomputed.
+         */
+        post: operations["startAnalysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/poster": {
         parameters: {
             query?: never;
@@ -232,6 +253,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AnalysisState
+         * @enum {string}
+         */
+        AnalysisState: "running" | "done" | "failed" | "cancelled" | "interrupted";
+        /** AnalysisStatus */
+        AnalysisStatus: {
+            analysis: components["schemas"]["ProjectAnalysis"] | null;
+            /** Project Id */
+            project_id: string;
+            /** Steps */
+            steps: components["schemas"]["AnalysisStep"][];
+            task?: components["schemas"]["TaskInfo"] | null;
+        };
+        /** AnalysisStep */
+        AnalysisStep: {
+            /** Done */
+            done: boolean;
+            /**
+             * Name
+             * @description models | transcribe | audio | text | chat | timeline | scoring
+             */
+            name: string;
+        };
         /** CreateFromFileRequest */
         CreateFromFileRequest: {
             /** Path */
@@ -340,6 +385,7 @@ export interface components {
         };
         /** Project */
         Project: {
+            analysis?: components["schemas"]["ProjectAnalysis"] | null;
             /** Created At */
             created_at: number;
             /**
@@ -368,6 +414,28 @@ export interface components {
             task_id?: string | null;
             /** Updated At */
             updated_at: number;
+        };
+        /** ProjectAnalysis */
+        ProjectAnalysis: {
+            error?: components["schemas"]["ProjectError"] | null;
+            /** Finished At */
+            finished_at?: number | null;
+            /** Language */
+            language?: string | null;
+            /** @default small */
+            model: components["schemas"]["WhisperModelName"];
+            /** Started At */
+            started_at?: number | null;
+            status: components["schemas"]["AnalysisState"];
+            /** Task Id */
+            task_id?: string | null;
+            /**
+             * Timings
+             * @description Seconds spent per step in the last run
+             */
+            timings?: {
+                [key: string]: number;
+            };
         };
         /** ProjectError */
         ProjectError: {
@@ -477,6 +545,11 @@ export interface components {
          * @enum {string}
          */
         SourceKind: "url" | "file";
+        /** StartAnalysisRequest */
+        StartAnalysisRequest: {
+            /** @description Default: engine config (small) */
+            model?: components["schemas"]["WhisperModelName"] | null;
+        };
         /** TaskInfo */
         TaskInfo: {
             /**
@@ -495,6 +568,12 @@ export interface components {
              * @default null
              */
             error_code: string | null;
+            /**
+             * Eta S
+             * @description Estimated seconds left (long analysis steps)
+             * @default null
+             */
+            eta_s: number | null;
             /** Id */
             id: string;
             /** Kind */
@@ -583,6 +662,11 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * WhisperModelName
+         * @enum {string}
+         */
+        WhisperModelName: "small" | "medium";
         /** WsHello */
         WsHello: {
             /** Tasks */
@@ -983,6 +1067,184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getAnalysisStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisStatus"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startAnalysis: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartAnalysisRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskInfo"];
                 };
             };
             /** @description Bad Request */

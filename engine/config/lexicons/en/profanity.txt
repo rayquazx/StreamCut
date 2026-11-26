@@ -1,0 +1,16 @@
+# One term per line. A trailing * matches any ending (prefix). Lines starting with # are comments.
+fuck*
+shit*
+bitch*
+asshole*
+bastard*
+dick*
+damn*
+goddamn*
+crap
+motherfuck*
+bullshit*
+wtf
+stfu
+piss*
+cunt*

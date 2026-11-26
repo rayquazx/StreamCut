@@ -13,8 +13,11 @@ from fastapi.responses import FileResponse
 
 from .. import __version__
 from ..errors import EngineError
+from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    AnalysisStatus,
+    StartAnalysisRequest,
     CreateFromFileRequest,
     CreateFromUrlRequest,
     DemoTaskRequest,
@@ -146,6 +149,24 @@ async def get_project_poster(project_id: str, request: Request) -> FileResponse:
     if poster is None or not Path(poster).is_file():
         raise EngineError("poster_not_found", "Poster is not ready", 404)
     return FileResponse(poster, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
+# --- analysis ----------------------------------------------------------------
+
+
+def _analysis(request: Request) -> AnalysisService:
+    return request.app.state.analysis
+
+
+@router.post("/projects/{project_id}/analysis", response_model=TaskInfo, operation_id="startAnalysis")
+async def start_analysis(project_id: str, body: StartAnalysisRequest, request: Request) -> TaskInfo:
+    """Run (or resume) the moment-detection pipeline. Finished steps are not recomputed."""
+    return _analysis(request).start(project_id, body.model)
+
+
+@router.get("/projects/{project_id}/analysis", response_model=AnalysisStatus, operation_id="getAnalysisStatus")
+async def get_analysis_status(project_id: str, request: Request) -> AnalysisStatus:
+    return _analysis(request).status(project_id)
 
 
 # --- tools -------------------------------------------------------------------

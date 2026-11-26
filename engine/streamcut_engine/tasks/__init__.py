@@ -32,6 +32,7 @@ class ProgressFn(Protocol):
         *,
         stage: str | None = None,
         transfer: TaskTransfer | None = None,
+        eta_s: float | None = None,
     ) -> None: ...
 
 
@@ -116,12 +117,14 @@ class TaskManager:
             *,
             stage: str | None = None,
             transfer: TaskTransfer | None = None,
+            eta_s: float | None = None,
         ) -> None:
             info.progress = min(max(value, 0.0), 1.0)
             info.message = message
             if stage is not None:
                 info.stage = stage
             info.transfer = transfer
+            info.eta_s = round(eta_s, 1) if eta_s is not None else None
             self._publish(info)
 
         info.status = TaskStatus.running
@@ -148,6 +151,7 @@ class TaskManager:
         finally:
             self._handles.pop(info.id, None)
             info.transfer = None
+            info.eta_s = None
             assert info.status in _FINISHED
             self._publish(info)
 
@@ -186,6 +190,7 @@ class ThreadProgress:
         *,
         stage: str | None = None,
         transfer: TaskTransfer | None = None,
+        eta_s: float | None = None,
         force: bool = False,
     ) -> None:
         now = time.monotonic()
@@ -193,7 +198,7 @@ class ThreadProgress:
             return
         self._last = now
         self._loop.call_soon_threadsafe(
-            lambda: self._progress(value, message, stage=stage, transfer=transfer)
+            lambda: self._progress(value, message, stage=stage, transfer=transfer, eta_s=eta_s)
         )
 
 

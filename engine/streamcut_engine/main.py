@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import FastAPI
@@ -12,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic.json_schema import models_json_schema
 
 from . import __version__
+from .analysis.pipeline import AnalysisEngines, AnalysisService, default_engines
 from .api import router, ws_router
 from .config import default_projects_dir
 from .errors import EngineError, engine_error_handler
@@ -26,7 +28,11 @@ log = logging.getLogger(__name__)
 ALLOWED_ORIGINS = r"^(null|http://(localhost|127\.0\.0\.1)(:\d+)?)$"
 
 
-def create_app(token: str | None = None, projects_dir: Path | None = None) -> FastAPI:
+def create_app(
+    token: str | None = None,
+    projects_dir: Path | None = None,
+    analysis_engines: Callable[[], AnalysisEngines] = default_engines,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         try:
@@ -43,6 +49,7 @@ def create_app(token: str | None = None, projects_dir: Path | None = None) -> Fa
     app.state.tasks = TaskManager()
     app.state.projects = ProjectStore(projects_dir or default_projects_dir())
     app.state.source = SourceService(app.state.projects, app.state.tasks)
+    app.state.analysis = AnalysisService(app.state.projects, app.state.tasks, analysis_engines)
 
     app.add_middleware(
         CORSMiddleware,

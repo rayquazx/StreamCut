@@ -1,0 +1,196 @@
+import json
+import shutil
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from streamcut_engine.analysis.config import config_dir
+from streamcut_engine.main import create_app
+from streamcut_engine.projects import ProjectStore
+from streamcut_engine.schemas import ProjectMetadata, ProjectSource, ProjectStatus, SourceKind
+
+from .analysis_fakes import FakeTranscriber, fake_engines, silence, speechy, tone, write_wav
+from .conftest import TOKEN
+
+TERMINAL = ("done", "failed", "cancelled")
+
+
+@pytest.fixture
+def cfg_dir(tmp_path, monkeypatch):
+    """Copy of engine/config with short transcription chunks."""
+    dst = tmp_path / "config"
+    shutil.copytree(config_dir(), dst)
+    text = (dst / "analysis.yaml").read_text(encoding="utf-8")
+    text = text.replace("chunk_s: 600", "chunk_s: 20").replace("chunk_search_s: 20", "chunk_search_s: 4")
+    (dst / "analysis.yaml").write_text(text, encoding="utf-8")
+    monkeypatch.setenv("STREAMCUT_CONFIG_DIR", str(dst))
+    return dst
+
+
+def make_ready_project(projects_dir: Path, audio: np.ndarray, chat: dict | None = None) -> str:
+    store = ProjectStore(projects_dir)
+    p = store.create("Стрим", ProjectSource(kind=SourceKind.file), ProjectMetadata(title="Стрим"))
+    write_wav(Path(p.dir) / "audio.wav", audio)
+    p.paths.audio = "audio.wav"
+    if chat is not None:
+        (Path(p.dir) / "chat.json").write_text(json.dumps(chat), encoding="utf-8")
+        p.paths.chat = "chat.json"
+    p.status = ProjectStatus.ready
+    store.save(p)
+    return p.id
+
+
+class Holder:
+    def __init__(self, tr):
+        self.tr = tr
+
+    def factory(self):
+        return fake_engines(self.tr)
+
+
+def client_for(projects_dir, holder):
+    return TestClient(create_app(token=TOKEN, projects_dir=projects_dir, analysis_engines=holder.factory),
+                      headers={"X-Engine-Token": TOKEN})
+
+
+def wait_task(ws, task_id, on_update=None):
+    updates = []
+    while True:
+        msg = json.loads(ws.receive_text())
+        if msg["type"] == "task" and msg["task"]["id"] == task_id:
+            updates.append(msg["task"])
+            if on_update:
+                on_update(msg["task"])
+            if msg["task"]["status"] in TERMINAL:
+                return updates
+
+
+def test_full_analysis_then_cached(projects_dir, cfg_dir):
+    audio = np.concatenate([speechy(30), tone(2, amp=0.9), speechy(30)])
+    chat = {"comments": [{"t": 31.0 + i * 0.1, "user": "u", "text": "KEKW", "emotes": ["KEKW"]} for i in range(30)]}
+    pid = make_ready_project(projects_dir, audio, chat)
+    holder = Holder(FakeTranscriber())
+    with client_for(projects_dir, holder) as c, c.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.receive_text()
+        task = c.post(f"/projects/{pid}/analysis", json={}).json()
+        assert task["kind"] == "analysis" and task["ref"] == pid
+        updates = wait_task(ws, task["id"])
+        assert updates[-1]["status"] == "done", updates[-1]
+        stages = [u["stage"] for u in updates if u["stage"]]
+        assert stages.index("transcribe") < stages.index("audio") < stages.index("timeline")
+        progress = [u["progress"] for u in updates]
+        assert progress == sorted(progress)
+
+        status = c.get(f"/projects/{pid}/analysis").json()
+        assert all(s["done"] for s in status["steps"])
+        assert status["analysis"]["status"] == "done"
+        assert status["analysis"]["language"] == "ru"
+        assert set(status["analysis"]["timings"]) >= {"transcribe", "audio", "text", "chat", "timeline"}
+
+        folder = projects_dir / pid / "analysis"
+        timeline = json.loads((folder / "timeline.json").read_text(encoding="utf-8"))
+        cols = timeline["columns"]
+        assert timeline["seconds"] == 62
+        assert {"loud_rel", "laugh", "kw_profanity", "chat_ratio", "emote_funny", "speech_rate"} <= cols.keys()
+        assert cols["laugh"][30] > 0.9
+        assert cols["emote_funny"][32] > 0
+        assert max(cols["kw_funny"]) >= 1  # "смешно" ~ смешн*
+        assert not (folder / "transcript.partial.jsonl").exists()
+
+        # Second run: nothing is recomputed.
+        calls = len(holder.tr.calls)
+        task2 = c.post(f"/projects/{pid}/analysis", json={}).json()
+        updates2 = wait_task(ws, task2["id"])
+        assert updates2[-1]["status"] == "done"
+        assert len(holder.tr.calls) == calls
+        assert not {u["stage"] for u in updates2} - {None}
+
+
+def test_lexicon_change_reruns_only_text_and_timeline(projects_dir, cfg_dir):
+    pid = make_ready_project(projects_dir, speechy(20))
+    holder = Holder(FakeTranscriber())
+    with client_for(projects_dir, holder) as c, c.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.receive_text()
+        wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
+        folder = projects_dir / pid / "analysis"
+        mtimes = {p.name: p.stat().st_mtime_ns for p in folder.glob("*.json")}
+        with (cfg_dir / "lexicons" / "ru" / "funny.txt").open("a", encoding="utf-8") as fh:
+            fh.write("смешно*\n")
+        time.sleep(0.05)
+        updates = wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
+        assert {u["stage"] for u in updates if u["stage"]} == {"text", "timeline"}
+        changed = {p.name for p in folder.glob("*.json") if p.stat().st_mtime_ns != mtimes.get(p.name)}
+        assert changed == {"text.json", "timeline.json"}
+        timeline = json.loads((folder / "timeline.json").read_text(encoding="utf-8"))
+        assert max(timeline["columns"]["kw_funny"]) >= 1
+
+
+def test_cancel_mid_transcription_then_resume(projects_dir, cfg_dir):
+    pid = make_ready_project(projects_dir, np.concatenate([speechy(25), silence(1), speechy(25), silence(1), speechy(25)]))
+    blocking = FakeTranscriber(block_after_calls=1)
+    holder = Holder(blocking)
+    partial = projects_dir / pid / "analysis" / "transcript.partial.jsonl"
+    with client_for(projects_dir, holder) as c, c.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.receive_text()
+        task = c.post(f"/projects/{pid}/analysis", json={}).json()
+
+        def cancel_when_chunk_saved(t):
+            if t["status"] == "running" and partial.is_file() and len(partial.read_text(encoding="utf-8").splitlines()) >= 2:
+                c.post(f"/tasks/{task['id']}/cancel")
+
+        updates = wait_task(ws, task["id"], cancel_when_chunk_saved)
+        assert updates[-1]["status"] == "cancelled"
+        lines = partial.read_text(encoding="utf-8").splitlines()
+        assert len(lines) == 2  # header + first chunk
+        first_end = json.loads(lines[1])["end"]
+        assert 16 <= first_end <= 20
+        assert c.get(f"/projects/{pid}/analysis").json()["analysis"]["status"] == "cancelled"
+
+        holder.tr = FakeTranscriber()
+        updates = wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
+        assert updates[-1]["status"] == "done"
+        transcribed = sum(n for n, _ in holder.tr.calls) / 16000
+        assert transcribed == pytest.approx(77 - first_end, abs=0.1)  # only the rest
+        transcript = json.loads((projects_dir / pid / "analysis" / "transcribe.json").read_text(encoding="utf-8"))
+        starts = [s["s"] for s in transcript["segments"]]
+        assert starts == sorted(starts) and len(starts) == len(set(starts))
+        assert starts[-1] > 60
+        assert not partial.exists()
+
+
+def test_analysis_requires_ready_source(projects_dir, cfg_dir):
+    store = ProjectStore(projects_dir)
+    p = store.create("X", ProjectSource(kind=SourceKind.file), ProjectMetadata(title="X"))
+    with client_for(projects_dir, Holder(FakeTranscriber())) as c:
+        r = c.post(f"/projects/{p.id}/analysis", json={})
+        assert r.status_code == 409
+        assert r.json()["code"] == "source_not_ready"
+
+
+def test_running_analysis_marked_interrupted_on_restart(projects_dir, cfg_dir):
+    pid = make_ready_project(projects_dir, speechy(5))
+    store = ProjectStore(projects_dir)
+    p = store.load(pid)
+    from streamcut_engine.schemas import AnalysisState, ProjectAnalysis
+
+    p.analysis = ProjectAnalysis(status=AnalysisState.running, task_id="x")
+    store.save(p)
+    with client_for(projects_dir, Holder(FakeTranscriber())) as c:
+        assert c.get(f"/projects/{pid}/analysis").json()["analysis"]["status"] == "interrupted"
+
+
+def test_new_transcript_reruns_dependent_steps(projects_dir, cfg_dir):
+    pid = make_ready_project(projects_dir, speechy(20))
+    holder = Holder(FakeTranscriber())
+    with client_for(projects_dir, holder) as c, c.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.receive_text()
+        wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
+        (projects_dir / pid / "analysis" / "transcribe.json").unlink()
+        steps = {s["name"]: s["done"] for s in c.get(f"/projects/{pid}/analysis").json()["steps"]}
+        assert steps == {"transcribe": False, "audio": True, "text": False, "chat": True, "timeline": False}
+        updates = wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
+        assert {u["stage"] for u in updates if u["stage"]} == {"transcribe", "text", "timeline"}

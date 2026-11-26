@@ -121,6 +121,30 @@ class ProjectError(BaseModel):
     message: str
 
 
+class AnalysisState(str, Enum):
+    running = "running"
+    done = "done"
+    failed = "failed"
+    cancelled = "cancelled"
+    interrupted = "interrupted"
+
+
+class WhisperModelName(str, Enum):
+    small = "small"
+    medium = "medium"
+
+
+class ProjectAnalysis(BaseModel):
+    status: AnalysisState
+    model: WhisperModelName = WhisperModelName.small
+    language: str | None = None
+    task_id: str | None = None
+    started_at: float | None = None
+    finished_at: float | None = None
+    error: ProjectError | None = None
+    timings: dict[str, float] = Field(default_factory=dict, description="Seconds spent per step in the last run")
+
+
 class Project(BaseModel):
     schema_version: int = 1
     id: str = Field(description="Project folder name")
@@ -134,6 +158,23 @@ class Project(BaseModel):
     paths: ProjectPaths = Field(default_factory=ProjectPaths)
     error: ProjectError | None = None
     task_id: str | None = None
+    analysis: ProjectAnalysis | None = None
+
+
+class StartAnalysisRequest(BaseModel):
+    model: WhisperModelName | None = Field(default=None, description="Default: engine config (small)")
+
+
+class AnalysisStep(BaseModel):
+    name: str = Field(description="models | transcribe | audio | text | chat | timeline | scoring")
+    done: bool
+
+
+class AnalysisStatus(BaseModel):
+    project_id: str
+    analysis: ProjectAnalysis | None
+    steps: list[AnalysisStep]
+    task: TaskInfo | None = None
 
 
 class CreateFromUrlRequest(BaseModel):

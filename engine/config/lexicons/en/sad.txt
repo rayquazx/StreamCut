@@ -1,0 +1,17 @@
+# One term per line. A trailing * matches any ending (prefix). Lines starting with # are comments.
+sad*
+cry*
+crying
+tears
+miss*
+lonely
+sorry
+rip
+goodbye
+died
+death
+lost
+hurt*
+heartbroken
+depress*
+unfortunately

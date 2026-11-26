@@ -1,0 +1,28 @@
+# One term per line. A trailing * matches any ending (prefix). Lines starting with # are comments.
+# Multi-word lines are matched as phrases.
+бесит
+бесят
+бесишь
+взбеси*
+ненавижу
+ненависть
+заткнись
+достал*
+задолбал*
+урод*
+идиот*
+дебил*
+тупой
+тупая
+тупые
+твар*
+ублюд*
+какого черта
+какого хрена
+что за нахрен
+нахрена
+проиграл*
+слил*
+читер*
+лагает
+лаги

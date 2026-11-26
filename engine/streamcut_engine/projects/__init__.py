@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from ..errors import EngineError
-from ..schemas import Project, ProjectMetadata, ProjectSource, ProjectStatus
+from ..schemas import AnalysisState, Project, ProjectMetadata, ProjectSource, ProjectStatus
 
 log = logging.getLogger(__name__)
 
@@ -125,9 +125,16 @@ class ProjectStore:
         """On engine start no task is running, so 'downloading' means it was cut off."""
         count = 0
         for project in self.list():
+            changed = False
             if project.status in ACTIVE_STATUSES:
                 project.status = ProjectStatus.interrupted
                 project.task_id = None
+                changed = True
+            if project.analysis is not None and project.analysis.status == AnalysisState.running:
+                project.analysis.status = AnalysisState.interrupted
+                project.analysis.task_id = None
+                changed = True
+            if changed:
                 self.save(project, touch=False)
                 count += 1
         return count

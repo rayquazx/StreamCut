@@ -34,5 +34,6 @@ class TaskInfo(BaseModel):
     error_code: str | None = Field(default=None, description="Stable code -> i18n errors.<code>")
     stage: str | None = Field(default=None, description="Current step, e.g. download / audio / poster")
     transfer: TaskTransfer | None = None
+    eta_s: float | None = Field(default=None, description="Estimated seconds left (long analysis steps)")
     ref: str | None = Field(default=None, description="Related object id (project id)")
     created_at: float = Field(description="Unix timestamp, seconds")

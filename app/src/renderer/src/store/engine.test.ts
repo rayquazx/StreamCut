@@ -12,7 +12,7 @@ const task = (id: string, status: TaskInfo['status'], progress = 0, created_at =
   error: null,
   error_code: null,
   stage: null,
-  transfer: null,
+  transfer: null, eta_s: null,
   ref: null,
   created_at,
 })

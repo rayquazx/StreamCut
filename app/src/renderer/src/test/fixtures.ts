@@ -29,6 +29,7 @@ export function makeTask(patch: Partial<TaskInfo> = {}): TaskInfo {
     error_code: null,
     stage: null,
     transfer: null,
+    eta_s: null,
     ref: null,
     created_at: 1,
     ...patch,

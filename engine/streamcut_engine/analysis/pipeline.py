@@ -1,0 +1,330 @@
+"""Analysis pipeline: cached, resumable steps run as one background task.
+
+    models -> transcribe -> audio -> text -> chat -> timeline (-> scoring, stage 3B)
+
+Each step writes analysis/<step>.json with a fingerprint of everything it
+depends on; unchanged steps are skipped. Transcription additionally resumes
+inside the step (chunk by chunk). Project status is updated by re-reading
+project.json before every write, so concurrent edits are not lost.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from ..errors import EngineError
+from ..models import ensure_model, is_installed, model_path
+from ..projects import ProjectStore
+from ..schemas import (
+    AnalysisState,
+    AnalysisStatus,
+    AnalysisStep,
+    Project,
+    ProjectAnalysis,
+    ProjectError,
+    ProjectStatus,
+    TaskInfo,
+    TaskTransfer,
+    WhisperModelName,
+)
+from ..tasks import ProgressFn, TaskManager, ThreadProgress, run_in_thread
+from . import wav
+from .audio import EventDetector, analyze_audio
+from .cache import StepStore, file_sig, fingerprint
+from .chat_signals import analyze_chat
+from .config import lexicons_hash, load_emotes, load_yaml, merged_lexicons, stable_hash
+from .sentiment import SentimentModel
+from .text import analyze_text
+from .timeline import build_timeline
+from .transcribe import PARTIAL_FILE, Transcriber, run_transcription
+
+log = logging.getLogger(__name__)
+
+STEPS = ["transcribe", "audio", "text", "chat", "timeline"]
+UPSTREAM = {"text": ["transcribe"], "timeline": ["audio", "text", "chat"]}
+WEIGHTS = {"models": 0.08, "transcribe": 0.74, "audio": 0.08, "text": 0.05, "chat": 0.02, "timeline": 0.01}
+VERSIONS = {"transcribe": 1, "audio": 1, "text": 1, "chat": 1, "timeline": 1}
+
+
+@dataclass
+class AnalysisEngines:
+    """Factories for the ML pieces (replaced by fakes in tests)."""
+
+    transcriber: Callable[[str, dict[str, Any]], Transcriber]
+    events: Callable[[], EventDetector | None]
+    sentiment: Callable[[], SentimentModel | None]
+    required_models: Callable[[list[str], str, dict[str, Any]], list[str]]
+
+
+def default_engines() -> AnalysisEngines:
+    def transcriber(model: str, cfg: dict[str, Any]) -> Transcriber:
+        from .transcribe import WhisperTranscriber
+
+        return WhisperTranscriber(model_path(f"whisper-{model}"), cfg)
+
+    def events() -> EventDetector:
+        from .yamnet import YamNet
+
+        folder = model_path("yamnet")
+        return YamNet(folder / "yamnet.onnx", folder / "labels.txt")
+
+    def sentiment() -> SentimentModel:
+        from .sentiment import OnnxSentiment
+
+        return OnnxSentiment(model_path("sentiment"))
+
+    def required(pending: list[str], model: str, cfg: dict[str, Any]) -> list[str]:
+        need = []
+        if "transcribe" in pending:
+            need.append(f"whisper-{model}")
+        if "audio" in pending:
+            need.append("yamnet")
+        if "text" in pending and cfg.get("text", {}).get("sentiment", True):
+            need.append("sentiment")
+        return [m for m in need if not is_installed(m)]
+
+    return AnalysisEngines(transcriber, events, sentiment, required)
+
+
+class _Tracker:
+    """Maps per-step progress onto one 0..1 bar with an overall ETA."""
+
+    def __init__(self, progress: ThreadProgress, plan: list[str]) -> None:
+        self.progress = progress
+        total = sum(WEIGHTS[s] for s in plan) or 1.0
+        self.weights = {s: WEIGHTS[s] / total for s in plan}
+        self.plan = plan
+        self.base = 0.0
+        self.current: str | None = None
+        self.step_started = time.monotonic()
+
+    def stage(self, name: str) -> None:
+        if self.current is not None:
+            self.base += self.weights[self.current]
+        self.current = name
+        self.step_started = time.monotonic()
+        self.progress(self.base, stage=name, force=True)
+
+    def update(self, frac: float, eta: float | None = None, transfer: TaskTransfer | None = None) -> None:
+        assert self.current is not None
+        w = self.weights[self.current]
+        later = sum(self.weights[s] for s in self.plan[self.plan.index(self.current) + 1 :] if s != "models")
+        elapsed = time.monotonic() - self.step_started
+        if eta is None and frac > 0.02 and elapsed > 2:
+            eta = elapsed / frac * (1 - frac)
+        total_eta = None
+        if eta is not None and self.current != "models":
+            per_weight = (elapsed + eta) / w if w else 0
+            total_eta = eta + later * per_weight * 0.5  # later steps are much cheaper per weight
+        self.progress(self.base + w * min(max(frac, 0.0), 1.0), stage=self.current, transfer=transfer, eta_s=total_eta)
+
+
+class AnalysisService:
+    def __init__(
+        self,
+        store: ProjectStore,
+        tasks: TaskManager,
+        engines_factory: Callable[[], AnalysisEngines] = default_engines,
+    ) -> None:
+        self.store = store
+        self.tasks = tasks
+        self.engines_factory = engines_factory
+
+    # --- fingerprints --------------------------------------------------------
+    def _fingerprints(self, p: Project, cfg: dict[str, Any], model: str, cache: StepStore) -> dict[str, str]:
+        """Downstream steps depend on the actual upstream result files (size + mtime)."""
+        audio = self.store.resolve(p, p.paths.audio)
+        chat = self.store.resolve(p, p.paths.chat)
+        tcfg = {k: v for k, v in cfg.get("transcribe", {}).items() if k not in ("device", "cpu_threads", "model")}
+        fps = {
+            "transcribe": fingerprint(v=VERSIONS["transcribe"], cfg=tcfg, model=model, wav=file_sig(audio)),
+            "audio": fingerprint(v=VERSIONS["audio"], cfg=cfg.get("audio", {}), wav=file_sig(audio)),
+            "chat": fingerprint(
+                v=VERSIONS["chat"], cfg=cfg.get("chat", {}), emotes=stable_hash(sorted(map(sorted, load_emotes().values()))),
+                chat=file_sig(chat), wav=file_sig(audio),
+            ),
+        }
+        fps["text"] = fingerprint(
+            v=VERSIONS["text"], cfg=cfg.get("text", {}), lex=lexicons_hash(), transcript=file_sig(cache.path("transcribe"))
+        )
+        fps["timeline"] = fingerprint(
+            v=VERSIONS["timeline"], parts=[file_sig(cache.path(s)) for s in UPSTREAM["timeline"]]
+        )
+        return fps
+
+    def _pending(self, p: Project, cfg: dict[str, Any], model: str, cache: StepStore) -> list[str]:
+        fps = self._fingerprints(p, cfg, model, cache)
+        pending: list[str] = []
+        for step in STEPS:
+            if not cache.is_done(step, fps[step]) or any(u in pending for u in UPSTREAM.get(step, [])):
+                pending.append(step)
+        return pending
+
+    def _model(self, p: Project, requested: WhisperModelName | None, cfg: dict[str, Any]) -> str:
+        if requested is not None:
+            return requested.value
+        if p.analysis is not None:
+            return p.analysis.model.value
+        return str(cfg.get("transcribe", {}).get("model", "small"))
+
+    # --- queries ---------------------------------------------------------------
+    def status(self, project_id: str) -> AnalysisStatus:
+        p = self.store.load(project_id)
+        task = self.tasks.find_active(project_id)
+        steps: list[AnalysisStep] = []
+        if p.paths.audio:
+            cfg = load_yaml("analysis.yaml")
+            cache = StepStore(Path(p.dir))
+            pending = self._pending(p, cfg, self._model(p, None, cfg), cache)
+            steps = [AnalysisStep(name=s, done=s not in pending) for s in STEPS]
+        return AnalysisStatus(project_id=p.id, analysis=p.analysis, steps=steps, task=task)
+
+    # --- start ---------------------------------------------------------------
+    def start(self, project_id: str, model: WhisperModelName | None = None) -> TaskInfo:
+        p = self.store.load(project_id)
+        if p.status != ProjectStatus.ready or not p.paths.audio:
+            raise EngineError("source_not_ready", "Prepare the source first", 409)
+        if self.tasks.find_active(project_id):
+            raise EngineError("task_running", "This project is already being processed", 409)
+        cfg = load_yaml("analysis.yaml")
+        chosen = self._model(p, model, cfg)
+        task = self.tasks.submit("analysis", self._job(project_id, chosen), ref=project_id)
+        p.analysis = ProjectAnalysis(
+            status=AnalysisState.running, model=WhisperModelName(chosen), task_id=task.id,
+            started_at=time.time(), language=p.analysis.language if p.analysis else None,
+        )
+        self.store.save(p)
+        return task
+
+    def _update(self, project_id: str, fn: Callable[[ProjectAnalysis], None]) -> None:
+        p = self.store.load(project_id)
+        if p.analysis is None:
+            p.analysis = ProjectAnalysis(status=AnalysisState.running)
+        fn(p.analysis)
+        self.store.save(p)
+
+    def _job(self, project_id: str, model: str):
+        async def job(progress: ProgressFn) -> None:
+            timings: dict[str, float] = {}
+            try:
+                language = await self._run(project_id, model, progress, timings)
+            except asyncio.CancelledError:
+                self._update(project_id, lambda a: _finish(a, AnalysisState.cancelled, timings))
+                raise
+            except EngineError as exc:
+                err = ProjectError(code=exc.code, message=exc.message)
+                self._update(project_id, lambda a: _finish(a, AnalysisState.failed, timings, err))
+                raise
+            except Exception as exc:
+                err = ProjectError(code="internal", message=str(exc) or exc.__class__.__name__)
+                self._update(project_id, lambda a: _finish(a, AnalysisState.failed, timings, err))
+                raise
+
+            def done(a: ProjectAnalysis) -> None:
+                _finish(a, AnalysisState.done, timings)
+                a.language = language or a.language
+
+            self._update(project_id, done)
+
+        return job
+
+    async def _run(self, project_id: str, model: str, progress: ProgressFn, timings: dict[str, float]) -> str | None:
+        p = self.store.load(project_id)
+        folder = Path(p.dir)
+        wav_path = self.store.resolve(p, p.paths.audio)
+        if wav_path is None or not wav_path.is_file():
+            raise EngineError("file_not_found", "audio.wav is missing, re-run the source step", 404, params={"path": str(wav_path)})
+        chat_path = self.store.resolve(p, p.paths.chat)
+        cfg = load_yaml("analysis.yaml")
+        cache = StepStore(folder)
+        pending = self._pending(p, cfg, model, cache)
+
+        def fp(step: str) -> str:  # fresh: upstream files may have just been rewritten
+            return self._fingerprints(p, cfg, model, cache)[step]
+        engines = self.engines_factory()
+        downloads = engines.required_models(pending, model, cfg)
+        plan = (["models"] if downloads else []) + pending
+        tracker = _Tracker(ThreadProgress(progress), plan)
+        n_seconds = max(1, int(-(-wav.duration_s(wav_path) // 1)))
+        language: str | None = None
+        log.info("analysis %s: model=%s pending=%s downloads=%s", project_id, model, pending, downloads)
+
+        async def timed(step: str, fn: Callable[[threading.Event], Any]) -> Any:
+            tracker.stage(step)
+            started = time.monotonic()
+            result = await run_in_thread(fn)
+            timings[step] = round(time.monotonic() - started, 1)
+            return result
+
+        if downloads:
+            def fetch(cancel: threading.Event) -> None:
+                for i, mid in enumerate(downloads):
+                    def cb(done: int, total: int | None, i: int = i) -> None:
+                        frac = (i + (done / total if total else 0)) / len(downloads)
+                        tracker.update(frac, transfer=TaskTransfer(downloaded_bytes=done, total_bytes=total))
+                    ensure_model(mid, cancel, cb)
+
+            await timed("models", fetch)
+
+        if "transcribe" in pending:
+            def transcribe(cancel: threading.Event) -> None:
+                engine = engines.transcriber(model, cfg.get("transcribe", {}))
+                result = run_transcription(
+                    wav_path, cache.dir, engine, cfg.get("transcribe", {}), fp("transcribe"), cancel,
+                    lambda frac, eta: tracker.update(frac, eta),
+                )
+                cache.save("transcribe", fp("transcribe"), {"model": model, **result})
+                (cache.dir / PARTIAL_FILE).unlink(missing_ok=True)
+
+            await timed("transcribe", transcribe)
+        transcript = cache.load("transcribe")
+        language = transcript.get("language")
+
+        if "audio" in pending:
+            def audio(cancel: threading.Event) -> None:
+                data = analyze_audio(wav_path, cfg.get("audio", {}), engines.events(), cancel, tracker.update)
+                cache.save("audio", fp("audio"), {"columns": data})
+
+            await timed("audio", audio)
+
+        if "text" in pending:
+            def text(cancel: threading.Event) -> None:
+                tcfg = cfg.get("text", {})
+                model_ = engines.sentiment() if tcfg.get("sentiment", True) else None
+                data = analyze_text(transcript, n_seconds, merged_lexicons(), tcfg, model_, cancel, tracker.update)
+                cache.save("text", fp("text"), {"columns": data})
+
+            await timed("text", text)
+
+        if "chat" in pending:
+            def chat(cancel: threading.Event) -> None:
+                raw = json.loads(chat_path.read_text(encoding="utf-8")) if chat_path and chat_path.is_file() else None
+                data = analyze_chat(raw, n_seconds, load_emotes(), cfg.get("chat", {}))
+                cache.save("chat", fp("chat"), {"has_chat": raw is not None, "columns": data})
+
+            await timed("chat", chat)
+
+        if "timeline" in pending:
+            def timeline(cancel: threading.Event) -> None:
+                parts = [cache.load(s)["columns"] for s in ("audio", "text", "chat")]
+                cache.save("timeline", fp("timeline"), build_timeline(n_seconds, *parts))
+
+            await timed("timeline", timeline)
+        return language
+
+
+def _finish(a: ProjectAnalysis, status: AnalysisState, timings: dict[str, float], error: ProjectError | None = None) -> None:
+    a.status = status
+    a.task_id = None
+    a.finished_at = time.time()
+    a.error = error
+    if timings:
+        a.timings = timings

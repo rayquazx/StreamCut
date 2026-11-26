@@ -1,0 +1,49 @@
+# Chat emote dictionaries per moment category. Matching is case-sensitive for
+# emote names (Twitch/BTTV/7TV codes) and exact for emoji. Add freely.
+
+funny:
+  - KEKW
+  - LUL
+  - LULW
+  - OMEGALUL
+  - ICANT
+  - KEKL
+  - pepeLaugh
+  - LMAO
+  - LOL
+  - xD
+  - XD
+  - Kappa
+  - "🤣"
+  - "😂"
+  - "😆"
+  - "💀"
+
+rage:
+  - Madge
+  - WutFace
+  - MadgeJuice
+  - ReallyMad
+  - BabyRage
+  - DansGame
+  - SwiftRage
+  - NotLikeThis
+  - ResidentSleeper
+  - Kapp
+  - "😡"
+  - "🤬"
+  - "😤"
+
+sad:
+  - Sadge
+  - BibleThump
+  - PepeHands
+  - FeelsBadMan
+  - Sadeg
+  - widepeepoSad
+  - peepoSad
+  - o7
+  - F
+  - "😢"
+  - "😭"
+  - "💔"

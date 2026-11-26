@@ -1,0 +1,19 @@
+# One term per line. A trailing * matches any ending (prefix). Lines starting with # are comments.
+ахах*
+хаха*
+хахах*
+ржу
+ржака
+ржач*
+угар*
+угора*
+смешн*
+лол
+кек
+ору
+орнул*
+шутк*
+прикол*
+рофл*
+жиза
+кринж*
