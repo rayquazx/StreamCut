@@ -58,6 +58,11 @@ CATALOG: dict[str, ModelSpec] = {
         sha256="d98487ee0b33a51cf33f93ca1514338db10b4fed70293ad373f058ffd3698cbf",
         archive=True,
     ),
+    "yunet": ModelSpec(
+        "yunet", "faces", 232_589,
+        (("https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx", "yunet.onnx"),),
+        sha256="8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    ),
     "sentiment": ModelSpec(
         "sentiment", "sentiment", 140_000_000,
         _hf(
@@ -153,6 +158,11 @@ def ensure_model(model_id: str, cancel: threading.Event, on_progress: ProgressCb
             raise
         raise EngineError("model_download_failed", f"Cannot download {model_id}: {exc}", 503, params={"model": model_id}) from exc
 
+    if spec.sha256 and not spec.archive:
+        single = folder / spec.files[0][1]
+        if hashlib.sha256(single.read_bytes()).hexdigest() != spec.sha256:
+            single.unlink(missing_ok=True)
+            raise EngineError("model_download_failed", f"Checksum mismatch for {model_id}", 503, params={"model": model_id})
     if spec.archive:
         archive = folder / spec.files[0][1]
         if spec.sha256 and hashlib.sha256(archive.read_bytes()).hexdigest() != spec.sha256:

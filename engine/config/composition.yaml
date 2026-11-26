@@ -1,0 +1,21 @@
+# Composition defaults (stage 4).
+autocrop:
+  sample_every_s: 1.0        # face check on a keyframe every N seconds
+  score_threshold: 0.6       # YuNet confidence
+  track_match: 0.08          # same face if centres are closer than this (relative)
+  min_presence: 0.3          # a face track must appear in >= 30 % of keyframes
+  max_pan_pct_per_s: 6.0     # crop centre moves at most this % of the frame width per second
+  hold_s: 2.0                # keep the last position this long when the face disappears
+  facecam_scale: 3.2         # webcam region = face box scaled (for "Два видео" / PiP)
+
+layouts:
+  split_ratio: 0.5           # "Два видео": share of the frame for the top (main) video
+  pip_size: 32               # PiP width, % of the frame width
+  pip_margin: 4              # % of the frame width
+
+overlays:                    # default positions, % of the frame (left/top/width/height)
+  subtitles: {x: 8, y: 52, w: 64, h: 9}    # clear of the TikTok caption (bottom 660 px) and buttons (right 300 px)
+  banner:    {x: 30, y: 16, w: 40, h: 0}
+
+preview:
+  width: 540                 # preview frames are rendered at half size

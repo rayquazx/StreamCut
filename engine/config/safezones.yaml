@@ -1,0 +1,21 @@
+# Platform UI "danger zones" in pixels of a 1080x1920 (9:16) frame.
+# Overlays inside a zone get a warning; export is never blocked.
+# For other formats the zones are scaled proportionally and marked "approximate".
+reference: {width: 1080, height: 1920}
+
+platforms:
+  tiktok:
+    label: TikTok
+    top: 240      # search / tabs
+    bottom: 660   # caption, music, comments bar
+    right: 300    # like / comment / share buttons
+  reels:
+    label: Reels
+    top: 220      # approximate
+    bottom: 420
+    right: 160
+  shorts:
+    label: Shorts
+    top: 240      # approximate
+    bottom: 480
+    right: 190

@@ -1,0 +1,139 @@
+import { useTranslation } from 'react-i18next'
+import {
+  AlignHorizontalJustifyCenter,
+  AlignHorizontalJustifyEnd,
+  AlignHorizontalJustifyStart,
+  AlignVerticalJustifyCenter,
+  AlignVerticalJustifyEnd,
+  AlignVerticalJustifyStart,
+  TriangleAlert,
+} from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Card, CardTitle, cn } from '../../components/ui'
+import { align, boxToPx, fromMargin, margins, moveBox, zonesHit, type Align, type Margins, type OverlayName } from '../../lib/composition'
+import { useCompositionStore } from '../../store/composition'
+
+const ALIGNS: Array<[Align, ReactNode]> = [
+  ['left', <AlignHorizontalJustifyStart key="l" className="size-4" aria-hidden />],
+  ['hcenter', <AlignHorizontalJustifyCenter key="hc" className="size-4" aria-hidden />],
+  ['right', <AlignHorizontalJustifyEnd key="r" className="size-4" aria-hidden />],
+  ['top', <AlignVerticalJustifyStart key="t" className="size-4" aria-hidden />],
+  ['vcenter', <AlignVerticalJustifyCenter key="vc" className="size-4" aria-hidden />],
+  ['bottom', <AlignVerticalJustifyEnd key="b" className="size-4" aria-hidden />],
+]
+
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3 text-sm">
+      <span className="text-muted">{label}</span>
+      <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
+        className={cn('relative h-5 w-9 rounded-full transition', checked ? 'bg-accent' : 'bg-surface-3')}>
+        <span className={cn('absolute top-0.5 size-4 rounded-full bg-white transition', checked ? 'left-[18px]' : 'left-0.5')} />
+      </button>
+    </label>
+  )
+}
+
+function NumField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <label className="flex flex-col gap-1 text-[11px] text-subtle">
+      {label}
+      <input type="number" value={Math.round(value)} onChange={(e) => onChange(Number(e.target.value) || 0)}
+        className="num w-full rounded-lg border border-border bg-bg px-2 py-1 text-sm text-fg" />
+    </label>
+  )
+}
+
+export function OverlayPanel({ bannerAspect }: { bannerAspect: number | null }) {
+  const { t } = useTranslation()
+  const { view, overlay, setOverlay, setOverlayBox, updateBatch } = useCompositionStore()
+  if (!view) return null
+  const W = view.frame.width
+  const H = view.frame.height
+  const k = (key: string, opts: Record<string, string | number> = {}) => t(`composition.${key}`, opts)
+  const box = view.clip[overlay]
+  const aspect = overlay === 'banner' ? bannerAspect : null
+  const rect = box ? boxToPx(box, W, H, aspect) : null
+  const place = (x: number, y: number) => box && setOverlayBox(overlay, moveBox(box, x, y, W, H))
+  const m = rect ? margins(rect, W, H) : null
+  const hasBanner = Boolean(view.clip.banner_asset ?? view.batch.banner_asset)
+
+  const warnFor = (name: OverlayName) => {
+    const b = view.clip[name]
+    const enabled = name === 'banner' ? view.batch.banner_enabled && hasBanner : view.batch.subtitles_enabled
+    if (!b || !b.enabled || !enabled) return []
+    return zonesHit(boxToPx(b, W, H, name === 'banner' ? bannerAspect : null), view.zones, W, H)
+  }
+  const bannerHits = warnFor('banner')
+  const subsHits = warnFor('subtitles')
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card className="flex flex-col gap-3 p-4">
+        <CardTitle>{k('overlays.title')}</CardTitle>
+        <Toggle label={k('overlay.subtitles')} checked={view.batch.subtitles_enabled} onChange={(v) => updateBatch({ subtitles_enabled: v })} />
+        <Toggle label={k('overlay.banner')} checked={view.batch.banner_enabled} onChange={(v) => updateBatch({ banner_enabled: v })} />
+        <Toggle label={k('overlays.safeZones')} checked={view.batch.show_safe_zones} onChange={(v) => updateBatch({ show_safe_zones: v })} />
+      </Card>
+
+      <Card className="flex flex-col gap-3 p-4">
+        <div role="radiogroup" aria-label={k('overlays.target')} className="flex gap-1 rounded-ctl border border-border bg-bg p-1">
+          {(['subtitles', 'banner'] as const).map((name) => (
+            <button key={name} type="button" role="radio" aria-checked={overlay === name} onClick={() => setOverlay(name)}
+              className={cn('flex-1 rounded-lg px-2 py-1 text-xs', overlay === name ? 'bg-surface-3 text-fg' : 'text-muted hover:text-fg')}>
+              {k(`overlay.${name}`)}
+            </button>
+          ))}
+        </div>
+        {rect && m ? (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <NumField label="X, px" value={rect.x} onChange={(x) => place(x, rect.y)} />
+              <NumField label="Y, px" value={rect.y} onChange={(y) => place(rect.x, y)} />
+            </div>
+            <div className="grid grid-cols-6 gap-1">
+              {ALIGNS.map(([how, icon]) => (
+                <button key={how} type="button" aria-label={k(`align.${how}`)} title={k(`align.${how}`)}
+                  onClick={() => {
+                    const p = align(rect, how, W, H, view.batch.show_safe_zones ? view.zones : undefined)
+                    place(p.x, p.y)
+                  }}
+                  className="grid h-8 place-items-center rounded-lg border border-border text-muted hover:bg-surface-2 hover:text-fg">
+                  {icon}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {(['top', 'bottom', 'left', 'right'] as Array<keyof Margins>).map((side) => (
+                <NumField key={side} label={k(`margin.${side}`)} value={m[side]}
+                  onChange={(v) => {
+                    const p = fromMargin(rect, side, v, W, H)
+                    place(p.x, p.y)
+                  }} />
+              ))}
+            </div>
+            <label className="flex flex-col gap-1 text-[11px] text-subtle">
+              {k('overlays.width', { pct: Math.round(box!.w) })}
+              <input type="range" min={10} max={100} value={box!.w} onChange={(e) => box && setOverlayBox(overlay, { ...box, w: Number(e.target.value) })} />
+            </label>
+          </>
+        ) : (
+          <p className="text-xs text-subtle">—</p>
+        )}
+      </Card>
+
+      {bannerHits.length > 0 && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-funny/40 bg-funny/10 p-3 text-xs text-funny" data-testid="banner-warning">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {k('warning.banner', { platform: k(`platform.${view.batch.safe_platform}`), zones: bannerHits.map((s) => k(`side.${s}`)).join(', ') })}
+        </div>
+      )}
+      {subsHits.length > 0 && (
+        <div className="flex items-start gap-2 rounded-xl border border-funny/40 bg-funny/10 p-3 text-xs text-funny" data-testid="subs-warning">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {k('warning.subtitles', { zones: subsHits.map((s) => k(`side.${s}`)).join(', ') })}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -14,9 +14,19 @@ from fastapi.responses import FileResponse
 from .. import __version__
 from ..errors import EngineError
 from ..analysis.moments import MomentService
+from ..composition import assets as comp_assets
+from ..composition import safezones as comp_safezones
+from ..composition.service import CompositionService
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    AssetUpload,
+    Background,
+    BannerInfo,
+    BatchComposition,
+    ClipComposition,
+    ClipCompositionView,
+    SafeZonesConfig,
     ModelInfo,
     Moment,
     MomentPatch,
@@ -208,6 +218,103 @@ async def rescore_moments(project_id: str, body: RescoreRequest, request: Reques
 async def get_moment_thumb(project_id: str, moment_id: str, request: Request) -> FileResponse:
     path = await _moments(request).thumbnail(project_id, moment_id)
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
+
+# --- composition -------------------------------------------------------------
+
+
+def _composition(request: Request) -> CompositionService:
+    return request.app.state.composition
+
+
+@router.get("/safezones", response_model=SafeZonesConfig, operation_id="getSafeZones")
+async def get_safe_zones() -> SafeZonesConfig:
+    return comp_safezones.config_view()
+
+
+@router.get("/projects/{project_id}/composition", response_model=BatchComposition, operation_id="getComposition")
+async def get_composition(project_id: str, request: Request) -> BatchComposition:
+    return _composition(request).get_batch(project_id)
+
+
+@router.put("/projects/{project_id}/composition", response_model=BatchComposition, operation_id="putComposition")
+async def put_composition(project_id: str, body: BatchComposition, request: Request) -> BatchComposition:
+    """Batch-wide settings: frame format, default layout, background, banner, safe-zone platform."""
+    return _composition(request).put_batch(project_id, body)
+
+
+@router.get("/projects/{project_id}/clips/{moment_id}/composition", response_model=ClipCompositionView,
+            operation_id="getClipComposition")
+async def get_clip_composition(project_id: str, moment_id: str, request: Request) -> ClipCompositionView:
+    return await _composition(request).view(project_id, moment_id)
+
+
+@router.put("/projects/{project_id}/clips/{moment_id}/composition", response_model=ClipCompositionView,
+            operation_id="putClipComposition")
+async def put_clip_composition(project_id: str, moment_id: str, body: ClipComposition, request: Request) -> ClipCompositionView:
+    """Per-clip layout params and overlay positions (% of the frame)."""
+    service = _composition(request)
+    service.put_clip(project_id, moment_id, body)
+    return await service.view(project_id, moment_id)
+
+
+@router.post("/projects/{project_id}/clips/{moment_id}/autocrop", response_model=ClipCompositionView,
+             operation_id="autocropClip")
+async def autocrop_clip(project_id: str, moment_id: str, request: Request) -> ClipCompositionView:
+    """Re-run face detection for the clip (normally cached)."""
+    return await _composition(request).view(project_id, moment_id, force_crop=True)
+
+
+@router.get(
+    "/projects/{project_id}/clips/{moment_id}/preview",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}}}},
+    operation_id="getClipPreview",
+)
+async def get_clip_preview(
+    project_id: str, moment_id: str, request: Request, t: float = 0.0, banner: bool = False
+) -> FileResponse:
+    path = await _composition(request).preview(project_id, moment_id, max(t, 0.0), banner)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/backgrounds", response_model=list[Background], operation_id="listBackgrounds")
+async def list_backgrounds() -> list[Background]:
+    return comp_assets.list_backgrounds()
+
+
+@router.post("/backgrounds", response_model=Background, operation_id="addBackground")
+async def add_background(body: AssetUpload) -> Background:
+    """Copy the user's image/video into the background library."""
+    return await run_in_thread(lambda _: comp_assets.add_user_background(Path(body.path), body.name, body.category))
+
+
+@router.get(
+    "/backgrounds/{background_id}/thumb",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}}}},
+    operation_id="getBackgroundThumb",
+)
+async def get_background_thumb(background_id: str) -> FileResponse:
+    path = await run_in_thread(lambda c: comp_assets.thumbnail(background_id, c))
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
+
+@router.post("/projects/{project_id}/banner", response_model=BannerInfo, operation_id="uploadBanner")
+async def upload_banner(project_id: str, body: AssetUpload, request: Request, moment_id: str | None = None) -> BannerInfo:
+    """PNG banner for the whole batch, or for one clip when moment_id is given."""
+    service = _composition(request)
+    return await run_in_thread(lambda _: service.upload_banner(project_id, Path(body.path), moment_id))
+
+
+@router.get(
+    "/projects/{project_id}/assets/{name}",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/png": {}}}},
+    operation_id="getProjectAsset",
+)
+async def get_project_asset(project_id: str, name: str, request: Request) -> FileResponse:
+    return FileResponse(_composition(request).asset_path(project_id, name), headers={"Cache-Control": "max-age=3600"})
 
 
 # --- models ------------------------------------------------------------------

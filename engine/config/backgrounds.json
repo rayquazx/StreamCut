@@ -1,0 +1,16 @@
+{
+  "_comment": "Built-in backgrounds. 'blur' uses the clip itself; 'lavfi' loops are generated locally by ffmpeg on first use (no stock footage is shipped). Categories gameplay/city/water fill up with the user's own files.",
+  "categories": ["blur", "abstract", "gameplay", "city", "water", "custom"],
+  "builtin": [
+    { "id": "blur", "name": "Размытый клип", "category": "blur", "kind": "blur" },
+    { "id": "grad-purple", "name": "Фиолетовый градиент", "category": "abstract", "kind": "lavfi",
+      "lavfi": "gradients=s=540x960:c0=0x7c3aed:c1=0xec4899:c2=0x1e1b4b:nb_colors=3:speed=0.02:r=30" },
+    { "id": "grad-ocean", "name": "Океан", "category": "water", "kind": "lavfi",
+      "lavfi": "gradients=s=540x960:c0=0x0ea5e9:c1=0x064e3b:c2=0x1e3a8a:nb_colors=3:speed=0.015:r=30" },
+    { "id": "grad-sunset", "name": "Закат над городом", "category": "city", "kind": "lavfi",
+      "lavfi": "gradients=s=540x960:c0=0xf97316:c1=0x7c2d12:c2=0x312e81:nb_colors=3:speed=0.015:r=30" },
+    { "id": "fractal", "name": "Фрактал", "category": "abstract", "kind": "lavfi",
+      "lavfi": "mandelbrot=s=540x960:r=30:start_scale=3:end_scale=0.3:inner=convergence" },
+    { "id": "night", "name": "Ночь", "category": "abstract", "kind": "color", "color": "0x0b0b0f" }
+  ]
+}

@@ -6,6 +6,12 @@ import {
   type ErrorResponse,
   type HealthResponse,
   type AnalysisStatus,
+  type Background,
+  type BannerInfo,
+  type BatchComposition,
+  type ClipComposition,
+  type ClipCompositionView,
+  type SafeZonesConfig,
   type LinkInfo,
   type ModelInfo,
   type Moment,
@@ -55,6 +61,18 @@ export interface EngineClient {
   momentThumbUrl(id: string, momentId: string): string
   listModels(): Promise<ModelInfo[]>
   downloadModel(modelId: string): Promise<TaskInfo>
+  getComposition(id: string): Promise<BatchComposition>
+  putComposition(id: string, batch: BatchComposition): Promise<BatchComposition>
+  getClipComposition(id: string, momentId: string): Promise<ClipCompositionView>
+  putClipComposition(id: string, momentId: string, clip: ClipComposition): Promise<ClipCompositionView>
+  autocropClip(id: string, momentId: string): Promise<ClipCompositionView>
+  clipPreviewUrl(id: string, momentId: string, t: number, version: string): string
+  listBackgrounds(): Promise<Background[]>
+  addBackground(path: string, category: string, name?: string): Promise<Background>
+  backgroundThumbUrl(backgroundId: string): string
+  uploadBanner(id: string, path: string, momentId?: string): Promise<BannerInfo>
+  assetUrl(id: string, name: string): string
+  getSafeZones(): Promise<SafeZonesConfig>
 }
 
 export function createEngineClient(baseUrl: string, token: string, fetchFn: typeof fetch = fetch): EngineClient {
@@ -106,5 +124,19 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
       `${baseUrl}${project(id)}/moments/${encodeURIComponent(momentId)}/thumb?token=${encodeURIComponent(token)}`,
     listModels: () => request('GET', '/models'),
     downloadModel: (modelId) => request('POST', `/models/${encodeURIComponent(modelId)}/download`),
+    getComposition: (id) => request('GET', `${project(id)}/composition`),
+    putComposition: (id, batch) => request('PUT', `${project(id)}/composition`, batch),
+    getClipComposition: (id, mid) => request('GET', `${project(id)}/clips/${encodeURIComponent(mid)}/composition`),
+    putClipComposition: (id, mid, clip) => request('PUT', `${project(id)}/clips/${encodeURIComponent(mid)}/composition`, clip),
+    autocropClip: (id, mid) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/autocrop`),
+    clipPreviewUrl: (id, mid, t, version) =>
+      `${baseUrl}${project(id)}/clips/${encodeURIComponent(mid)}/preview?t=${t.toFixed(1)}&v=${encodeURIComponent(version)}&token=${encodeURIComponent(token)}`,
+    listBackgrounds: () => request('GET', '/backgrounds'),
+    addBackground: (path, category, name) => request('POST', '/backgrounds', { path, category, ...(name ? { name } : {}) }),
+    backgroundThumbUrl: (bid) => `${baseUrl}/backgrounds/${encodeURIComponent(bid)}/thumb?token=${encodeURIComponent(token)}`,
+    uploadBanner: (id, path, mid) =>
+      request('POST', `${project(id)}/banner${mid ? `?moment_id=${encodeURIComponent(mid)}` : ''}`, { path }),
+    assetUrl: (id, name) => `${baseUrl}${project(id)}/assets/${encodeURIComponent(name)}?token=${encodeURIComponent(token)}`,
+    getSafeZones: () => request('GET', '/safezones'),
   }
 }

@@ -99,6 +99,15 @@ if (!app.requestSingleInstanceLock()) {
     const res = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
     return res.canceled ? null : (res.filePaths[0] ?? null)
   })
+  ipcMain.handle(IPC.pickAssetFile, async (_e, kind: unknown) => {
+    const filters =
+      kind === 'banner'
+        ? [{ name: 'PNG', extensions: ['png'] }]
+        : [{ name: 'Image / Video', extensions: ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'webm', 'mkv'] }]
+    const options: Electron.OpenDialogOptions = { properties: ['openFile'], filters }
+    const res = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
   ipcMain.handle(IPC.showInFolder, async (_e, path: unknown) => {
     if (typeof path !== 'string' || !path) return
     try {

@@ -1,26 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { Button } from '../components/ui'
 import { RecentProjects } from './source/RecentProjects'
-import { useNavigation } from '../store/navigation'
 import { ScreenLayout, StubCard } from './ScreenLayout'
-
-export function CompositionScreen() {
-  const { t } = useTranslation()
-  const go = useNavigation((s) => s.go)
-  return (
-    <ScreenLayout
-      title={t('screens.composition.title')}
-      subtitle={t('screens.composition.subtitle')}
-      hint={t('screens.composition.hint')}
-    >
-      <StubCard text={t('screens.composition.placeholder')} stage={4}>
-        <Button variant="secondary" size="sm" onClick={() => go('editor')}>
-          {t('screens.composition.openEditor')}
-        </Button>
-      </StubCard>
-    </ScreenLayout>
-  )
-}
 
 export function EditorScreen() {
   const { t } = useTranslation()

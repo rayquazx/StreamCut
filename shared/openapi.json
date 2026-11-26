@@ -73,6 +73,321 @@
         "title": "AnalysisStep",
         "type": "object"
       },
+      "AssetUpload": {
+        "properties": {
+          "category": {
+            "default": "custom",
+            "title": "Category",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "path": {
+            "description": "Local file chosen by the user",
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "AssetUpload",
+        "type": "object"
+      },
+      "Background": {
+        "properties": {
+          "builtin": {
+            "default": true,
+            "title": "Builtin",
+            "type": "boolean"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "blur",
+              "lavfi",
+              "color",
+              "image",
+              "video"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category",
+          "kind"
+        ],
+        "title": "Background",
+        "type": "object"
+      },
+      "BannerInfo": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "has_alpha": {
+            "title": "Has Alpha",
+            "type": "boolean"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "e.g. no_alpha",
+            "title": "Warning"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset",
+          "width",
+          "height",
+          "has_alpha"
+        ],
+        "title": "BannerInfo",
+        "type": "object"
+      },
+      "BatchComposition": {
+        "properties": {
+          "background_id": {
+            "default": "blur",
+            "title": "Background Id",
+            "type": "string"
+          },
+          "banner_asset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banner Asset"
+          },
+          "banner_enabled": {
+            "default": true,
+            "title": "Banner Enabled",
+            "type": "boolean"
+          },
+          "format": {
+            "$ref": "#/components/schemas/FrameFormat"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/LayoutKind",
+            "default": "clean"
+          },
+          "safe_platform": {
+            "$ref": "#/components/schemas/SafePlatform",
+            "default": "tiktok"
+          },
+          "show_safe_zones": {
+            "default": true,
+            "title": "Show Safe Zones",
+            "type": "boolean"
+          },
+          "subtitles_enabled": {
+            "default": true,
+            "title": "Subtitles Enabled",
+            "type": "boolean"
+          }
+        },
+        "title": "BatchComposition",
+        "type": "object"
+      },
+      "ClipComposition": {
+        "properties": {
+          "banner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverlayBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "banner_asset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Override of the batch banner for this clip",
+            "title": "Banner Asset"
+          },
+          "crop_mode": {
+            "$ref": "#/components/schemas/CropMode",
+            "default": "face"
+          },
+          "fill": {
+            "$ref": "#/components/schemas/FillMode",
+            "default": "crop"
+          },
+          "layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LayoutKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = batch default"
+          },
+          "manual_x": {
+            "default": 0.5,
+            "description": "Crop centre for manual mode (relative)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Manual X",
+            "type": "number"
+          },
+          "pip": {
+            "$ref": "#/components/schemas/PipParams"
+          },
+          "second": {
+            "$ref": "#/components/schemas/SecondSource"
+          },
+          "split": {
+            "$ref": "#/components/schemas/SplitParams"
+          },
+          "subtitles": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverlayBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ClipComposition",
+        "type": "object"
+      },
+      "ClipCompositionView": {
+        "description": "Everything the composition screen needs for one clip.",
+        "properties": {
+          "batch": {
+            "$ref": "#/components/schemas/BatchComposition"
+          },
+          "clip": {
+            "$ref": "#/components/schemas/ClipComposition"
+          },
+          "crop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CropTrack"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "frame": {
+            "$ref": "#/components/schemas/FrameFormat"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/LayoutKind",
+            "description": "Effective layout (clip override or batch default)"
+          },
+          "moment_id": {
+            "title": "Moment Id",
+            "type": "string"
+          },
+          "source_height": {
+            "title": "Source Height",
+            "type": "integer"
+          },
+          "source_width": {
+            "title": "Source Width",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/SafeZoneWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/SafeZone"
+            },
+            "title": "Zones",
+            "type": "array"
+          },
+          "zones_approximate": {
+            "title": "Zones Approximate",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "moment_id",
+          "start",
+          "end",
+          "batch",
+          "clip",
+          "layout",
+          "frame",
+          "source_width",
+          "source_height",
+          "warnings",
+          "zones",
+          "zones_approximate"
+        ],
+        "title": "ClipCompositionView",
+        "type": "object"
+      },
       "CreateFromFileRequest": {
         "properties": {
           "path": {
@@ -118,6 +433,108 @@
           "quality_id"
         ],
         "title": "CreateFromUrlRequest",
+        "type": "object"
+      },
+      "CropMode": {
+        "enum": [
+          "face",
+          "center",
+          "manual"
+        ],
+        "title": "CropMode",
+        "type": "string"
+      },
+      "CropPoint": {
+        "properties": {
+          "cx": {
+            "title": "Cx",
+            "type": "number"
+          },
+          "cy": {
+            "title": "Cy",
+            "type": "number"
+          },
+          "t": {
+            "description": "Seconds from the clip start",
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "cx",
+          "cy"
+        ],
+        "title": "CropPoint",
+        "type": "object"
+      },
+      "CropTrack": {
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median detector score of the followed face",
+            "title": "Confidence"
+          },
+          "face": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelRect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Typical face box (relative source coords)"
+          },
+          "facecam": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelRect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Webcam region derived from the face"
+          },
+          "frames_with_face": {
+            "default": 0,
+            "title": "Frames With Face",
+            "type": "integer"
+          },
+          "keyframes": {
+            "default": 0,
+            "title": "Keyframes",
+            "type": "integer"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/CropPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "face",
+              "center"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "points"
+        ],
+        "title": "CropTrack",
         "type": "object"
       },
       "DemoTaskRequest": {
@@ -177,6 +594,48 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "FillMode": {
+        "enum": [
+          "crop",
+          "fit"
+        ],
+        "title": "FillMode",
+        "type": "string"
+      },
+      "FormatPreset": {
+        "enum": [
+          "9:16",
+          "1:1",
+          "16:9",
+          "custom"
+        ],
+        "title": "FormatPreset",
+        "type": "string"
+      },
+      "FrameFormat": {
+        "properties": {
+          "height": {
+            "default": 1920,
+            "maximum": 4096.0,
+            "minimum": 240.0,
+            "title": "Height",
+            "type": "integer"
+          },
+          "preset": {
+            "$ref": "#/components/schemas/FormatPreset",
+            "default": "9:16"
+          },
+          "width": {
+            "default": 1080,
+            "maximum": 4096.0,
+            "minimum": 240.0,
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "title": "FrameFormat",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -213,6 +672,15 @@
         ],
         "title": "HealthResponse",
         "type": "object"
+      },
+      "LayoutKind": {
+        "enum": [
+          "clean",
+          "split",
+          "pip"
+        ],
+        "title": "LayoutKind",
+        "type": "string"
       },
       "LinkInfo": {
         "properties": {
@@ -617,6 +1085,80 @@
         "title": "MomentsResponse",
         "type": "object"
       },
+      "OverlayBox": {
+        "description": "Overlay in % of the output frame: left/top/width/height (height 0 = keep aspect).",
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "h": {
+            "default": 0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "H",
+            "type": "number"
+          },
+          "w": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100.0,
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 150.0,
+            "minimum": -50.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 150.0,
+            "minimum": -50.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w"
+        ],
+        "title": "OverlayBox",
+        "type": "object"
+      },
+      "PipParams": {
+        "properties": {
+          "corner": {
+            "default": "br",
+            "enum": [
+              "tl",
+              "tr",
+              "bl",
+              "br"
+            ],
+            "title": "Corner",
+            "type": "string"
+          },
+          "margin": {
+            "default": 4,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Margin",
+            "type": "number"
+          },
+          "size": {
+            "default": 32,
+            "description": "% of the frame width",
+            "maximum": 60.0,
+            "minimum": 10.0,
+            "title": "Size",
+            "type": "number"
+          }
+        },
+        "title": "PipParams",
+        "type": "object"
+      },
       "Platform": {
         "enum": [
           "twitch",
@@ -652,6 +1194,17 @@
                 "type": "null"
               }
             ]
+          },
+          "clip_compositions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ClipComposition"
+            },
+            "description": "By moment id",
+            "title": "Clip Compositions",
+            "type": "object"
+          },
+          "composition": {
+            "$ref": "#/components/schemas/BatchComposition"
           },
           "created_at": {
             "title": "Created At",
@@ -1180,6 +1733,43 @@
         "title": "QualityOption",
         "type": "object"
       },
+      "RelRect": {
+        "description": "Rectangle in relative source coordinates (0..1).",
+        "properties": {
+          "h": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "H",
+            "type": "number"
+          },
+          "w": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "W",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "RelRect",
+        "type": "object"
+      },
       "RescoreRequest": {
         "properties": {
           "reset": {
@@ -1210,6 +1800,143 @@
         "title": "RescoreRequest",
         "type": "object"
       },
+      "SafePlatform": {
+        "enum": [
+          "tiktok",
+          "reels",
+          "shorts"
+        ],
+        "title": "SafePlatform",
+        "type": "string"
+      },
+      "SafeZone": {
+        "properties": {
+          "px": {
+            "description": "Zone size in output pixels",
+            "title": "Px",
+            "type": "integer"
+          },
+          "side": {
+            "enum": [
+              "top",
+              "bottom",
+              "right"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "side",
+          "px"
+        ],
+        "title": "SafeZone",
+        "type": "object"
+      },
+      "SafeZoneWarning": {
+        "properties": {
+          "overlay": {
+            "enum": [
+              "subtitles",
+              "banner"
+            ],
+            "title": "Overlay",
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/SafePlatform"
+          },
+          "side": {
+            "enum": [
+              "top",
+              "bottom",
+              "right"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "overlay",
+          "side",
+          "platform"
+        ],
+        "title": "SafeZoneWarning",
+        "type": "object"
+      },
+      "SafeZonesConfig": {
+        "properties": {
+          "platforms": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Platforms",
+            "type": "object"
+          },
+          "reference_height": {
+            "title": "Reference Height",
+            "type": "integer"
+          },
+          "reference_width": {
+            "title": "Reference Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reference_width",
+          "reference_height",
+          "platforms"
+        ],
+        "title": "SafeZonesConfig",
+        "type": "object"
+      },
+      "SecondSource": {
+        "properties": {
+          "file_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Path"
+          },
+          "kind": {
+            "default": "facecam",
+            "enum": [
+              "facecam",
+              "file"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelRect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Manual webcam region; null = from face detection"
+          }
+        },
+        "title": "SecondSource",
+        "type": "object"
+      },
       "SourceKind": {
         "enum": [
           "url",
@@ -1217,6 +1944,25 @@
         ],
         "title": "SourceKind",
         "type": "string"
+      },
+      "SplitParams": {
+        "properties": {
+          "face_on_top": {
+            "default": false,
+            "title": "Face On Top",
+            "type": "boolean"
+          },
+          "ratio": {
+            "default": 0.5,
+            "description": "Share of the frame for the top (main) video",
+            "maximum": 0.8,
+            "minimum": 0.2,
+            "title": "Ratio",
+            "type": "number"
+          }
+        },
+        "title": "SplitParams",
+        "type": "object"
       },
       "StartAnalysisRequest": {
         "properties": {
@@ -1573,6 +2319,342 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/backgrounds": {
+      "get": {
+        "operationId": "listBackgrounds",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Background"
+                  },
+                  "title": "Response Listbackgrounds",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "List Backgrounds"
+      },
+      "post": {
+        "description": "Copy the user's image/video into the background library.",
+        "operationId": "addBackground",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Background"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Add Background"
+      }
+    },
+    "/backgrounds/{background_id}/thumb": {
+      "get": {
+        "operationId": "getBackgroundThumb",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "background_id",
+            "required": true,
+            "schema": {
+              "title": "Background Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Background Thumb"
+      }
+    },
     "/health": {
       "get": {
         "operationId": "getHealth",
@@ -2601,6 +3683,1029 @@
         "summary": "Start Analysis"
       }
     },
+    "/projects/{project_id}/assets/{name}": {
+      "get": {
+        "operationId": "getProjectAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Project Asset"
+      }
+    },
+    "/projects/{project_id}/banner": {
+      "post": {
+        "description": "PNG banner for the whole batch, or for one clip when moment_id is given.",
+        "operationId": "uploadBanner",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "moment_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Moment Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Upload Banner"
+      }
+    },
+    "/projects/{project_id}/clips/{moment_id}/autocrop": {
+      "post": {
+        "description": "Re-run face detection for the clip (normally cached).",
+        "operationId": "autocropClip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipCompositionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Autocrop Clip"
+      }
+    },
+    "/projects/{project_id}/clips/{moment_id}/composition": {
+      "get": {
+        "operationId": "getClipComposition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipCompositionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Clip Composition"
+      },
+      "put": {
+        "description": "Per-clip layout params and overlay positions (% of the frame).",
+        "operationId": "putClipComposition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClipComposition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipCompositionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Put Clip Composition"
+      }
+    },
+    "/projects/{project_id}/clips/{moment_id}/preview": {
+      "get": {
+        "operationId": "getClipPreview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "t",
+            "required": false,
+            "schema": {
+              "default": 0.0,
+              "title": "T",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "banner",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Banner",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Clip Preview"
+      }
+    },
+    "/projects/{project_id}/composition": {
+      "get": {
+        "operationId": "getComposition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchComposition"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Composition"
+      },
+      "put": {
+        "description": "Batch-wide settings: frame format, default layout, background, banner, safe-zone platform.",
+        "operationId": "putComposition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchComposition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchComposition"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Put Composition"
+      }
+    },
     "/projects/{project_id}/moments": {
       "get": {
         "operationId": "listMoments",
@@ -3322,6 +5427,112 @@
           }
         },
         "summary": "Retry Project"
+      }
+    },
+    "/safezones": {
+      "get": {
+        "operationId": "getSafeZones",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SafeZonesConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Safe Zones"
       }
     },
     "/source/probe": {

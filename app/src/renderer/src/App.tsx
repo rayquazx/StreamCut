@@ -7,12 +7,12 @@ import { useProjectSync } from './hooks/useProjectSync'
 import { useNavigation, type Screen } from './store/navigation'
 import { SettingsScreen } from './screens/SettingsScreen'
 import {
-  CompositionScreen,
   EditorScreen,
   ExportScreen,
   HistoryScreen,
 } from './screens/stubs'
 import { MomentsScreen } from './screens/moments/MomentsScreen'
+import { CompositionScreen } from './screens/composition/CompositionScreen'
 import { SourceScreen } from './screens/source/SourceScreen'
 
 const SCREENS: Record<Screen, ComponentType> = {

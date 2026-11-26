@@ -46,3 +46,11 @@ def test_whisper_small_loads_and_runs():
     tr = WhisperTranscriber(model_path("whisper-small"), {"device": "cpu", "compute_type": "int8", "cpu_threads": 4})
     segments = tr.transcribe(tone(3, amp=0.01), "ru", threading.Event(), lambda t: None)
     assert isinstance(segments, list)  # a quiet tone: no crash, (almost) no speech
+
+
+def test_yunet_download_and_detect():
+    from streamcut_engine.composition.faces import YuNet
+
+    folder = ensure_model("yunet", threading.Event())
+    det = YuNet(folder / "yunet.onnx")
+    assert det.detect(np.zeros((360, 640, 3), dtype=np.uint8)) == []  # no faces in a black frame

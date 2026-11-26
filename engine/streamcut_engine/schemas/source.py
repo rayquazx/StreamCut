@@ -6,6 +6,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
+from .composition import BatchComposition, ClipComposition
 from .tasks import TaskInfo
 
 
@@ -178,6 +179,8 @@ class Project(BaseModel):
     scoring_overrides: dict[str, dict[str, float]] = Field(
         default_factory=dict, description="category -> signal -> points, merged over scoring.yaml"
     )
+    composition: BatchComposition = Field(default_factory=BatchComposition)
+    clip_compositions: dict[str, ClipComposition] = Field(default_factory=dict, description="By moment id")
 
 
 class MomentReason(BaseModel):

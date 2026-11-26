@@ -24,6 +24,8 @@ export interface StreamcutBridge {
   }
   /** Native file dialog for a video; resolves to null when cancelled. */
   pickVideoFile(): Promise<string | null>
+  /** Native dialog for an image (png only when kind is 'banner') or image/video (background). */
+  pickAssetFile(kind: 'banner' | 'background'): Promise<string | null>
   readClipboardText(): Promise<string>
   /** Absolute path of a File from drag-n-drop (File.path is gone in modern Electron). */
   getPathForFile(file: File): string
@@ -36,6 +38,7 @@ export const IPC = {
   engineRestart: 'engine:restart',
   engineStatus: 'engine:status',
   pickVideoFile: 'dialog:pick-video',
+  pickAssetFile: 'dialog:pick-asset',
   readClipboard: 'clipboard:read-text',
   showInFolder: 'shell:show-in-folder',
 } as const
