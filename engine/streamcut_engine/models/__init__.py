@@ -76,6 +76,9 @@ DONE_MARKER = ".complete"
 
 
 def data_dir() -> Path:
+    env = os.environ.get("STREAMCUT_DATA_DIR")  # separate profile (tests, portable use), set by the app too
+    if env:
+        return Path(env)
     if sys.platform == "win32":
         return Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "StreamCut"
     if sys.platform == "darwin":
@@ -88,8 +91,22 @@ def models_dir() -> Path:
     return Path(env) if env else data_dir() / "models"
 
 
-def model_path(model_id: str) -> Path:
+def bundled_dir() -> Path | None:
+    """Read-only models shipped inside the installer (set by the app: STREAMCUT_BUNDLED_MODELS_DIR)."""
+    env = os.environ.get("STREAMCUT_BUNDLED_MODELS_DIR")
+    return Path(env) if env else None
+
+
+def _user_path(model_id: str) -> Path:
     return models_dir() / model_id
+
+
+def model_path(model_id: str) -> Path:
+    """The installer's copy if it is complete, else the user's download folder."""
+    bundled = bundled_dir()
+    if bundled is not None and (bundled / model_id / DONE_MARKER).is_file():
+        return bundled / model_id
+    return _user_path(model_id)
 
 
 def is_installed(model_id: str) -> bool:
@@ -128,9 +145,9 @@ def _download(url: str, dst: Path, cancel: threading.Event, on_chunk: Callable[[
 def ensure_model(model_id: str, cancel: threading.Event, on_progress: ProgressCb | None = None) -> Path:
     """Download (or resume) a catalog model; returns its folder."""
     spec = CATALOG[model_id]
-    folder = model_path(model_id)
     if is_installed(model_id):
-        return folder
+        return model_path(model_id)
+    folder = _user_path(model_id)  # downloads never go into the (read-only) installer folder
     folder.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(folder).free
     if free < spec.approx_bytes * 1.2:

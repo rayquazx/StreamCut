@@ -74,14 +74,26 @@ def candidates(codec: str) -> list[Encoder]:
     return [Encoder(_hw_id(k, codec), k, codec) for k in kinds]
 
 
-def select(codec: str, preference: str) -> Encoder:
-    """auto: first working hardware encoder; a named kind if it works; otherwise the CPU encoder."""
+def select(codec: str, preference: str, gpu: str = "auto") -> Encoder:
+    """auto: first working hardware encoder (on the chosen GPU kind, if any); a named kind if it works;
+    otherwise the CPU encoder. gpu = integrated / discrete is strict: a laptop user who asked for the
+    integrated GPU (battery, heat) never gets the discrete one silently."""
     cpu = Encoder(CPU_ENCODERS[codec], "cpu", codec)
     if preference == "cpu":
         return cpu
+    adapters = None
+    if preference == "auto" and gpu in ("integrated", "discrete"):
+        from .gpus import encoder_device_kind, list_gpus
+
+        adapters = list_gpus()
     for enc in candidates(codec):
         if preference not in ("auto", enc.kind):
             continue
+        if adapters is not None:
+            from .gpus import encoder_device_kind
+
+            if encoder_device_kind(enc.kind, adapters) != gpu:
+                continue
         if _probe(enc.id):
             return enc
     return cpu
@@ -101,15 +113,11 @@ def list_encoders() -> list[EncoderInfo]:
     return out
 
 
-def video_args(enc: Encoder, *, height: int, fps: int, quality: str = "high", threads: int | None = None) -> list[str]:
-    """Encoder arguments for a vertical/horizontal clip. Bitrates scale with resolution and fps."""
-    pixels_k = height  # 1920 for 1080x1920
-    base = 8_000 if pixels_k <= 1920 else 28_000  # kbit/s at 30 fps
-    if fps > 30:
-        base = int(base * 1.5)
+def video_args(enc: Encoder, *, kbps: int, quality: str = "high", threads: int | None = None) -> list[str]:
+    """Encoder arguments. kbps is the target (hardware / VP9) or the cap (x264 / x265 use CRF)."""
     if quality == "standard":
-        base = int(base * 0.6)
-    br, maxrate, buf = f"{base}k", f"{int(base * 1.5)}k", f"{base * 2}k"
+        kbps = int(kbps * 0.6)
+    br, maxrate, buf = f"{kbps}k", f"{int(kbps * 1.5)}k", f"{kbps * 2}k"
     t = ["-threads", str(threads)] if threads else []
     if enc.kind == "nvenc":
         return ["-c:v", enc.id, "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", "21", "-b:v", br, "-maxrate", maxrate,
@@ -120,7 +128,6 @@ def video_args(enc: Encoder, *, height: int, fps: int, quality: str = "high", th
         return ["-c:v", enc.id, "-preset", "slower", "-global_quality", "21", "-b:v", br, "-maxrate", maxrate, "-pix_fmt", "nv12"]
     if enc.kind == "videotoolbox":
         return ["-c:v", enc.id, "-b:v", br, "-maxrate", maxrate, "-pix_fmt", "yuv420p"]
-    # CPU
     if enc.codec == "prores":
         return ["-c:v", "prores_ks", "-profile:v", "2", "-pix_fmt", "yuv422p10le", *t]
     if enc.codec == "vp9":

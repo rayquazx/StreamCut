@@ -28,6 +28,10 @@ export interface StreamcutBridge {
   pickAssetFile(kind: 'banner' | 'background'): Promise<string | null>
   /** Choose a folder (export / projects); null when cancelled. */
   pickFolder(current?: string): Promise<string | null>
+  /** Open a release page (github.com only) in the browser. */
+  openExternal(url: string): Promise<void>
+  /** Open THIRD_PARTY_NOTICES.md (licences of bundled components). */
+  openNotices(): Promise<void>
   readClipboardText(): Promise<string>
   /** Absolute path of a File from drag-n-drop (File.path is gone in modern Electron). */
   getPathForFile(file: File): string
@@ -42,6 +46,8 @@ export const IPC = {
   pickVideoFile: 'dialog:pick-video',
   pickAssetFile: 'dialog:pick-asset',
   pickFolder: 'dialog:pick-folder',
+  openExternal: 'shell:open-external',
+  openNotices: 'shell:open-notices',
   readClipboard: 'clipboard:read-text',
   showInFolder: 'shell:show-in-folder',
 } as const

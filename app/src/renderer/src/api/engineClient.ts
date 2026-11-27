@@ -20,6 +20,10 @@ import {
   type ExportState,
   type SettingsView,
   type SystemSnapshot,
+  type CacheInfo,
+  type GpuView,
+  type MoveRequest,
+  type UpdateInfo,
   type FontInfo,
   type SubtitleStyle,
   type SafeZonesConfig,
@@ -108,6 +112,12 @@ export interface EngineClient {
   startExport(id: string, momentIds?: string[]): Promise<ExportState>
   cancelExportClip(id: string, momentId: string): Promise<ExportState>
   retryExportClip(id: string, momentId: string): Promise<ExportState>
+  // stage 7
+  listGpus(): Promise<GpuView>
+  getCache(): Promise<CacheInfo>
+  clearCache(): Promise<CacheInfo>
+  changeFolder(req: MoveRequest): Promise<TaskInfo>
+  checkUpdates(): Promise<UpdateInfo>
 }
 
 /** Editor preview video (composition + cuts) served by the main process. */
@@ -198,6 +208,11 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     startExport: (id, momentIds) => request('POST', `${project(id)}/export`, momentIds ? { moment_ids: momentIds } : {}),
     cancelExportClip: (id, mid) => request('POST', `${project(id)}/export/${encodeURIComponent(mid)}/cancel`),
     retryExportClip: (id, mid) => request('POST', `${project(id)}/export/${encodeURIComponent(mid)}/retry`),
+    listGpus: () => request('GET', '/gpus'),
+    getCache: () => request('GET', '/cache'),
+    clearCache: () => request('POST', '/cache/clear'),
+    changeFolder: (req) => request('POST', '/folders/move', req),
+    checkUpdates: () => request('GET', '/updates/check'),
     fontUrl: (file) => `${baseUrl}/fonts/${encodeURIComponent(file)}?token=${encodeURIComponent(token)}`,
   }
 }

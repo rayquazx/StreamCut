@@ -1,7 +1,7 @@
 // Live CPU / RAM / GPU / disk from the engine (WebSocket `system`, ~2 s), who uses resources, global pause.
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Pause, Play } from 'lucide-react'
+import { Pause, Play, X } from 'lucide-react'
 import type { SystemSnapshot } from '@streamcut/shared'
 import { formatBytes } from '../../lib/format'
 import { useEngineStore } from '../../store/engine'
@@ -35,6 +35,8 @@ export function metricValues(s: SystemSnapshot | null, lang: string): Record<Met
 }
 
 const TONE = { ok: 'text-fg', warn: 'text-warning', high: 'text-danger' } as const
+
+const fmtTemp = (v: number | null | undefined) => (v == null ? '—' : Math.round(v) + ' °C')
 
 export function SystemWidget() {
   const { t, i18n } = useTranslation()
@@ -100,10 +102,29 @@ export function SystemWidget() {
       {open && (
         <div role="dialog" aria-label={t('system.title')}
           className="absolute top-full right-0 z-50 mt-2 w-80 rounded-card border border-border bg-surface p-4 shadow-2xl" data-testid="system-popover">
-          <div className="mb-2 flex items-center justify-between text-sm">
-            <span className="font-semibold">{t('system.title')}</span>
+          <div className="mb-3 flex items-center justify-between text-sm">
+            <span className="font-semibold">{t('system.panelTitle')}</span>
+            <button type="button" onClick={() => setOpen(false)} aria-label={t('system.close')} className="grid size-6 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-fg">
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
+          {system && (
+            <dl className="mb-3 grid grid-cols-[auto_1fr_auto] gap-x-3 gap-y-1 text-xs" data-testid="system-details">
+              <dt className="text-subtle">{t('system.cpu')}</dt>
+              <dd className="num">{Math.round(system.cpu_percent)}% <span className="text-subtle">{t('system.temp', { value: fmtTemp(system.cpu_temp_c) })}</span></dd>
+              <dd className="num text-subtle">{t('system.peak', { value: Math.round(system.cpu_peak_5m) })}</dd>
+              <dt className="text-subtle">{t('system.ram')}</dt>
+              <dd className="num">{formatBytes(system.ram_used_bytes, i18n.language)} / {formatBytes(system.ram_total_bytes, i18n.language)}</dd>
+              <dd className="num text-subtle">{t('system.peak', { value: Math.round(system.ram_peak_5m) })}</dd>
+              <dt className="text-subtle">{t('system.gpu')}</dt>
+              <dd className="num">{system.gpu?.util_percent != null ? Math.round(system.gpu.util_percent) + '%' : '—'} <span className="text-subtle">{t('system.temp', { value: fmtTemp(system.gpu?.temp_c) })}</span></dd>
+              <dd className="num text-subtle">{system.gpu_peak_5m != null ? t('system.peak', { value: Math.round(system.gpu_peak_5m) }) : ''}</dd>
+            </dl>
+          )}
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="font-medium">{t('system.title')}</span>
             {system && (
-              <span className="num text-xs text-muted">
+              <span className="num text-muted">
                 {t('system.app')}: {Math.round(system.app_cpu_percent)}% · {formatBytes(system.app_rss_bytes, i18n.language)}
               </span>
             )}
@@ -127,6 +148,7 @@ export function SystemWidget() {
             {system?.disks.map((d) => (
               <div key={d.path} className="num truncate" title={d.path}>{d.path.slice(0, 3)} {t('system.free', { free: formatBytes(d.free_bytes, i18n.language) })}</div>
             ))}
+            {system && <div className="num mt-1 text-subtle">{t('system.selfCost', { value: system.sampler_cpu_percent.toFixed(2) })}</div>}
           </div>
         </div>
       )}

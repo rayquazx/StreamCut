@@ -3,12 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { Download, Loader2, Play, RotateCw, X } from 'lucide-react'
 import type { TaskInfo, ToolsStatus } from '@streamcut/shared'
 import { errorText } from '../lib/errors'
-import { ModelCard } from './ModelCard'
 import { EngineApiError } from '../api/engineClient'
 import { Badge, Button, Card, CardTitle, ProgressBar, type BadgeTone } from '../components/ui'
 import { isActive, useEngineStore } from '../store/engine'
 import { ScreenLayout } from './ScreenLayout'
-import { FoldersCard, GpuCard, LanguageCard, PerformanceCard, UpdatesCard } from './SettingsCards'
+import { AboutCard, FoldersCard, GpuCard, HotkeysCard, LanguageCard, LimitsCard } from './SettingsCards'
 
 const statusTone: Record<TaskInfo['status'], BadgeTone> = {
   queued: 'neutral',
@@ -24,12 +23,12 @@ export function SettingsScreen() {
     <ScreenLayout title={t('screens.settings.title')} subtitle={t('screens.settings.subtitle')} hint={t('screens.settings.hint')}>
       <div className="grid gap-6 xl:grid-cols-2">
         <LanguageCard />
-        <PerformanceCard />
-        <FoldersCard />
+        <LimitsCard />
         <GpuCard />
-        <ModelCard />
+        <FoldersCard />
+        <HotkeysCard />
+        <AboutCard />
         <ToolsCard />
-        <UpdatesCard />
         <EngineDiagnostics />
       </div>
     </ScreenLayout>

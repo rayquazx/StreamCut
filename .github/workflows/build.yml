@@ -1,0 +1,99 @@
+# Builds the installers on GitHub runners: Windows x64, macOS Apple Silicon, macOS Intel.
+# Trigger: a tag v* (creates a draft-less pre-release with the artifacts) or manually.
+# Needs in the repository: Settings → Actions → General → "Read and write permissions"
+# (or keep `permissions: contents: write` below), nothing else; no signing secrets are used.
+name: build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            arch: x64
+          - os: macos-15
+            platform: mac
+            arch: arm64
+          - os: macos-15-intel
+            platform: mac
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: npm ci
+
+      - name: Engine tests
+        run: |
+          python -m venv engine/.venv
+          ${{ matrix.platform == 'win' && 'engine/.venv/Scripts/python' || 'engine/.venv/bin/python' }} -m pip install -e "engine[dev]"
+          npm test
+        shell: bash
+
+      - name: Stage runtime (Python, engine, ffmpeg, models)
+        run: node scripts/stage-runtime.mjs --platform ${{ matrix.platform }} --arch ${{ matrix.arch }}
+        env:
+          FFMPEG_URL: ${{ vars[format('FFMPEG_URL_{0}_{1}', matrix.platform, matrix.arch)] }}
+          FFMPEG_SHA256: ${{ vars[format('FFMPEG_SHA256_{0}_{1}', matrix.platform, matrix.arch)] }}
+          FFMPEG_SOURCE_URL: ${{ vars[format('FFMPEG_SOURCE_URL_{0}_{1}', matrix.platform, matrix.arch)] }}
+
+      - name: Build installers
+        run: |
+          npm run build
+          npx --workspace app electron-builder --${{ matrix.platform }} --${{ matrix.arch }} --publish never
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Checksums
+        shell: bash
+        run: |
+          cd release
+          if command -v sha256sum >/dev/null; then
+            sha256sum StreamCut-* > SHA256SUMS-${{ matrix.platform }}-${{ matrix.arch }}.txt
+          else
+            shasum -a 256 StreamCut-* > SHA256SUMS-${{ matrix.platform }}-${{ matrix.arch }}.txt
+          fi
+          cat SHA256SUMS-*.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: streamcut-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            release/StreamCut-*
+            release/SHA256SUMS-*.txt
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, 'beta') }}
+          files: dist/*
+          body: "See CHANGELOG.md. Unsigned build: see README «Первый запуск без подписи»."

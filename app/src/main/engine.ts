@@ -6,7 +6,6 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { join } from 'node:path'
 import { ENGINE_TOKEN_HEADER, type HealthResponse } from '@streamcut/shared'
 import type { EngineStatus } from '../preload/api'
 
@@ -14,16 +13,12 @@ export interface EngineOptions {
   engineDir: string
   pythonPath: string
   logDir: string
+  /** Extra environment (bundled ffmpeg / models in the installed app). */
+  env?: Record<string, string>
   onStatus?: (status: EngineStatus) => void
   onLog?: (line: string) => void
   healthTimeoutMs?: number
   maxAutoRestarts?: number
-}
-
-export function defaultPythonPath(engineDir: string): string {
-  return process.platform === 'win32'
-    ? join(engineDir, '.venv', 'Scripts', 'python.exe')
-    : join(engineDir, '.venv', 'bin', 'python')
 }
 
 export function findFreePort(): Promise<number> {
@@ -86,7 +81,7 @@ export class EngineProcess {
       {
         cwd: this.opts.engineDir,
         env: {
-          ...process.env, STREAMCUT_ENGINE_TOKEN: token, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8',
+          ...process.env, ...this.opts.env, STREAMCUT_ENGINE_TOKEN: token, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8',
           STREAMCUT_APP_PID: String(process.pid), // lets the engine list the app's processes in the system widget
         },
         stdio: ['pipe', 'pipe', 'pipe'],

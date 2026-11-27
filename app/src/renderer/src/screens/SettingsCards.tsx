@@ -1,12 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FolderOpen, Loader2, RotateCcw } from 'lucide-react'
-import type { EncoderInfo } from '@streamcut/shared'
+import { ExternalLink, FolderOpen, Loader2, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
+import type { CacheInfo, GpuView, MoveRequest, UpdateInfo } from '@streamcut/shared'
 import { Button, Card, CardTitle, cn } from '../components/ui'
-import { useEngineStore } from '../store/engine'
+import { formatBytes } from '../lib/format'
+import { isActive, useEngineStore } from '../store/engine'
 import { useSettingsStore } from '../store/settings'
+import { ModelCard } from './ModelCard'
 
-function Segmented<T extends string | number>({ label, value, options, onChange }: {
+declare const __APP_VERSION__: string
+declare const __APP_BUILD__: string
+
+export function Segmented<T extends string | number>({ label, value, options, onChange }: {
   label: string
   value: T
   options: Array<[T, string]>
@@ -24,82 +29,55 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
   )
 }
 
+function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-3 text-sm">
+      <span>{label}{hint && <span className="block text-[11px] text-subtle">{hint}</span>}</span>
+      <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
+        className={cn('relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition', checked ? 'bg-accent' : 'bg-surface-3')}>
+        <span className={cn('absolute top-0.5 size-4 rounded-full bg-white transition', checked ? 'left-[18px]' : 'left-0.5')} />
+      </button>
+    </label>
+  )
+}
+
+const row = (label: string, child: React.ReactNode) => (
+  <div className="flex flex-col gap-1"><span className="text-xs text-muted">{label}</span>{child}</div>
+)
+
 export function LanguageCard() {
   const { t } = useTranslation()
   const { view, update } = useSettingsStore()
   if (!view) return null
-  return (
-    <Card>
-      <CardTitle>{t('settingsCards.language.title')}</CardTitle>
-      <Segmented label={t('settingsCards.language.title')} value={view.settings.language}
-        options={[['ru', t('settingsCards.language.ru')], ['en', t('settingsCards.language.en')]]}
-        onChange={(language) => update({ language })} />
-    </Card>
-  )
-}
-
-function FolderRow({ label, path, isDefault, onPick, onReset, hint }: {
-  label: string; path: string; isDefault: boolean; onPick: () => void; onReset: () => void; hint?: string
-}) {
-  const { t } = useTranslation()
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted">{label}</span>
-      <div className="flex items-center gap-2">
-        <button type="button" className="num min-w-0 flex-1 truncate rounded-lg border border-border bg-bg px-2 py-1.5 text-left text-xs hover:border-white/30"
-          title={path} onClick={() => void window.streamcut?.showInFolder(path)}>
-          {path}
-        </button>
-        <Button size="sm" variant="secondary" onClick={onPick}>
-          <FolderOpen className="size-3.5" aria-hidden />
-          {t('settingsCards.folders.choose')}
-        </Button>
-        <Button size="sm" variant="ghost" disabled={isDefault} onClick={onReset} aria-label={t('settingsCards.folders.reset')}
-          title={t('settingsCards.folders.reset')}>
-          <RotateCcw className="size-3.5" aria-hidden />
-        </Button>
-      </div>
-      {hint && <span className="text-[11px] text-subtle">{hint}</span>}
-    </div>
-  )
-}
-
-export function FoldersCard() {
-  const { t } = useTranslation()
-  const { view, update } = useSettingsStore()
-  if (!view) return null
-  const pick = async (key: 'projects_dir' | 'export_dir', current: string) => {
-    const dir = await window.streamcut?.pickFolder(current)
-    if (dir) update({ [key]: dir })
-  }
+  const k = (key: string) => t(`settingsCards.language.${key}`)
   return (
     <Card className="flex flex-col gap-4">
-      <CardTitle>{t('settingsCards.folders.title')}</CardTitle>
-      <FolderRow label={t('settingsCards.folders.projects')} path={view.projects_dir} isDefault={!view.settings.projects_dir}
-        onPick={() => void pick('projects_dir', view.projects_dir)} onReset={() => update({ projects_dir: null })}
-        hint={t('settingsCards.folders.projectsHint')} />
-      <FolderRow label={t('settingsCards.folders.export')} path={view.export_dir} isDefault={!view.settings.export_dir}
-        onPick={() => void pick('export_dir', view.export_dir)} onReset={() => update({ export_dir: null })} />
+      <CardTitle>{k('title')}</CardTitle>
+      {row(k('ui'), <Segmented label={k('ui')} value={view.settings.language}
+        options={[['ru', k('ru')], ['en', k('en')]]} onChange={(language) => update({ language })} />)}
+      {row(k('speech'), <Segmented label={k('speech')} value={view.settings.speech_language}
+        options={[['auto', k('auto')], ['ru', k('ru')], ['en', k('en')]]} onChange={(speech_language) => update({ speech_language })} />)}
+      <ModelCard bare />
     </Card>
   )
 }
 
-export function PerformanceCard() {
+export function LimitsCard() {
   const { t } = useTranslation()
   const { view, update } = useSettingsStore()
   if (!view) return null
   const s = view.settings
   const k = (key: string, o: Record<string, string | number> = {}) => t(`settingsCards.performance.${key}`, o)
-  const threads = Math.max(1, Math.round((view.cpu_count * s.cpu_limit) / 100))
+  const cores = view.cpu_count
+  const used = Math.max(1, Math.round((cores * s.cpu_limit) / 100))
   const ramMax = Math.max(2, Math.floor(view.ram_total_gb))
   return (
     <Card className="flex flex-col gap-4">
       <CardTitle>{k('title')}</CardTitle>
       <label className="flex flex-col gap-1">
-        <span className="flex justify-between text-xs text-muted">{k('cpu')}
-          <span className="num">{k('cpuValue', { percent: s.cpu_limit, threads, cores: view.cpu_count })}</span></span>
-        <input type="range" min={10} max={100} step={5} value={s.cpu_limit} aria-label={k('cpu')}
-          onChange={(e) => update({ cpu_limit: Number(e.target.value) })} />
+        <span className="flex justify-between text-xs text-muted">{k('cpu')}<span className="num">{k('coresValue', { used, cores })}</span></span>
+        <input type="range" min={1} max={cores} step={1} value={used} aria-label={k('cpu')}
+          onChange={(e) => update({ cpu_limit: Math.max(10, Math.min(100, Math.round((Number(e.target.value) / cores) * 100))) })} />
         <span className="text-[11px] text-subtle">{k('cpuHint')}</span>
       </label>
       <label className="flex flex-col gap-1">
@@ -112,11 +90,10 @@ export function PerformanceCard() {
           }} />
         <span className="text-[11px] text-subtle">{k('ramHint')}</span>
       </label>
-      <div className="flex flex-col gap-1">
-        <span className="text-xs text-muted">{k('priority')}</span>
-        <Segmented label={k('priority')} value={s.priority} options={[['normal', k('normal')], ['low', k('low')]]}
-          onChange={(priority) => update({ priority })} />
-      </div>
+      <Toggle label={k('lowPriority')} hint={k('lowPriorityHint')} checked={s.priority === 'low'}
+        onChange={(v) => update({ priority: v ? 'low' : 'normal' })} />
+      <Toggle label={k('background')} hint={k('backgroundHint')} checked={s.background_render}
+        onChange={(background_render) => update({ background_render })} />
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted">{k('parallel')}</span>
         <Segmented label={k('parallel')} value={s.parallel_exports} options={[[1, '1'], [2, '2'], [3, '3']]}
@@ -130,58 +107,197 @@ export function GpuCard() {
   const { t } = useTranslation()
   const client = useEngineStore((s) => s.client)
   const { view, update } = useSettingsStore()
-  const [encoders, setEncoders] = useState<EncoderInfo[] | null>(null)
+  const [gpus, setGpus] = useState<GpuView | null>(null)
+  const gpu = view?.settings.gpu
+  const encoder = view?.settings.encoder
   useEffect(() => {
     if (!client) return
     let alive = true
-    void client.listEncoders().then((e) => alive && setEncoders(e)).catch(() => alive && setEncoders([]))
+    void client.listGpus().then((g) => alive && setGpus(g)).catch(() => alive && setGpus({ adapters: [], encoder: 'CPU' }))
     return () => {
       alive = false
     }
-  }, [client])
+  }, [client, gpu, encoder])
   if (!view) return null
-  const k = (key: string) => t(`settingsCards.gpu.${key}`)
-  const hw = (encoders ?? []).filter((e) => e.kind !== 'cpu' && e.codec === 'h264')
-  const options: Array<[typeof view.settings.encoder, string]> = [
-    ['auto', k('auto')],
-    ...hw.filter((e) => e.available).map((e) => [e.kind, e.label] as [typeof view.settings.encoder, string]),
-    ['cpu', k('cpu')],
-  ]
+  const k = (key: string, o: Record<string, string> = {}) => t(`settingsCards.gpu.${key}`, o)
   return (
     <Card className="flex flex-col gap-3">
       <CardTitle>{k('title')}</CardTitle>
-      <span className="text-xs text-muted">{k('encoder')}</span>
-      <Segmented label={k('encoder')} value={view.settings.encoder} options={options} onChange={(encoder) => update({ encoder })} />
-      {encoders == null ? (
+      {row(k('choice'), <Segmented label={k('choice')} value={view.settings.gpu}
+        options={[['auto', k('auto')], ['integrated', k('integrated')], ['discrete', k('discrete')]]}
+        onChange={(g) => update({ gpu: g, encoder: 'auto' })} />)}
+      {gpus == null ? (
         <span className="flex items-center gap-2 text-xs text-subtle"><Loader2 className="size-3.5 animate-spin" aria-hidden />{k('probing')}</span>
       ) : (
-        <ul className="flex flex-col gap-0.5 text-xs" data-testid="encoders">
-          {hw.map((e) => (
-            <li key={e.id} className="flex justify-between">
-              <span>{e.label} <span className="num text-subtle">{e.id}</span></span>
-              <span className={e.available ? 'text-success' : 'text-subtle'}>{e.available ? k('available') : k('unavailable')}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="flex flex-col gap-0.5 text-xs" data-testid="gpus">
+            {gpus.adapters.map((a) => (
+              <li key={a.name} className="flex justify-between"><span>{a.name}</span><span className="text-subtle">{k(a.kind)}</span></li>
+            ))}
+          </ul>
+          <span className="text-xs">{k('encoderNow', { encoder: gpus.encoder })}</span>
+        </>
       )}
       <span className="text-[11px] text-subtle">{k('hint')}</span>
     </Card>
   )
 }
 
-export function UpdatesCard() {
+export function FoldersCard() {
+  const { t, i18n } = useTranslation()
+  const client = useEngineStore((s) => s.client)
+  const { view, load } = useSettingsStore()
+  const [cacheInfo, setCache] = useState<CacheInfo | null>(null)
+  const [moveTask, setMoveTask] = useState<string | null>(null)
+  const task = useEngineStore((s) => (moveTask ? s.tasks[moveTask] : undefined))
+  const [ask, setAsk] = useState<{ kind: MoveRequest['kind']; path: string | null } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const k = (key: string, o: Record<string, string> = {}) => t(`settingsCards.folders.${key}`, o)
+  const refreshCache = useCallback(() => {
+    if (client) void client.getCache().then(setCache).catch(() => setCache(null))
+  }, [client])
+  useEffect(refreshCache, [refreshCache, view?.settings.cache_dir])
+  useEffect(() => {
+    if (task && !isActive(task)) {
+      void load()
+      refreshCache()
+    }
+  }, [task, load, refreshCache])
+  if (!view) return null
+
+  async function choose(kind: MoveRequest['kind'], current: string) {
+    const dir = await window.streamcut?.pickFolder(current)
+    if (dir) setAsk({ kind, path: dir })
+  }
+  async function apply(move: boolean) {
+    if (!client || !ask) return
+    setError(null)
+    try {
+      const info = await client.changeFolder({ kind: ask.kind, path: ask.path, move })
+      setMoveTask(info.id)
+    } catch (err) {
+      setError(String((err as { code?: string }).code ?? err))
+    }
+    setAsk(null)
+  }
+  const moving = task ? isActive(task) : false
+  const rowFor = (kind: MoveRequest['kind'], label: string, path: string, isDefault: boolean) => (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs text-muted">{label}</span>
+      <div className="flex items-center gap-2">
+        <button type="button" className="num min-w-0 flex-1 truncate rounded-lg border border-border bg-bg px-2 py-1.5 text-left text-xs hover:border-white/30"
+          title={path} onClick={() => void window.streamcut?.showInFolder(path)}>{path}</button>
+        <Button size="sm" variant="secondary" disabled={moving} onClick={() => void choose(kind, path)}>
+          <FolderOpen className="size-3.5" aria-hidden />{k('choose')}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={isDefault || moving} onClick={() => setAsk({ kind, path: null })}
+          aria-label={k('reset')} title={k('reset')}><RotateCcw className="size-3.5" aria-hidden /></Button>
+      </div>
+    </div>
+  )
+  return (
+    <Card className="flex flex-col gap-4">
+      <CardTitle>{k('title')}</CardTitle>
+      {rowFor('projects', k('projects'), view.projects_dir, !view.settings.projects_dir)}
+      {rowFor('cache', k('cache'), view.cache_dir ?? k('cacheInProjects'), !view.settings.cache_dir)}
+      {rowFor('export', k('export'), view.export_dir, !view.settings.export_dir)}
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span className="text-muted">{k('cacheSize')}: <span className="num text-fg">{cacheInfo ? formatBytes(cacheInfo.bytes, i18n.language) : '—'}</span></span>
+        <Button size="sm" variant="ghost" disabled={!cacheInfo?.bytes} onClick={() => void client?.clearCache().then(setCache)}>
+          <Trash2 className="size-3.5" aria-hidden />{k('clear')}
+        </Button>
+      </div>
+      <span className="text-[11px] text-subtle">{k('clearHint')}</span>
+      {moving && <span className="flex items-center gap-2 text-xs text-muted"><Loader2 className="size-3.5 animate-spin" aria-hidden />{k('moving', { percent: String(Math.round((task?.progress ?? 0) * 100)) })}</span>}
+      {error && <span className="text-xs text-danger">{t(`errors.${error}`, { defaultValue: error })}</span>}
+      {ask && (
+        <div role="dialog" aria-label={k('askTitle')} className="rounded-xl border border-accent/40 bg-surface-2 p-3 text-sm" data-testid="move-dialog">
+          <p className="mb-2">{k('askTitle')}</p>
+          <p className="num mb-3 truncate text-xs text-subtle">{ask.path ?? k('default')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" onClick={() => void apply(true)}>{k('moveYes')}</Button>
+            <Button size="sm" variant="secondary" onClick={() => void apply(false)}>{k('moveNo')}</Button>
+            <Button size="sm" variant="ghost" onClick={() => setAsk(null)}>{t('common.cancel')}</Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+const HOTKEYS: Array<[string, string]> = [
+  ['Space', 'play'], ['← / →', 'frame'], ['Shift + ← / →', 'second'], ['S', 'split'], ['Delete', 'delete'],
+  ['I / O', 'inout'], ['Ctrl+Z', 'undo'], ['Ctrl+Shift+Z / Ctrl+Y', 'redo'],
+]
+
+export function HotkeysCard() {
+  const { t } = useTranslation()
+  return (
+    <Card>
+      <CardTitle>{t('settingsCards.hotkeys.title')}</CardTitle>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        {HOTKEYS.map(([keys, id]) => (
+          <div key={id} className="contents">
+            <dt><kbd className="num rounded border border-border bg-bg px-1.5 py-0.5 text-xs">{keys}</kbd></dt>
+            <dd className="text-muted">{t(`settingsCards.hotkeys.${id}`)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-[11px] text-subtle">{t('settingsCards.hotkeys.layout')}</p>
+    </Card>
+  )
+}
+
+export function AboutCard() {
   const { t } = useTranslation()
   const { view, update } = useSettingsStore()
-  const version = useEngineStore((s) => s.status?.version)
+  const client = useEngineStore((s) => s.client)
+  const engineVersion = useEngineStore((s) => s.status?.version)
+  const [info, setInfo] = useState<UpdateInfo | null>(null)
+  const [checking, setChecking] = useState(false)
   if (!view) return null
+  const k = (key: string, o: Record<string, string> = {}) => t(`settingsCards.updates.${key}`, o)
+  async function check() {
+    if (!client) return
+    setChecking(true)
+    try {
+      setInfo(await client.checkUpdates())
+    } finally {
+      setChecking(false)
+    }
+  }
   return (
     <Card className="flex flex-col gap-3">
-      <CardTitle>{t('settingsCards.updates.title')}</CardTitle>
-      <div className="flex justify-between text-sm"><span className="text-muted">{t('settingsCards.updates.version')}</span><span className="num">{version ?? '—'}</span></div>
-      <p className="text-xs text-subtle">{t('settingsCards.updates.app')}</p>
+      <CardTitle>{k('title')}</CardTitle>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-subtle">{k('version')}</dt><dd className="num">{typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '—'}</dd>
+        <dt className="text-subtle">{k('build')}</dt><dd className="num">{typeof __APP_BUILD__ === 'string' ? __APP_BUILD__ : '—'}</dd>
+        <dt className="text-subtle">{k('engine')}</dt><dd className="num">{engineVersion ?? '—'}</dd>
+      </dl>
+      {row(k('channel'), <Segmented label={k('channel')} value={view.settings.update_channel}
+        options={[['stable', k('stable')], ['beta', k('beta')]]} onChange={(update_channel) => update({ update_channel })} />)}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="secondary" disabled={!client || checking} onClick={() => void check()}>
+          {checking ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <RefreshCw className="size-3.5" aria-hidden />}
+          {k('check')}
+        </Button>
+        {info && (
+          <span className="text-xs" data-testid="update-result">
+            {!info.configured ? k('notConfigured')
+              : info.error ? k('failed')
+                : info.has_update ? (
+                  <button type="button" className="inline-flex items-center gap-1 text-accent underline" onClick={() => info.url && void window.streamcut?.openExternal(info.url)}>
+                    {k('available', { version: info.latest ?? '' })}<ExternalLink className="size-3" aria-hidden />
+                  </button>
+                ) : k('latest')}
+          </span>
+        )}
+      </div>
+      <p className="text-[11px] text-subtle">{k('app')}</p>
+      <button type="button" className="self-start text-xs text-muted underline hover:text-fg" onClick={() => void window.streamcut?.openNotices()}>{k('notices')}</button>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={view.settings.check_updates} onChange={(e) => update({ check_updates: e.target.checked })} />
-        {t('settingsCards.updates.checkYtdlp')}
+        {k('checkYtdlp')}
       </label>
     </Card>
   )

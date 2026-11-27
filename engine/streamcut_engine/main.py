@@ -26,6 +26,7 @@ from .errors import EngineError, engine_error_handler
 from .schemas import WS_MODELS
 from .projects import ProjectStore
 from .source.service import SourceService
+from .resources.metrics import Monitor
 from .settings import SettingsStore
 from .tasks import TaskManager
 
@@ -47,6 +48,13 @@ def create_app(
             stale = app.state.projects.mark_interrupted()
             if stale:
                 log.info("marked %d interrupted project(s)", stale)
+            # the app was closed during an analysis: continue it from the saved chunks
+            for pid in app.state.projects.interrupted_analyses:
+                try:
+                    app.state.analysis.start(pid)
+                    log.info("resumed interrupted analysis of %s", pid)
+                except Exception as exc:  # noqa: BLE001 - a broken project must not stop the engine
+                    log.warning("cannot resume analysis of %s: %s", pid, exc)
         except OSError as exc:
             log.warning("cannot scan projects dir: %s", exc)
         app.state.ytdlp_latest = None
@@ -58,13 +66,19 @@ def create_app(
                 app.state.ytdlp_latest = await run_in_thread(lambda _: latest_ytdlp())
 
             app.state.update_check = asyncio.create_task(check())
+        app.state.monitor.start()
         yield
+        app.state.monitor.stop()
         await app.state.tasks.shutdown()
 
     app = FastAPI(title="StreamCut Engine", version=__version__, lifespan=lifespan)
     app.state.token = token
     app.state.settings = SettingsStore()
     app.state.tasks = TaskManager()
+    app.state.monitor = Monitor(
+        lambda: [Path(app.state.projects.root), app.state.settings.export_dir()],
+        lambda: [t.kind for t in app.state.tasks.list() if t.status == 'running'],
+    )
     # explicit projects_dir (tests, STREAMCUT_PROJECTS_DIR) wins over the folder chosen in Settings
     app.state.projects = ProjectStore(projects_dir or app.state.settings.projects_dir())
     if projects_dir is None:
@@ -76,6 +90,7 @@ def create_app(
     app.state.export = ExportService(app.state.projects, app.state.moments, app.state.composition, app.state.editor,
                                      app.state.tasks, app.state.settings)
     app.state.analysis = AnalysisService(app.state.projects, app.state.tasks, app.state.moments, analysis_engines)
+    app.state.analysis.speech_language = lambda: app.state.settings.current.speech_language
 
     app.add_middleware(
         CORSMiddleware,

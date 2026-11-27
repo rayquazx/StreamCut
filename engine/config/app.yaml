@@ -1,0 +1,4 @@
+# App-level config shipped with the build.
+# release_repo: GitHub "owner/name" whose Releases are checked by «Проверить обновления»
+# (no auto-update: the app only shows the newer version and a link). Empty = not configured.
+release_repo: ""

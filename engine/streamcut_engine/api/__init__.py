@@ -23,6 +23,10 @@ from ..subtitles import styles as sub_styles
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    CacheInfo,
+    GpuView,
+    MoveRequest,
+    UpdateInfo,
     ExportPreset,
     ExportSettings,
     ExportState,
@@ -67,7 +71,6 @@ from ..schemas import (
 )
 from ..source.service import SourceService
 from ..resources import governor
-from ..resources import metrics as sys_metrics
 from ..tasks import TaskManager, demo_job, run_in_thread
 from ..tools_service import tools_status, ytdlp_update_job
 
@@ -416,15 +419,10 @@ async def put_settings(body: AppSettings, request: Request) -> SettingsView:
     return store.view()
 
 
-def _metric_dirs(request: Request) -> list[Path]:
-    store = request.app.state.settings
-    return [Path(request.app.state.projects.root), store.export_dir()]
-
-
 @router.get("/system", response_model=SystemSnapshot, operation_id="getSystem")
 async def get_system(request: Request) -> SystemSnapshot:
-    dirs = _metric_dirs(request)
-    return await run_in_thread(lambda _: sys_metrics.snapshot(dirs))
+    """Latest snapshot of the background monitor (sampled every 1.5 s)."""
+    return request.app.state.monitor.latest()
 
 
 @router.post("/system/pause", response_model=PauseState, operation_id="pauseProcessing")
@@ -448,6 +446,62 @@ async def list_encoders() -> list[EncoderInfo]:
     return await run_in_thread(lambda _: probe_all())
 
 
+@router.get("/gpus", response_model=GpuView, operation_id="listGpus")
+async def list_gpus(request: Request) -> GpuView:
+    """Video adapters (integrated / discrete) and the encoder that auto mode picks with the current GPU choice."""
+    from ..media import encoders, gpus
+
+    st = request.app.state.settings.current
+    adapters = await run_in_thread(lambda _: gpus.list_gpus())
+    enc = await run_in_thread(lambda _: encoders.select("h264", st.encoder, st.gpu))
+    return GpuView(adapters=adapters, encoder=enc.label)
+
+
+@router.get("/cache", response_model=CacheInfo, operation_id="getCache")
+async def get_cache(request: Request) -> CacheInfo:
+    from .. import cache
+
+    root = Path(request.app.state.projects.root)
+    total, files = await run_in_thread(lambda _: cache.size(root))
+    return CacheInfo(path=str(cache.shared_dir() or root), bytes=total, files=files)
+
+
+@router.post("/cache/clear", response_model=CacheInfo, operation_id="clearCache")
+async def clear_cache(request: Request) -> CacheInfo:
+    """Delete regenerable files only: preview frames, editor proxies, thumbnails, ASS files (analysis is kept)."""
+    from .. import cache
+
+    root = Path(request.app.state.projects.root)
+    await run_in_thread(lambda _: cache.clear(root))
+    total, files = await run_in_thread(lambda _: cache.size(root))
+    return CacheInfo(path=str(cache.shared_dir() or root), bytes=total, files=files)
+
+
+@router.post("/folders/move", response_model=TaskInfo, operation_id="changeFolder")
+async def change_folder(body: MoveRequest, request: Request) -> TaskInfo:
+    """Change the projects / cache / export folder, moving the existing data there or not."""
+    from ..folders import change_folder_job
+
+    manager = _tasks(request)
+    if any(t.status in ("queued", "running") for t in manager.list()):
+        raise EngineError("busy", "Wait until the running tasks finish", 409)
+    return manager.submit("move", change_folder_job(request.app, body), ref="folders")
+
+
+@router.get("/updates/check", response_model=UpdateInfo, operation_id="checkUpdates")
+async def check_updates(request: Request) -> UpdateInfo:
+    from ..updates import check
+
+    channel = request.app.state.settings.current.update_channel
+    return await run_in_thread(lambda _: check(channel))
+
+
+@router.get("/projects/{project_id}/clips/{moment_id}/proxy-file", operation_id="getProxyFile")
+async def get_proxy_file(project_id: str, moment_id: str, key: str, request: Request) -> dict[str, str]:
+    """Absolute path of a ready proxy (for the app's media protocol; the cache folder may be shared)."""
+    return {"path": str(_editor(request).proxy_file(project_id, moment_id, key))}
+
+
 # --- export (stage 6) -------------------------------------------------------------
 
 
@@ -457,7 +511,7 @@ def _export(request: Request):
 
 @router.get("/export-presets", response_model=list[ExportPreset], operation_id="listExportPresets")
 async def list_export_presets() -> list[ExportPreset]:
-    from ..export.service import load_presets
+    from ..export.command import load_presets
 
     return load_presets()
 
@@ -586,24 +640,16 @@ async def events(ws: WebSocket) -> None:
             receiver.cancel()
 
 
-SYSTEM_PUSH_S = 2.0
-_snap_cache: dict[str, Any] = {"at": 0.0, "value": None}
+SYSTEM_PUSH_S = 1.5
 
 
 async def _system_snapshot(ws: WebSocket, delay: float) -> SystemSnapshot | None:
-    """One shared snapshot per push interval, whatever the number of connected windows."""
+    """The monitor thread samples; the stream only forwards its latest snapshot."""
     await asyncio.sleep(delay)
-    loop = asyncio.get_running_loop()
-    if loop.time() - _snap_cache["at"] < SYSTEM_PUSH_S * 0.75 and _snap_cache["value"] is not None:
-        return _snap_cache["value"]
-    app = ws.app
-    dirs = [Path(app.state.projects.root), app.state.settings.export_dir()]
     try:
-        snap = await run_in_thread(lambda _: sys_metrics.snapshot(dirs))
+        return ws.app.state.monitor.latest()
     except Exception:  # noqa: BLE001 - metrics must never break the event stream
         return None
-    _snap_cache.update(at=loop.time(), value=snap)
-    return snap
 
 
 async def _drain(ws: WebSocket) -> None:

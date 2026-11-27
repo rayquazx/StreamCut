@@ -71,6 +71,11 @@ export type ExportPreset = Schemas['ExportPreset']
 export type ExportJob = Schemas['ExportJob']
 export type ExportState = Schemas['ExportState']
 export type TaskItem = Schemas['TaskItem']
+export type GpuView = Schemas['GpuView']
+export type GpuAdapter = Schemas['GpuAdapter']
+export type CacheInfo = Schemas['CacheInfo']
+export type UpdateInfo = Schemas['UpdateInfo']
+export type MoveRequest = Schemas['MoveRequest']
 
 export type { components, paths, operations } from './api.gen'
 

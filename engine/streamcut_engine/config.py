@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 
@@ -11,7 +12,12 @@ def default_projects_dir() -> Path:
     env = os.environ.get("STREAMCUT_PROJECTS_DIR")
     if env:
         return Path(env)
-    return Path.home() / "Videos" / "StreamCut" / "проекты"
+    return videos_dir() / "StreamCut" / "проекты"
+
+
+def videos_dir() -> Path:
+    """The OS "Videos" folder: ~/Videos on Windows / Linux, ~/Movies on macOS."""
+    return Path.home() / ("Movies" if sys.platform == "darwin" else "Videos")
 
 
 # Whisper input: 16 kHz mono PCM s16le -> 32 000 bytes per second.

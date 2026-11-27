@@ -12,7 +12,8 @@ from pathlib import Path
 import psutil
 
 from .analysis.cache import write_json_atomic
-from .config import default_projects_dir
+from . import cache
+from .config import default_projects_dir, videos_dir
 from .models import data_dir
 from .resources import governor
 from .schemas import AppSettings, SettingsView
@@ -27,7 +28,7 @@ def settings_file() -> Path:
 
 def default_export_dir() -> Path:
     env = os.environ.get("STREAMCUT_EXPORT_DIR")
-    return Path(env) if env else Path.home() / "Videos" / "StreamCut" / "клипы"
+    return Path(env) if env else videos_dir() / "StreamCut" / "клипы"
 
 
 class SettingsStore:
@@ -53,6 +54,7 @@ class SettingsStore:
     @staticmethod
     def _apply(s: AppSettings) -> None:
         governor.configure(s.cpu_limit, s.ram_limit_gb, s.priority)
+        cache.configure(Path(s.cache_dir) if s.cache_dir else None)
 
     def put(self, s: AppSettings) -> AppSettings:
         with self._lock:
@@ -73,6 +75,7 @@ class SettingsStore:
         vm = psutil.virtual_memory()
         return SettingsView(
             settings=self.current, projects_dir=str(self.projects_dir()), export_dir=str(self.export_dir()),
+            cache_dir=self.current.cache_dir,
             cpu_count=psutil.cpu_count(logical=True) or 1, ram_total_gb=round(vm.total / 2**30, 1),
             threads=governor.threads(),
         )

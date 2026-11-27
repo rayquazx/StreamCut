@@ -128,7 +128,7 @@ def test_export_4k60_webm(exp):
 def test_hardware_failure_falls_back_to_cpu(exp, monkeypatch):
     c, pid, ids = exp
     broken = encoders.Encoder("h264_definitely_missing", "nvenc", "h264")
-    monkeypatch.setattr(encoders, "select", lambda codec, pref: broken)
+    monkeypatch.setattr(encoders, "select", lambda codec, pref, gpu="auto": broken)
     c.post(f"/projects/{pid}/export", json={"moment_ids": ids[:1]})
     job = wait_export(c, pid)["jobs"][0]
     assert job["status"] == "done" and job["fell_back"] is True and job["encoder"] == "CPU"

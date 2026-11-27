@@ -14,67 +14,31 @@ import logging
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from ..analysis.cache import write_json_atomic
-from ..analysis.config import load_yaml
 from ..analysis.moments import MomentService
-from ..composition.render import RenderSpec, even, render_clip
+from ..composition.render import RenderSpec, part_path, run_clip
 from ..composition.service import CompositionService
 from ..editor.service import EditorService
 from ..errors import EngineError
 from ..media import encoders
 from ..projects import ProjectStore
 from ..resources import governor
-from ..schemas import ExportJob, ExportPreset, ExportSettings, ExportState, Project, TaskInfo
+from ..schemas import ExportJob, ExportSettings, ExportState, Project, TaskInfo
 from ..schemas.export import TaskItem
 from ..settings import SettingsStore
 from ..storage import ensure_free_space
 from ..tasks import ProgressFn, TaskManager, run_in_thread
 from . import loudness
+from .command import codec_for, export_args, load_presets, loudness_target, preset_of, size_estimate_bytes
 from .naming import clean, render_name, unique_path
 
 log = logging.getLogger(__name__)
 
 STATE_FILE = "export.json"
-PRESETS_FILE = "export_presets.yaml"
-
-
-def load_presets() -> list[ExportPreset]:
-    return [ExportPreset(**p) for p in load_yaml(PRESETS_FILE).get("presets") or []]
-
-
-def loudness_target() -> dict[str, float]:
-    t = load_yaml(PRESETS_FILE).get("loudness") or {}
-    return {"integrated": float(t.get("integrated", -14)), "true_peak": float(t.get("true_peak", -1)),
-            "lra": float(t.get("lra", 11))}
-
-
-def codec_for(s: ExportSettings) -> str:
-    if s.container == "webm":
-        return "vp9"
-    if s.container == "mp4" and s.codec == "prores":
-        return "h264"
-    if s.container == "mov" and s.codec == "hevc":
-        return "hevc"
-    return s.codec
-
-
-def out_size(frame_w: int, frame_h: int, resolution: str) -> tuple[int, int]:
-    short = 2160 if resolution == "4k" else 1080
-    k = short / min(frame_w, frame_h)
-    return even(frame_w * k), even(frame_h * k)
-
-
-def kbps_estimate(s: ExportSettings) -> int:
-    base = 28_000 if s.resolution == "4k" else 8_000
-    if s.fps == 60:
-        base = int(base * 1.5)
-    if codec_for(s) == "prores":
-        base *= 12
-    return base + 192
 
 
 @dataclass
@@ -129,7 +93,7 @@ class ExportService:
         return sorted(clips, key=lambda m: m.start)
 
     def _max_duration(self, s: ExportSettings) -> float | None:
-        preset = next((x for x in load_presets() if x.id == s.preset), None)
+        preset = preset_of(s)
         return preset.max_duration_s if preset else None
 
     def _fresh_jobs(self, project_id: str, s: ExportSettings, only: list[str] | None = None) -> dict[str, ExportJob]:
@@ -182,7 +146,7 @@ class ExportService:
             raise EngineError("no_clips", "No clips selected for export", 400)
         out = self.output_dir(p)
         out.mkdir(parents=True, exist_ok=True)
-        need = int(sum(j.duration for j in jobs.values()) * kbps_estimate(s) * 1000 / 8 * 1.2)
+        need = int(size_estimate_bytes(s, sum(j.duration for j in jobs.values())) * 1.2)
         ensure_free_space(out, need)
         run = Run(project_id=project_id, settings=s, output_dir=out, jobs=jobs, pending=deque(jobs))
         self._runs[project_id] = run
@@ -320,8 +284,6 @@ class ExportService:
         governor.wait_for_memory(need, cancel)
         governor.wait_if_paused(cancel)
         spec: RenderSpec = self.composition.spec(run.project_id, view, cancel, None)
-        w, h = out_size(spec.out_w, spec.out_h, s.resolution)
-        spec = replace(spec, out_w=w, out_h=h)
         started = time.monotonic()
 
         def report(share_from: float, share: float):
@@ -341,27 +303,38 @@ class ExportService:
             audio_filter = loudness.second_pass_filter(measured, target)
             job.progress, render_share = 0.05, 0.95
         codec = codec_for(s)
-        enc = encoders.select(codec, self.settings.current.encoder)
+        st = self.settings.current
+        enc = encoders.select(codec, st.encoder, st.gpu)
         threads = governor.threads() if governor.limited() else None
-        audio_args = ["-c:a", "libopus", "-b:a", "160k", "-ar", "48000"] if s.container == "webm" else \
-            ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
-        cargs = [] if s.container == "webm" else ["-movflags", "+faststart"]
+        progress_at_fail = 0.0
 
         def go(e: encoders.Encoder) -> None:
+            nonlocal progress_at_fail
             job.encoder = e.label
-            render_clip(spec, dst, cancel, video_args=encoders.video_args(e, height=max(w, h), fps=s.fps, quality=s.quality,
-                                                                          threads=threads),
-                        audio_args=audio_args, audio_filter=audio_filter, fps=s.fps, container_args=cargs,
-                        on_progress=report(1 - render_share, render_share))
+            args, dur, _ = export_args(spec, s, e, part_path(dst), threads=threads, audio_filter=audio_filter)
+            cb = report(1 - render_share, render_share)
+
+            def track(v: float) -> None:
+                nonlocal progress_at_fail
+                progress_at_fail = v
+                cb(v)
+            run_clip(args, dur, dst, cancel, track)
 
         try:
             go(enc)
         except EngineError as exc:
-            if not enc.hardware or exc.code != "ffmpeg_failed" or cancel.is_set():
+            # fall back only when the hardware encoder failed to start (init errors), not when a
+            # running encode was killed or broke later: that is a real error of this clip
+            early = progress_at_fail < 0.03
+            if not enc.hardware or exc.code != "ffmpeg_failed" or cancel.is_set() or not early:
                 raise
             log.warning("%s failed on %s, retrying on the CPU: %s", enc.id, job.moment_id, exc.message[-300:])
             job.fell_back = True
             go(encoders.cpu_encoder(codec))
+        try:
+            job.size_bytes = dst.stat().st_size
+        except OSError:
+            pass
 
     def task(self, project_id: str) -> TaskInfo | None:
         run = self._runs.get(project_id)

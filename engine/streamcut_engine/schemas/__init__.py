@@ -52,6 +52,12 @@ from .export import (
     StartExportRequest,
 )
 from .system import (
+    CacheInfo,
+    GpuAdapter,
+    GpuPref,
+    GpuView,
+    MoveRequest,
+    UpdateInfo,
     AppSettings,
     DiskInfo,
     EncoderInfo,
@@ -147,6 +153,12 @@ WsServerMessage = Annotated[Union[WsHello, WsTaskUpdate, WsSystem], Field(discri
 WS_MODELS: list[type[BaseModel]] = [WsHello, WsTaskUpdate, WsSystem]
 
 __all__ = [
+    "CacheInfo",
+    "GpuAdapter",
+    "GpuPref",
+    "GpuView",
+    "MoveRequest",
+    "UpdateInfo",
     "ExportJob",
     "ExportPreset",
     "ExportSettings",

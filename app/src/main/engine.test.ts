@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { EngineStatus } from '../preload/api'
-import { EngineProcess, defaultPythonPath } from './engine'
+import { EngineProcess } from './engine'
+import { pythonIn } from './runtime'
 
 const engineDir = resolve(import.meta.dirname, '../../../engine')
-const pythonPath = defaultPythonPath(engineDir)
+const pythonPath = pythonIn(join(engineDir, '.venv'), true)
 const logDir = mkdtempSync(join(tmpdir(), 'streamcut-test-'))
 
 describe('EngineProcess', () => {

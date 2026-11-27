@@ -14,6 +14,7 @@ import threading
 from pathlib import Path
 from typing import Any, TypeVar
 
+from ..cache import project_cache
 from ..errors import EngineError
 from ..media import ffmpeg
 from ..projects import ProjectStore
@@ -185,7 +186,7 @@ class MomentService:
         m = next((x for x in (raw or {}).get("moments", []) if x["id"] == moment_id_), None)
         if m is None:
             raise EngineError("moment_not_found", f"Moment {moment_id_} not found", 404)
-        dst = Path(p.dir) / "analysis" / THUMB_DIR / f"{moment_id_}.jpg"
+        dst = project_cache(p, THUMB_DIR) / f"{moment_id_}.jpg"
         if dst.is_file():
             return dst
         video = self.store.resolve(p, p.paths.video)

@@ -171,7 +171,8 @@ def test_analysis_requires_ready_source(projects_dir, cfg_dir):
         assert r.json()["code"] == "source_not_ready"
 
 
-def test_running_analysis_marked_interrupted_on_restart(projects_dir, cfg_dir):
+def test_analysis_cut_off_by_closing_the_app_resumes_on_start(projects_dir, cfg_dir):
+    """The app was closed mid-analysis: on the next start the analysis continues by itself."""
     pid = make_ready_project(projects_dir, speechy(5))
     store = ProjectStore(projects_dir)
     p = store.load(pid)
@@ -180,7 +181,12 @@ def test_running_analysis_marked_interrupted_on_restart(projects_dir, cfg_dir):
     p.analysis = ProjectAnalysis(status=AnalysisState.running, task_id="x")
     store.save(p)
     with client_for(projects_dir, Holder(FakeTranscriber())) as c:
-        assert c.get(f"/projects/{pid}/analysis").json()["analysis"]["status"] == "interrupted"
+        tasks = [t for t in c.get("/tasks").json() if t["kind"] == "analysis" and t["ref"] == pid]
+        assert tasks, "analysis restarted automatically"
+        deadline = time.time() + 30
+        while time.time() < deadline and c.get(f"/projects/{pid}/analysis").json()["analysis"]["status"] != "done":
+            time.sleep(0.1)
+        assert c.get(f"/projects/{pid}/analysis").json()["analysis"]["status"] == "done"
 
 
 def test_new_transcript_reruns_dependent_steps(projects_dir, cfg_dir):

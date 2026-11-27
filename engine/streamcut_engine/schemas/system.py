@@ -7,27 +7,34 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 EncoderPref = Literal["auto", "nvenc", "amf", "qsv", "videotoolbox", "cpu"]
+GpuPref = Literal["auto", "integrated", "discrete"]
 
 
 class AppSettings(BaseModel):
     """Engine-wide preferences, kept in <data dir>/settings.json; applied without a restart."""
 
     language: Literal["ru", "en"] = "ru"
+    speech_language: Literal["auto", "ru", "en"] = Field(default="auto", description="Speech / subtitle language; auto = detect")
     whisper_model: Literal["small", "medium"] = "small"
-    projects_dir: str | None = Field(default=None, description="null = ~/Videos/StreamCut/проекты")
+    projects_dir: str | None = Field(default=None, description="null = ~/Videos/StreamCut/проекты (macOS: ~/Movies)")
+    cache_dir: str | None = Field(default=None, description="Previews / proxies / thumbnails; null = inside each project")
     export_dir: str | None = Field(default=None, description="null = ~/Videos/StreamCut/клипы")
     encoder: EncoderPref = "auto"
+    gpu: GpuPref = Field(default="auto", description="Which GPU encodes when encoder = auto (laptops with two GPUs)")
     cpu_limit: int = Field(default=100, ge=10, le=100, description="% of logical cores used for processing threads")
     ram_limit_gb: float | None = Field(default=None, ge=1, le=512, description="Soft limit for the engine + ffmpeg; null = none")
     priority: Literal["normal", "low"] = "normal"
     parallel_exports: int = Field(default=1, ge=1, le=3)
     check_updates: bool = True
+    update_channel: Literal["stable", "beta"] = "beta"
+    background_render: bool = Field(default=True, description="Keep exporting in the tray when the window is closed")
 
 
 class SettingsView(BaseModel):
     settings: AppSettings
     projects_dir: str = Field(description="Effective projects folder")
     export_dir: str = Field(description="Effective export folder")
+    cache_dir: str | None = Field(default=None, description="Effective shared cache folder (null = per project)")
     cpu_count: int
     ram_total_gb: float
     threads: int = Field(description="Processing threads allowed by the CPU limit")
@@ -42,6 +49,7 @@ class DiskInfo(BaseModel):
 class GpuInfo(BaseModel):
     name: str
     util_percent: float | None = None
+    temp_c: float | None = None
     mem_used_bytes: int | None = None
     mem_total_bytes: int | None = None
 
@@ -65,6 +73,12 @@ class SystemSnapshot(BaseModel):
     app_rss_bytes: int
     paused: bool
     waiting_for_memory: bool = False
+    cpu_temp_c: float | None = Field(default=None, description="null when the OS does not expose it")
+    cpu_peak_5m: float = 0
+    ram_peak_5m: float = Field(default=0, description="% of RAM")
+    gpu_peak_5m: float | None = None
+    sampler_cpu_percent: float = Field(default=0, description="What the monitor itself costs, % of the machine")
+    taken_at: float = 0
 
 
 class EncoderInfo(BaseModel):
@@ -77,3 +91,35 @@ class EncoderInfo(BaseModel):
 
 class PauseState(BaseModel):
     paused: bool
+
+
+class GpuAdapter(BaseModel):
+    name: str
+    vendor: Literal["nvidia", "amd", "intel", "apple", "other"]
+    kind: Literal["integrated", "discrete"]
+
+
+class GpuView(BaseModel):
+    adapters: list[GpuAdapter]
+    encoder: str = Field(description="Encoder that auto mode would use now, e.g. NVENC")
+
+
+class UpdateInfo(BaseModel):
+    current: str
+    latest: str | None = None
+    url: str | None = None
+    has_update: bool = False
+    configured: bool = Field(description="A release repository is set (engine/config/app.yaml)")
+    error: str | None = None
+
+
+class CacheInfo(BaseModel):
+    path: str = Field(description="Shared cache folder, or the projects folder when the cache lives in projects")
+    bytes: int
+    files: int
+
+
+class MoveRequest(BaseModel):
+    kind: Literal["projects", "cache", "export"]
+    path: str | None = Field(description="New folder; null = default")
+    move: bool = Field(description="Move existing data to the new folder")

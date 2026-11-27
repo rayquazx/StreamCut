@@ -1,0 +1,54 @@
+# Installers (stage 7). Run through the root scripts: npm run dist:win / npm run dist:mac
+# (they stage the Python runtime, engine, ffmpeg and models first: scripts/stage-runtime.mjs).
+appId: app.streamcut.desktop
+productName: StreamCut
+copyright: "© StreamCut"
+directories:
+  output: ../release
+  buildResources: build
+# main/preload/renderer are fully bundled by electron-vite: no node_modules in the app
+files:
+  - out/**/*
+  - package.json
+  - "!**/node_modules/**"
+npmRebuild: false
+# reuse the Electron already installed by npm (no second download)
+electronDist: ../node_modules/electron/dist
+electronVersion: "45.5.0"
+asar: true
+extraResources:
+  - from: build-resources/${os}-${arch}/
+    to: .
+    filter: ["**/*", "!**/__pycache__/**"]
+artifactName: "StreamCut-${version}-${os}-${arch}.${ext}"
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+  icon: build/icon.png
+  # no code signing: SmartScreen shows "unknown publisher" (see README)
+  signExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: StreamCut
+  artifactName: "StreamCut-${version}-win-x64-setup.${ext}"
+  differentialPackage: false
+
+mac:
+  target:
+    - target: dmg
+    - target: zip
+  category: public.app-category.video
+  icon: build/icon.png
+  identity: null # unsigned: Gatekeeper asks to confirm on first launch (see README)
+  minimumSystemVersion: "13.0"
+  extendInfo:
+    NSMicrophoneUsageDescription: "Not used"
+dmg:
+  artifactName: "StreamCut-${version}-mac-${arch}.${ext}"

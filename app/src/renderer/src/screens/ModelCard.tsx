@@ -10,7 +10,7 @@ import { useSettingsStore } from '../store/settings'
 const OPTIONS: WhisperModelName[] = ['small', 'medium']
 
 /** Whisper model choice + optional pre-download of the larger model. */
-export function ModelCard() {
+export function ModelCard({ bare = false }: { bare?: boolean }) {
   const { t, i18n } = useTranslation()
   const client = useEngineStore((s) => s.client)
   const { whisperModel, setWhisperModel } = useSettingsStore()
@@ -27,9 +27,10 @@ export function ModelCard() {
   const info = (name: WhisperModelName) => models.find((m) => m.id === `whisper-${name}`)
   const downloading = task ? isActive(task) : false
 
+  const Wrap = bare ? 'div' : Card
   return (
-    <Card>
-      <CardTitle>{k('title')}</CardTitle>
+    <Wrap>
+      {!bare && <CardTitle>{k('title')}</CardTitle>}
       <p className="text-sm text-muted">{k('description')}</p>
       <div role="radiogroup" className="mt-4 flex flex-col gap-2">
         {OPTIONS.map((name) => {
@@ -40,7 +41,12 @@ export function ModelCard() {
               type="button"
               role="radio"
               aria-checked={whisperModel === name}
-              onClick={() => setWhisperModel(name)}
+              onClick={() => {
+                setWhisperModel(name)
+                // medium is fetched on first choice, no restart needed
+                const m = info(name)
+                if (m && !m.installed && !downloading) void client?.downloadModel(m.id).then((t_) => setTaskId(t_.id))
+              }}
               className={cn(
                 'flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition',
                 whisperModel === name ? 'border-accent/60 bg-accent/10' : 'border-border hover:bg-surface-2',
@@ -71,6 +77,6 @@ export function ModelCard() {
           <p className="text-xs text-subtle">{k('lazy')}</p>
         </div>
       )}
-    </Card>
+    </Wrap>
   )
 }

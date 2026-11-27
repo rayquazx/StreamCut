@@ -13,6 +13,7 @@ from typing import Any
 from ..composition.render import GRAPH_VERSION, RenderSpec, render_clip
 from ..composition.service import CompositionService
 from ..analysis.moments import MomentService
+from ..cache import project_cache
 from ..errors import EngineError
 from ..media import ffmpeg
 from ..projects import ProjectStore
@@ -150,7 +151,7 @@ class EditorService:
         return build_ass(ctx.cues if on else [], ctx.style, box, w, h, ctx.tmap)
 
     def _write_ass(self, p: Project, moment_id: str, text: str) -> Path:
-        folder = Path(p.dir) / "analysis" / SUBS_DIR
+        folder = project_cache(p, SUBS_DIR)
         dst = folder / f"{moment_id}-{_sha(text)}.ass"
         if not dst.is_file():
             folder.mkdir(parents=True, exist_ok=True)
@@ -202,7 +203,7 @@ class EditorService:
         return _sha([GRAPH_VERSION, comp, ctx.tmap.segments, PROXY_WIDTH])
 
     def _proxy_path(self, p: Project, moment_id: str, key: str) -> Path:
-        return Path(p.dir) / "analysis" / PROXIES_DIR / f"{moment_id}-{key}.mp4"
+        return project_cache(p, PROXIES_DIR) / f"{moment_id}-{key}.mp4"
 
     def _job_state(self, job_key: str) -> TaskInfo | None:
         tid = self._jobs.get(job_key)

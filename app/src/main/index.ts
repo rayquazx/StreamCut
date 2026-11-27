@@ -1,8 +1,9 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, protocol, shell, Tray } from 'electron'
 import { statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { SUPPORTED_VIDEO_EXTENSIONS } from '@streamcut/shared'
-import { EngineProcess, defaultPythonPath } from './engine'
+import { EngineProcess } from './engine'
+import { dataDir, gpuSwitch, readEngineSettings, runtimePaths } from './runtime'
 import { initLogger, log } from './logger'
 import { MEDIA_SCHEME, handleMediaRequest } from './media'
 import { IPC } from '../preload/api'
@@ -15,18 +16,21 @@ protocol.registerSchemesAsPrivileged([
 ])
 let mainWindow: BrowserWindow | null = null
 
-function engineDir(): string {
-  if (process.env.STREAMCUT_ENGINE_DIR) return process.env.STREAMCUT_ENGINE_DIR
-  // Dev: <repo>/engine. Packaged layout (bundled runtime) comes in stage 7.
-  return isDev ? resolve(app.getAppPath(), '..', 'engine') : join(process.resourcesPath, 'engine')
-}
-
+// One data folder for the app and the engine: %APPDATA%StreamCut / ~/Library/Application Support/StreamCut
+app.setPath('userData', dataDir(app.getPath('appData')))
+app.setAppLogsPath(join(app.getPath('userData'), 'logs'))
 const logDir = app.getPath('logs')
 initLogger(logDir)
 
+// GPU choice from Settings (laptops with two GPUs): Chromium needs it before "ready"
+const gpu = gpuSwitch(readEngineSettings(app.getPath('appData')).gpu)
+if (gpu) app.commandLine.appendSwitch(gpu)
+
+const runtime = runtimePaths({ packaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath })
 const engine = new EngineProcess({
-  engineDir: engineDir(),
-  pythonPath: process.env.STREAMCUT_PYTHON ?? defaultPythonPath(engineDir()),
+  engineDir: runtime.engineDir,
+  pythonPath: runtime.pythonPath,
+  env: runtime.env,
   logDir,
   onLog: (line) => log.info(`[engine] ${line}`),
   onStatus: (status) => {
@@ -58,6 +62,11 @@ function createWindow(): void {
   })
 
   mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('close', (e) => {
+    if (quitting || keepRunningChecked) return
+    e.preventDefault()
+    void closeOrHide()
+  })
   mainWindow.on('closed', () => {
     mainWindow = null
   })
@@ -78,6 +87,59 @@ function createWindow(): void {
   } else {
     void mainWindow.loadFile(join(import.meta.dirname, '../renderer/index.html'))
   }
+}
+
+// --- background render: closing the window during an export keeps rendering in the tray ---
+let quitting = false
+let keepRunningChecked = false
+let tray: Tray | null = null
+
+async function engineGet<T>(path: string): Promise<T | null> {
+  const st = engine.getStatus()
+  if (!st.url || !st.token) return null
+  try {
+    const res = await fetch(`${st.url}${path}`, { headers: { 'X-Engine-Token': st.token } })
+    return res.ok ? ((await res.json()) as T) : null
+  } catch {
+    return null
+  }
+}
+
+async function exportRunning(): Promise<boolean> {
+  const tasks = await engineGet<Array<{ kind: string; status: string }>>('/tasks')
+  return Boolean(tasks?.some((t) => t.kind === 'export' && (t.status === 'running' || t.status === 'queued')))
+}
+
+async function closeOrHide(): Promise<void> {
+  const settings = await engineGet<{ settings: { background_render: boolean } }>('/settings')
+  if (settings?.settings.background_render && (await exportRunning())) {
+    mainWindow?.hide()
+    showTray()
+    new Notification({ title: 'StreamCut', body: 'Рендер продолжается в фоне. Приложение закроется, когда экспорт закончится.' }).show()
+    const timer = setInterval(() => {
+      void exportRunning().then((busy) => {
+        if (busy || mainWindow?.isVisible()) return
+        clearInterval(timer)
+        new Notification({ title: 'StreamCut', body: 'Экспорт готов.' }).show()
+        app.quit()
+      })
+    }, 3000)
+    return
+  }
+  keepRunningChecked = true
+  mainWindow?.close()
+}
+
+function showTray(): void {
+  if (tray) return
+  const icon = nativeImage.createFromPath(join(process.resourcesPath, 'icon.png'))
+  tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon.resize({ width: 16, height: 16 }))
+  tray.setToolTip('StreamCut — идёт рендер')
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Открыть StreamCut', click: () => { mainWindow?.show(); keepRunningChecked = false } },
+    { label: 'Выйти', click: () => app.quit() },
+  ]))
+  tray.on('click', () => mainWindow?.show())
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -116,6 +178,14 @@ if (!app.requestSingleInstanceLock()) {
     const res = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
     return res.canceled ? null : (res.filePaths[0] ?? null)
   })
+  ipcMain.handle(IPC.openExternal, async (_e, url: unknown) => {
+    // only release pages: the renderer never opens arbitrary URLs
+    if (typeof url === 'string' && url.startsWith('https://github.com/')) await shell.openExternal(url)
+  })
+  ipcMain.handle(IPC.openNotices, async () => {
+    const file = app.isPackaged ? join(process.resourcesPath, 'THIRD_PARTY_NOTICES.md') : join(app.getAppPath(), '..', 'THIRD_PARTY_NOTICES.md')
+    await shell.openPath(file)
+  })
   ipcMain.handle(IPC.showInFolder, async (_e, path: unknown) => {
     if (typeof path !== 'string' || !path) return
     try {
@@ -140,7 +210,6 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform !== 'darwin') app.quit()
   })
 
-  let quitting = false
   app.on('before-quit', (event) => {
     if (quitting) return
     event.preventDefault()

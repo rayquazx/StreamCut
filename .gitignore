@@ -37,3 +37,7 @@ export.json
 
 # Personal notes not related to the project
 codex-skills-inventory.md
+
+# Installer staging (scripts/stage-runtime.mjs)
+app/build-resources/
+.build-cache/

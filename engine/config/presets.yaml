@@ -1,0 +1,51 @@
+# Export presets (stage 6/7). Choosing a preset fills the export settings; changing any of
+# container / codec / resolution / fps by hand turns the batch into "custom".
+# video_kbps   - target video bitrate per resolution (hardware encoders and VP9; x264/x265 use CRF
+#                with this as the cap)
+# max_duration_s - clips longer than this get a warning (export is never blocked); null = no limit
+# The frame format (9:16, 16:9 ...) always comes from Composition.
+presets:
+  - id: tiktok
+    name: TikTok
+    container: mp4
+    codec: h264
+    resolution: 1080p
+    fps: 30
+    video_kbps: {1080p: 10000, 4k: 30000}
+    max_duration_s: 600
+    note: "1080×1920, H.264 ~10 Мбит/с, до 10 мин"
+  - id: reels
+    name: Instagram Reels
+    container: mp4
+    codec: h264
+    resolution: 1080p
+    fps: 30
+    video_kbps: {1080p: 8000, 4k: 25000}
+    max_duration_s: 180
+    note: "1080×1920, H.264 ~8 Мбит/с, до 3 мин"
+  - id: shorts
+    name: YouTube Shorts
+    container: mp4
+    codec: h264
+    resolution: 1080p
+    fps: 60
+    video_kbps: {1080p: 12000, 4k: 53000}
+    max_duration_s: 180
+    note: "1080×1920, 60 fps ~12 Мбит/с, до 3 мин"
+  - id: youtube
+    name: YouTube
+    container: mp4
+    codec: h264
+    resolution: 1080p
+    fps: 30
+    video_kbps: {1080p: 8000, 4k: 35000}
+    max_duration_s: null
+    note: "Обычное видео: 1080p ~8 Мбит/с или 4K ~35 Мбит/с, без лимита длины"
+
+# used by "custom" settings
+custom_video_kbps: {1080p: 8000, 4k: 28000}
+
+loudness:
+  integrated: -14   # LUFS
+  true_peak: -1     # dBTP
+  lra: 11

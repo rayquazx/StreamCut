@@ -261,6 +261,28 @@ class SourceService:
             p.task_id = None
             self.store.save(p)
 
+    async def _index_video(
+        self, p: Project, video: Path, info: MediaInfo, progress: ProgressFn, tp: ThreadProgress, start: float
+    ) -> Path:
+        """Fragmented MP4 -> regular MP4 (stream copy). Our downloads are replaced in place; a user's
+        imported file is never touched: the indexed copy goes into the project folder."""
+        folder = Path(p.dir)
+        inside = video.resolve().is_relative_to(folder.resolve())
+        dst = folder / "source.mp4"
+        ensure_free_space(folder, video.stat().st_size)
+        span = (AUDIO_END - start) * 0.3
+        progress(start, stage="index")
+        tmp_dst = folder / "source.indexed.mp4"
+        await run_in_thread(lambda c: ffmpeg.remux_indexed(video, tmp_dst, info.duration_s, c,
+                                                           lambda f: tp(start + f * span, stage="index")))
+        tmp_dst.replace(dst)
+        if inside and video != dst:
+            video.unlink(missing_ok=True)
+        p.paths.video = self.store.relativize(p, dst)
+        self.store.save(p)
+        log.info("indexed fragmented MP4 for %s -> %s", p.id, dst.name)
+        return dst
+
     async def _process_media(
         self, p: Project, video: Path, info: MediaInfo, progress: ProgressFn, start: float
     ) -> None:
@@ -268,6 +290,10 @@ class SourceService:
             raise EngineError("no_audio_stream", "The video has no audio track", 422)
         folder = Path(p.dir)
         tp = ThreadProgress(progress)
+        if ffmpeg.is_fragmented_mp4(video):
+            # one copy now instead of ~15 s on every later ffmpeg open (previews, export) of a long VOD
+            video = await self._index_video(p, video, info, progress, tp, start)
+            start = start + (AUDIO_END - start) * 0.3
         span = AUDIO_END - start
         progress(start, stage="audio")
         await run_in_thread(

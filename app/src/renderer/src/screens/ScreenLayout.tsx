@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
-import { Construction } from 'lucide-react'
-import { Badge, Card, HintBar } from '../components/ui'
+import { HintBar } from '../components/ui'
 
 interface ScreenLayoutProps {
   title: string
@@ -29,16 +27,3 @@ export function ScreenLayout({ title, subtitle, hint, actions, children }: Scree
 }
 
 /** Placeholder block for features scheduled in later stages. */
-export function StubCard({ text, stage, children }: { text: string; stage: number; children?: ReactNode }) {
-  const { t } = useTranslation()
-  return (
-    <Card className="flex min-h-64 flex-col items-center justify-center gap-4 border-dashed text-center">
-      <div className="grid size-12 place-items-center rounded-xl bg-surface-2">
-        <Construction className="size-5 text-muted" aria-hidden />
-      </div>
-      <p className="max-w-md text-sm text-muted">{text}</p>
-      <Badge tone="accent">{t('common.comingInStage', { stage })}</Badge>
-      {children}
-    </Card>
-  )
-}

@@ -9,7 +9,7 @@ import { SAVE_DELAY_MS, applyPatch, liveJobs, useExportStore } from '../../store
 import { useProjectStore } from '../../store/project'
 import { useSettingsStore } from '../../store/settings'
 import { makeProject, makeTask } from '../../test/fixtures'
-import { LanguageCard, PerformanceCard } from '../SettingsCards'
+import { LanguageCard, LimitsCard } from '../SettingsCards'
 import { ExportScreen } from './ExportScreen'
 
 const PRESETS: ExportPreset[] = [
@@ -22,8 +22,8 @@ function state(patch: Partial<ExportState> = {}): ExportState {
     project_id: 'Мой стрим', output_dir: 'C:/Videos/StreamCut/клипы/Мой_стрим', task_id: null, running: false, paused: false,
     settings: { preset: 'tiktok', container: 'mp4', codec: 'h264', resolution: '1080p', fps: 30, quality: 'high', loudnorm: true, name_template: '{номер}_{тема}', output_dir: null },
     jobs: [
-      { moment_id: 'funny-1', index: 1, title: '«Бужи, бля, Let\'s go!»', duration: 16, status: 'queued', progress: 0, eta_s: null, file: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: false },
-      { moment_id: 'rage-2', index: 2, title: '«Второй»', duration: 200, status: 'queued', progress: 0, eta_s: null, file: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: true },
+      { moment_id: 'funny-1', index: 1, title: '«Бужи, бля, Let\'s go!»', duration: 16, status: 'queued', progress: 0, eta_s: null, file: null, size_bytes: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: false },
+      { moment_id: 'rage-2', index: 2, title: '«Второй»', duration: 200, status: 'queued', progress: 0, eta_s: null, file: null, size_bytes: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: true },
     ],
     ...patch,
   }
@@ -73,6 +73,7 @@ describe('ExportScreen', () => {
     await waitFor(() => expect(screen.getAllByTestId('export-job')).toHaveLength(2))
     expect(screen.getByTestId('name-example').textContent).toContain('01_Бужи_бля_Lets_go.mp4')
     expect(screen.getAllByTestId('export-job')[1].textContent).toContain('Длиннее, чем разрешает площадка')
+    expect(screen.getByTestId('export-summary').textContent).toContain('ещё 2 клипа')
     fireEvent.click(screen.getByRole('button', { name: /Экспортировать 2 клипа/ }))
     await waitFor(() => expect(startExport).toHaveBeenCalledWith('Мой стрим'))
   })
@@ -104,9 +105,10 @@ describe('ExportScreen', () => {
 const SNAP: SystemSnapshot = {
   cpu_percent: 93, ram_used_bytes: 12 * 2 ** 30, ram_total_bytes: 32 * 2 ** 30,
   disks: [{ path: 'C:/Videos', free_bytes: 200 * 2 ** 30, total_bytes: 1000 * 2 ** 30 }],
-  gpu: { name: 'RTX', util_percent: 75, mem_used_bytes: null, mem_total_bytes: null },
+  gpu: { name: 'RTX', util_percent: 75, temp_c: 61, mem_used_bytes: null, mem_total_bytes: null },
   processes: [{ pid: 2, name: 'ffmpeg.exe', label: 'export', cpu_percent: 40.5, rss_bytes: 300 * 2 ** 20 }],
   app_cpu_percent: 45, app_rss_bytes: 900 * 2 ** 20, paused: false, waiting_for_memory: false,
+  cpu_temp_c: null, cpu_peak_5m: 97, ram_peak_5m: 40, gpu_peak_5m: 80, sampler_cpu_percent: 0.03, taken_at: 1,
 }
 
 describe('SystemWidget', () => {
@@ -120,16 +122,20 @@ describe('SystemWidget', () => {
     expect(screen.getByTestId('system-metrics').textContent).toContain('93%')
     fireEvent.click(screen.getByTestId('system-metrics'))
     expect(screen.getByTestId('system-popover').textContent).toContain('Экспорт')
+    expect(screen.getByTestId('system-details').textContent).toContain('61 °C')
+    expect(screen.getByTestId('system-details').textContent).toContain('пик 5 мин: 97%')
     fireEvent.click(screen.getByRole('button', { name: 'Приостановить обработку' }))
     await waitFor(() => expect(pauseProcessing).toHaveBeenCalled())
     expect(screen.getByTestId('paused-badge')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
+    expect(screen.queryByTestId('system-popover')).toBeNull()
   })
 })
 
 describe('Settings', () => {
   const view: SettingsView = {
-    settings: { language: 'ru', whisper_model: 'small', projects_dir: null, export_dir: null, encoder: 'auto', cpu_limit: 100, ram_limit_gb: null, priority: 'normal', parallel_exports: 1, check_updates: true },
-    projects_dir: 'C:/p', export_dir: 'C:/e', cpu_count: 16, ram_total_gb: 31.6, threads: 16,
+    settings: { language: 'ru', speech_language: 'auto', whisper_model: 'small', projects_dir: null, cache_dir: null, export_dir: null, encoder: 'auto', gpu: 'auto', cpu_limit: 100, ram_limit_gb: null, priority: 'normal', parallel_exports: 1, check_updates: true, update_channel: 'beta', background_render: true },
+    projects_dir: 'C:/p', export_dir: 'C:/e', cache_dir: null, cpu_count: 16, ram_total_gb: 31.6, threads: 16,
   }
 
   beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }))
@@ -141,18 +147,19 @@ describe('Settings', () => {
   it('carries the old localStorage model over once, applies the language on the fly', async () => {
     localStorage.setItem('streamcut.settings', JSON.stringify({ whisperModel: 'medium' }))
     const putSettings = vi.fn(async (s: SettingsView['settings']) => ({ ...view, settings: s }))
-    useEngineStore.setState({ client: { getSettings: vi.fn(async () => view), putSettings } as unknown as EngineClient })
+    useEngineStore.setState({ client: { getSettings: vi.fn(async () => view), putSettings, listModels: vi.fn(async () => []) } as unknown as EngineClient })
     await useSettingsStore.getState().load()
     expect(putSettings).toHaveBeenCalledWith(expect.objectContaining({ whisper_model: 'medium' }))
     expect(localStorage.getItem('streamcut.settings')).toBeNull()
     expect(useSettingsStore.getState().whisperModel).toBe('medium')
-    render(<><LanguageCard /><PerformanceCard /></>)
-    fireEvent.click(screen.getByRole('radio', { name: 'English' }))
+    render(<><LanguageCard /><LimitsCard /></>)
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Язык интерфейса' })).getByRole('radio', { name: 'English' }))
     expect(i18n.language).toBe('en')
     expect(screen.getByText('CPU limit')).toBeTruthy()
-    fireEvent.change(screen.getByRole('slider', { name: 'CPU limit' }), { target: { value: '25' } })
-    expect(screen.getByText(/25 % · 4 of 16 threads/)).toBeTruthy()
+    fireEvent.change(screen.getByRole('slider', { name: 'CPU limit' }), { target: { value: '4' } }) // 4 of 16 cores = 25 %
+    expect(screen.getByText(/4 of 16 cores/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { name: 'Do not disturb other apps' }))
     await act(async () => void vi.advanceTimersByTime(500))
-    await waitFor(() => expect(putSettings).toHaveBeenLastCalledWith(expect.objectContaining({ language: 'en', cpu_limit: 25 })))
+    await waitFor(() => expect(putSettings).toHaveBeenLastCalledWith(expect.objectContaining({ language: 'en', cpu_limit: 25, priority: 'low' })))
   })
 })

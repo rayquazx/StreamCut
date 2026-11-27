@@ -39,6 +39,7 @@ def sanitize_name(name: str) -> str:
 class ProjectStore:
     def __init__(self, root: Path) -> None:
         self.root = root
+        self.interrupted_analyses: list[str] = []
 
     # --- paths -------------------------------------------------------------
     def project_dir(self, project_id: str) -> Path:
@@ -123,7 +124,7 @@ class ProjectStore:
 
     def mark_interrupted(self) -> int:
         """On engine start no task is running, so 'downloading' means it was cut off."""
-        count = 0
+        count, self.interrupted_analyses = 0, []
         for project in self.list():
             changed = False
             if project.status in ACTIVE_STATUSES:
@@ -131,6 +132,7 @@ class ProjectStore:
                 project.task_id = None
                 changed = True
             if project.analysis is not None and project.analysis.status == AnalysisState.running:
+                self.interrupted_analyses.append(project.id)  # closed mid-analysis: resumed on start
                 project.analysis.status = AnalysisState.interrupted
                 project.analysis.task_id = None
                 changed = True

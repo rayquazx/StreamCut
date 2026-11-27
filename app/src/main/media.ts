@@ -88,12 +88,20 @@ export interface EngineAccess {
 /** Absolute path of the requested file, from the project the engine reports (the source of truth). */
 async function targetPath(engine: EngineAccess, target: MediaTarget, fetchFn: typeof fetch): Promise<string | null> {
   if (!engine.url || !engine.token) return null
+  if (target.kind === 'proxy') {
+    // the cache may live in a shared folder (Settings): ask the engine where the proxy is
+    const r = await fetchFn(
+      `${engine.url}/projects/${encodeURIComponent(target.id)}/clips/${target.momentId}/proxy-file?key=${target.key}`,
+      { headers: { 'X-Engine-Token': engine.token } },
+    )
+    if (!r.ok) return null
+    return ((await r.json()) as { path: string }).path
+  }
   const res = await fetchFn(`${engine.url}/projects/${encodeURIComponent(target.id)}`, {
     headers: { 'X-Engine-Token': engine.token },
   })
   if (!res.ok) return null
   const project = (await res.json()) as { dir: string; paths?: { video?: string | null } }
-  if (target.kind === 'proxy') return `${project.dir}/analysis/proxies/${target.momentId}-${target.key}.mp4`
   const video = project.paths?.video
   if (!video) return null
   // Relative paths live inside the project folder.

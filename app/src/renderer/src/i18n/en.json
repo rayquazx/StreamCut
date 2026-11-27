@@ -68,11 +68,16 @@
       "render": "Test render",
       "source": "Download",
       "download": "Download",
-      "model_download": "Model download"
-    }
+      "model_download": "Model download",
+      "move": "Moving folder"
+    },
+    "panelTitle": "System status",
+    "close": "Close",
+    "temp": "{{value}}",
+    "peak": "5-min peak: {{value}}%",
+    "selfCost": "The monitor itself uses {{value}}% CPU"
   },
   "common": {
-    "comingInStage": "Coming in stage {{stage}}",
     "cancel": "Cancel",
     "retry": "Retry"
   },
@@ -152,7 +157,6 @@
     "editor": {
       "title": "Clip editor",
       "subtitle": "Trimming, subtitles and banner on the timeline",
-      "placeholder": "Preview, timeline (Video / Subtitles / Banner), line editing, undo/redo",
       "hint": "The preview matches the final file: subtitles are drawn by the same libass. Space — pause, S — split, Ctrl+Z — undo."
     },
     "export": {
@@ -163,7 +167,6 @@
     "history": {
       "title": "History",
       "subtitle": "Recent projects and exports",
-      "placeholder": "Your projects will be here",
       "hint": "Projects are saved automatically to project.json in the project folder."
     },
     "settings": {
@@ -275,7 +278,9 @@
     "invalid_style": "Unknown subtitle style",
     "export_running": "Export of this project is already running",
     "no_clips": "No clips selected for export",
-    "export_failed": "Export failed"
+    "export_failed": "Export failed",
+    "busy": "Wait until the running tasks finish",
+    "invalid_folder": "This is not a folder"
   },
   "sourceStep": {
     "checked": "link checked",
@@ -601,7 +606,9 @@
       "example": "Example: {{name}}",
       "folder": "Folder",
       "choose": "Choose…",
-      "resetFolder": "Default"
+      "resetFolder": "Default",
+      "batchTitle": "Batch settings",
+      "backgroundHint": "Rendering runs in the background: you can switch screens. With «Render in the background when the window is closed» the export finishes even after closing the window."
     },
     "queue": {
       "title": "Queue",
@@ -617,18 +624,30 @@
     "job": {
       "cancel": "Cancel",
       "retry": "Retry",
-      "show": "Show in folder",
+      "show": "Show in Explorer",
       "fellBack": "The GPU failed — re-encoded on the CPU",
       "loudness": "source loudness {{lufs}} LUFS",
-      "tooLong": "Longer than the platform allows"
+      "tooLong": "Longer than the platform allows",
+      "showMac": "Show in Finder"
     },
-    "diskFull": "Low disk space"
+    "diskFull": "Low disk space",
+    "folderAnytime": "You can open the folder at any time — finished clips appear there right away.",
+    "summary": {
+      "files_one": "{{count}} file done",
+      "files_other": "{{count}} files done",
+      "left_one": "{{count}} clip left",
+      "left_other": "{{count}} clips left"
+    },
+    "rendering": "Rendering · {{done}} of {{total}}"
   },
   "settingsCards": {
     "language": {
-      "title": "Language",
+      "title": "Language and recognition",
       "ru": "Русский",
-      "en": "English"
+      "en": "English",
+      "ui": "Interface language",
+      "speech": "Speech and subtitle language",
+      "auto": "Detect"
     },
     "folders": {
       "title": "Folders",
@@ -636,37 +655,70 @@
       "export": "Finished clips",
       "choose": "Change…",
       "reset": "Default",
-      "projectsHint": "New projects are created here; already opened ones stay where they are."
+      "cache": "Cache and previews",
+      "cacheInProjects": "Inside each project folder",
+      "default": "Default",
+      "cacheSize": "Cache size",
+      "clear": "Clear",
+      "clearHint": "Only preview frames, preview videos and thumbnails are deleted — they are created again. Analysis results are kept.",
+      "askTitle": "Move the existing data to the new folder?",
+      "moveYes": "Move",
+      "moveNo": "Do not move",
+      "moving": "Moving data… {{percent}} %"
     },
     "performance": {
       "title": "Performance",
       "cpu": "CPU limit",
-      "cpuValue": "{{percent}} % · {{threads}} of {{cores}} threads",
       "cpuHint": "Limits the number of processing threads (not a hard OS quota).",
       "ram": "Memory limit",
       "ramOff": "No limit",
       "ramValue": "{{gb}} GB",
       "ramHint": "New heavy tasks wait until enough memory is free.",
-      "priority": "Priority",
-      "normal": "Normal",
-      "low": "Low (keeps the computer responsive)",
-      "parallel": "Clips at once"
+      "parallel": "Clips at once",
+      "coresValue": "{{used}} of {{cores}} cores",
+      "lowPriority": "Do not disturb other apps",
+      "lowPriorityHint": "Low processing priority: games and the browser stay responsive",
+      "background": "Render in the background when the window is closed",
+      "backgroundHint": "Closing the window during an export keeps StreamCut in the tray until the clips are done"
     },
     "gpu": {
-      "title": "GPU and encoder",
-      "encoder": "Encoder",
-      "auto": "Automatic",
-      "cpu": "CPU only (libx264)",
-      "available": "available",
-      "unavailable": "unavailable",
-      "probing": "Checking the GPU…",
-      "hint": "If a hardware encoder fails on a clip, it is re-encoded on the CPU automatically."
+      "title": "Graphics card",
+      "auto": "Auto",
+      "probing": "Looking for GPUs…",
+      "hint": "For laptops with two GPUs. If the chosen one cannot encode, the clip is built on the CPU. For the preview the choice applies after a restart.",
+      "choice": "What encodes video",
+      "integrated": "Integrated",
+      "discrete": "Discrete",
+      "encoderNow": "Encoding now: {{encoder}}"
     },
     "updates": {
-      "title": "Updates",
+      "title": "About",
       "version": "App version",
       "app": "App auto-update comes with the installer.",
-      "checkYtdlp": "Check for yt-dlp updates on start"
+      "checkYtdlp": "Check for yt-dlp updates on start",
+      "build": "Build",
+      "engine": "Engine",
+      "channel": "Update channel",
+      "stable": "Stable",
+      "beta": "Beta",
+      "check": "Check for updates",
+      "notConfigured": "Release repository is not configured",
+      "failed": "Could not check (offline?)",
+      "available": "{{version}} available — open the release page",
+      "latest": "You have the latest version",
+      "notices": "Third-party licences (FFmpeg — GPL-3.0)"
+    },
+    "hotkeys": {
+      "title": "Hotkeys",
+      "play": "Play / pause",
+      "frame": "One frame back / forward",
+      "second": "One second back / forward",
+      "split": "Split at the playhead",
+      "delete": "Delete the selected piece or line",
+      "inout": "Clip start / end",
+      "undo": "Undo",
+      "redo": "Redo",
+      "layout": "Keys work in any keyboard layout (in the clip editor)."
     }
   }
 }

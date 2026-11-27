@@ -76,6 +76,24 @@
       "AppSettings": {
         "description": "Engine-wide preferences, kept in <data dir>/settings.json; applied without a restart.",
         "properties": {
+          "background_render": {
+            "default": true,
+            "description": "Keep exporting in the tray when the window is closed",
+            "title": "Background Render",
+            "type": "boolean"
+          },
+          "cache_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Previews / proxies / thumbnails; null = inside each project",
+            "title": "Cache Dir"
+          },
           "check_updates": {
             "default": true,
             "title": "Check Updates",
@@ -114,6 +132,17 @@
             "description": "null = ~/Videos/StreamCut/клипы",
             "title": "Export Dir"
           },
+          "gpu": {
+            "default": "auto",
+            "description": "Which GPU encodes when encoder = auto (laptops with two GPUs)",
+            "enum": [
+              "auto",
+              "integrated",
+              "discrete"
+            ],
+            "title": "Gpu",
+            "type": "string"
+          },
           "language": {
             "default": "ru",
             "enum": [
@@ -148,7 +177,7 @@
                 "type": "null"
               }
             ],
-            "description": "null = ~/Videos/StreamCut/проекты",
+            "description": "null = ~/Videos/StreamCut/проекты (macOS: ~/Movies)",
             "title": "Projects Dir"
           },
           "ram_limit_gb": {
@@ -164,6 +193,26 @@
             ],
             "description": "Soft limit for the engine + ffmpeg; null = none",
             "title": "Ram Limit Gb"
+          },
+          "speech_language": {
+            "default": "auto",
+            "description": "Speech / subtitle language; auto = detect",
+            "enum": [
+              "auto",
+              "ru",
+              "en"
+            ],
+            "title": "Speech Language",
+            "type": "string"
+          },
+          "update_channel": {
+            "default": "beta",
+            "enum": [
+              "stable",
+              "beta"
+            ],
+            "title": "Update Channel",
+            "type": "string"
           },
           "whisper_model": {
             "default": "small",
@@ -340,6 +389,30 @@
           }
         },
         "title": "BatchComposition",
+        "type": "object"
+      },
+      "CacheInfo": {
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "path": {
+            "description": "Shared cache folder, or the projects folder when the cache lives in projects",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "bytes",
+          "files"
+        ],
+        "title": "CacheInfo",
         "type": "object"
       },
       "ClipComposition": {
@@ -1123,6 +1196,17 @@
             "title": "Progress",
             "type": "number"
           },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
           "status": {
             "default": "queued",
             "enum": [
@@ -1214,6 +1298,14 @@
             ],
             "title": "Resolution",
             "type": "string"
+          },
+          "video_kbps": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Target video bitrate per resolution",
+            "title": "Video Kbps",
+            "type": "object"
           }
         },
         "required": [
@@ -1291,6 +1383,7 @@
               "tiktok",
               "reels",
               "shorts",
+              "youtube",
               "custom"
             ],
             "title": "Preset",
@@ -1430,6 +1523,40 @@
         "title": "FrameFormat",
         "type": "object"
       },
+      "GpuAdapter": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "integrated",
+              "discrete"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "vendor": {
+            "enum": [
+              "nvidia",
+              "amd",
+              "intel",
+              "apple",
+              "other"
+            ],
+            "title": "Vendor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "vendor",
+          "kind"
+        ],
+        "title": "GpuAdapter",
+        "type": "object"
+      },
       "GpuInfo": {
         "properties": {
           "mem_total_bytes": {
@@ -1460,6 +1587,18 @@
             "title": "Name",
             "type": "string"
           },
+          "temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Temp C"
+          },
           "util_percent": {
             "anyOf": [
               {
@@ -1477,6 +1616,28 @@
           "name"
         ],
         "title": "GpuInfo",
+        "type": "object"
+      },
+      "GpuView": {
+        "properties": {
+          "adapters": {
+            "items": {
+              "$ref": "#/components/schemas/GpuAdapter"
+            },
+            "title": "Adapters",
+            "type": "array"
+          },
+          "encoder": {
+            "description": "Encoder that auto mode would use now, e.g. NVENC",
+            "title": "Encoder",
+            "type": "string"
+          }
+        },
+        "required": [
+          "adapters",
+          "encoder"
+        ],
+        "title": "GpuView",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1926,6 +2087,43 @@
           "moments"
         ],
         "title": "MomentsResponse",
+        "type": "object"
+      },
+      "MoveRequest": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "projects",
+              "cache",
+              "export"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "move": {
+            "description": "Move existing data to the new folder",
+            "title": "Move",
+            "type": "boolean"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New folder; null = default",
+            "title": "Path"
+          }
+        },
+        "required": [
+          "kind",
+          "path",
+          "move"
+        ],
+        "title": "MoveRequest",
         "type": "object"
       },
       "OverlayBox": {
@@ -2870,6 +3068,18 @@
       },
       "SettingsView": {
         "properties": {
+          "cache_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Effective shared cache folder (null = per project)",
+            "title": "Cache Dir"
+          },
           "cpu_count": {
             "title": "Cpu Count",
             "type": "integer"
@@ -3201,9 +3411,27 @@
             "title": "App Rss Bytes",
             "type": "integer"
           },
+          "cpu_peak_5m": {
+            "default": 0,
+            "title": "Cpu Peak 5M",
+            "type": "number"
+          },
           "cpu_percent": {
             "title": "Cpu Percent",
             "type": "number"
+          },
+          "cpu_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "null when the OS does not expose it",
+            "title": "Cpu Temp C"
           },
           "disks": {
             "items": {
@@ -3223,6 +3451,18 @@
             ],
             "default": null
           },
+          "gpu_peak_5m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Gpu Peak 5M"
+          },
           "paused": {
             "title": "Paused",
             "type": "boolean"
@@ -3235,6 +3475,12 @@
             "title": "Processes",
             "type": "array"
           },
+          "ram_peak_5m": {
+            "default": 0,
+            "description": "% of RAM",
+            "title": "Ram Peak 5M",
+            "type": "number"
+          },
           "ram_total_bytes": {
             "title": "Ram Total Bytes",
             "type": "integer"
@@ -3242,6 +3488,17 @@
           "ram_used_bytes": {
             "title": "Ram Used Bytes",
             "type": "integer"
+          },
+          "sampler_cpu_percent": {
+            "default": 0,
+            "description": "What the monitor itself costs, % of the machine",
+            "title": "Sampler Cpu Percent",
+            "type": "number"
+          },
+          "taken_at": {
+            "default": 0,
+            "title": "Taken At",
+            "type": "number"
           },
           "waiting_for_memory": {
             "default": false,
@@ -3606,6 +3863,63 @@
         "title": "ToolsStatus",
         "type": "object"
       },
+      "UpdateInfo": {
+        "properties": {
+          "configured": {
+            "description": "A release repository is set (engine/config/app.yaml)",
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "current": {
+            "title": "Current",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "has_update": {
+            "default": false,
+            "title": "Has Update",
+            "type": "boolean"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "current",
+          "configured"
+        ],
+        "title": "UpdateInfo",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -3722,7 +4036,7 @@
   },
   "info": {
     "title": "StreamCut Engine",
-    "version": "0.1.0"
+    "version": "2.0.0-beta.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -4062,6 +4376,219 @@
         "summary": "Get Background Thumb"
       }
     },
+    "/cache": {
+      "get": {
+        "operationId": "getCache",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Cache"
+      }
+    },
+    "/cache/clear": {
+      "post": {
+        "description": "Delete regenerable files only: preview frames, editor proxies, thumbnails, ASS files (analysis is kept).",
+        "operationId": "clearCache",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Clear Cache"
+      }
+    },
     "/encoders": {
       "get": {
         "description": "Hardware encoders are probed once per session (a short synthetic encode).",
@@ -4281,6 +4808,123 @@
           }
         },
         "summary": "List Export Presets"
+      }
+    },
+    "/folders/move": {
+      "post": {
+        "description": "Change the projects / cache / export folder, moving the existing data there or not.",
+        "operationId": "changeFolder",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Change Folder"
       }
     },
     "/fonts": {
@@ -4503,6 +5147,113 @@
           }
         },
         "summary": "Get Font"
+      }
+    },
+    "/gpus": {
+      "get": {
+        "description": "Video adapters (integrated / discrete) and the encoder that auto mode picks with the current GPU choice.",
+        "operationId": "listGpus",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GpuView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "List Gpus"
       }
     },
     "/health": {
@@ -6708,6 +7459,144 @@
           }
         },
         "summary": "Ensure Clip Proxy"
+      }
+    },
+    "/projects/{project_id}/clips/{moment_id}/proxy-file": {
+      "get": {
+        "description": "Absolute path of a ready proxy (for the app's media protocol; the cache folder may be shared).",
+        "operationId": "getProxyFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Getproxyfile",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Proxy File"
       }
     },
     "/projects/{project_id}/clips/{moment_id}/render": {
@@ -9203,6 +10092,7 @@
     },
     "/system": {
       "get": {
+        "description": "Latest snapshot of the background monitor (sampled every 1.5 s).",
         "operationId": "getSystem",
         "parameters": [
           {
@@ -10071,6 +10961,112 @@
           }
         },
         "summary": "Update Ytdlp"
+      }
+    },
+    "/updates/check": {
+      "get": {
+        "operationId": "checkUpdates",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Check Updates"
       }
     }
   }

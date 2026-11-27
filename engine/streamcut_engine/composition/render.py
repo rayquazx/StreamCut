@@ -317,17 +317,13 @@ def render_preview(
     return dst
 
 
-def render_clip(
-    spec: RenderSpec, dst: Path, cancel: threading.Event, max_seconds: float | None = None, *,
+def clip_args(
+    spec: RenderSpec, out_path: Path, max_seconds: float | None = None, *,
     with_overlays: bool = True, preset: str = "veryfast", crf: int = 23,
-    on_progress: Callable[[float], None] | None = None,
     video_args: list[str] | None = None, audio_args: list[str] | None = None, audio_filter: str | None = None,
     fps: int | None = None, container_args: list[str] | None = None,
-) -> Path:
-    """Compose the clip into an H.264 file (export presets/queue: stage 6).
-
-    with_overlays=False renders the editor proxy: no banner and subtitles (the editor draws them on top).
-    """
+) -> tuple[list[str], float]:
+    """ffmpeg arguments (after the global flags) of a whole-clip render, and its output duration."""
     dur = min(spec.duration, max_seconds) if max_seconds else spec.duration
     src_dur = spec.segments[-1][1] if spec.has_cuts and spec.segments else spec.end - spec.start
     extra, graph = build_graph(spec, with_banner=with_overlays, with_subtitles=with_overlays, stream=True,
@@ -337,14 +333,18 @@ def render_clip(
     aargs = (audio_args or ["-c:a", "aac", "-b:a", "160k"]) if audio else []
     rate = ["-r", str(fps), "-fps_mode", "cfr"] if fps else []
     cargs = ["-movflags", "+faststart"] if container_args is None else container_args
+    args = ["-ss", f"{spec.start:.3f}", "-t", f"{src_dur:.3f}", "-i", str(spec.video), *extra, "-filter_complex", graph,
+            "-map", "[out]", *audio, "-t", f"{dur:.3f}", *vargs, *rate, *aargs, *cargs, str(out_path)]
+    return args, dur
+
+
+def run_clip(args: list[str], dur: float, dst: Path, cancel: threading.Event,
+             on_progress: Callable[[float], None] | None = None) -> Path:
+    """Run clip_args() output (written to a .part file) and move it into place atomically."""
+    tmp = Path(args[-1])
     dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dst.with_name(dst.stem + ".part" + dst.suffix)
     try:
-        _run_ffmpeg(
-            ["-ss", f"{spec.start:.3f}", "-t", f"{src_dur:.3f}", "-i", str(spec.video), *extra, "-filter_complex", graph,
-             "-map", "[out]", *audio, "-t", f"{dur:.3f}", *vargs, *rate, *aargs, *cargs, str(tmp)],
-            dur, cancel, on_progress,
-        )
+        _run_ffmpeg(args, dur, cancel, on_progress)
     except BaseException:
         tmp.unlink(missing_ok=True)  # never leave half-written files next to finished clips
         raise
@@ -352,6 +352,24 @@ def render_clip(
         raise EngineError("ffmpeg_failed", "Clip was not rendered", 500)
     tmp.replace(dst)
     return dst
+
+
+def part_path(dst: Path) -> Path:
+    return dst.with_name(dst.stem + ".part" + dst.suffix)
+
+
+def render_clip(
+    spec: RenderSpec, dst: Path, cancel: threading.Event, max_seconds: float | None = None, *,
+    with_overlays: bool = True, preset: str = "veryfast", crf: int = 23,
+    on_progress: Callable[[float], None] | None = None,
+    video_args: list[str] | None = None, audio_args: list[str] | None = None, audio_filter: str | None = None,
+    fps: int | None = None, container_args: list[str] | None = None,
+) -> Path:
+    """Compose the clip into a file. with_overlays=False renders the editor proxy (overlays drawn by the editor)."""
+    args, dur = clip_args(spec, part_path(dst), max_seconds, with_overlays=with_overlays, preset=preset, crf=crf,
+                          video_args=video_args, audio_args=audio_args, audio_filter=audio_filter, fps=fps,
+                          container_args=container_args)
+    return run_clip(args, dur, dst, cancel, on_progress)
 
 
 def probe_size(path: Path) -> tuple[int, int]:

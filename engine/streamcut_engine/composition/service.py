@@ -14,6 +14,7 @@ from typing import Any
 from ..analysis.cache import file_sig, fingerprint, write_json_atomic
 from ..analysis.config import load_yaml
 from ..analysis.moments import MomentService
+from ..cache import project_cache
 from ..errors import EngineError
 from ..media import ffmpeg
 from ..models import ensure_model, model_path
@@ -139,7 +140,7 @@ class CompositionService:
             self.store.save(p)
 
     def _crop_cache(self, p: Project, moment_id: str) -> Path:
-        return Path(p.dir) / "analysis" / CROPS_DIR / f"{moment_id}.json"
+        return project_cache(p, CROPS_DIR) / f"{moment_id}.json"
 
     async def crop_track(self, project_id: str, moment_id: str, force: bool = False) -> CropTrack:
         """Face track for the clip window, cached in analysis/crops/<mid>.json."""
@@ -227,7 +228,7 @@ class CompositionService:
             json.dumps([GRAPH_VERSION, view.model_dump(mode="json", exclude={"warnings", "zones"}), round(at, 1),
                         with_banner, width, extras], sort_keys=True, default=str).encode()
         ).hexdigest()[:16]
-        folder = Path(p.dir) / "analysis" / PREVIEWS_DIR
+        folder = project_cache(p, PREVIEWS_DIR)
         dst = folder / f"{moment_id}-{key}.jpg"
         if dst.is_file():
             return dst

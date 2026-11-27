@@ -20,8 +20,11 @@ def _isolated_user_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("STREAMCUT_EXPORT_DIR", str(tmp_path / "exports"))
     monkeypatch.setenv("STREAMCUT_OFFLINE", "1")  # no update checks from tests
     yield
+    from streamcut_engine import cache
+
     governor.resume()
     governor.configure(100, None, "normal")
+    cache.configure(None)
 
 
 @pytest.fixture

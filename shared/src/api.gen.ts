@@ -39,6 +39,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Cache */
+        get: operations["getCache"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cache/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clear Cache
+         * @description Delete regenerable files only: preview frames, editor proxies, thumbnails, ASS files (analysis is kept).
+         */
+        post: operations["clearCache"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/encoders": {
         parameters: {
             query?: never;
@@ -76,6 +113,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/folders/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Folder
+         * @description Change the projects / cache / export folder, moving the existing data there or not.
+         */
+        post: operations["changeFolder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fonts": {
         parameters: {
             query?: never;
@@ -105,6 +162,26 @@ export interface paths {
         };
         /** Get Font */
         get: operations["getFont"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/gpus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Gpus
+         * @description Video adapters (integrated / discrete) and the encoder that auto mode picks with the current GPU choice.
+         */
+        get: operations["listGpus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -389,6 +466,26 @@ export interface paths {
          * @description Start building the editor's preview video (composition + cuts, without overlays) unless cached.
          */
         post: operations["ensureClipProxy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/clips/{moment_id}/proxy-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Proxy File
+         * @description Absolute path of a ready proxy (for the app's media protocol; the cache folder may be shared).
+         */
+        get: operations["getProxyFile"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -722,7 +819,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get System */
+        /**
+         * Get System
+         * @description Latest snapshot of the background monitor (sampled every 1.5 s).
+         */
         get: operations["getSystem"];
         put?: never;
         post?: never;
@@ -854,6 +954,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/updates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check Updates */
+        get: operations["checkUpdates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -888,6 +1005,17 @@ export interface components {
          */
         AppSettings: {
             /**
+             * Background Render
+             * @description Keep exporting in the tray when the window is closed
+             * @default true
+             */
+            background_render: boolean;
+            /**
+             * Cache Dir
+             * @description Previews / proxies / thumbnails; null = inside each project
+             */
+            cache_dir?: string | null;
+            /**
              * Check Updates
              * @default true
              */
@@ -910,6 +1038,13 @@ export interface components {
              */
             export_dir?: string | null;
             /**
+             * Gpu
+             * @description Which GPU encodes when encoder = auto (laptops with two GPUs)
+             * @default auto
+             * @enum {string}
+             */
+            gpu: "auto" | "integrated" | "discrete";
+            /**
              * Language
              * @default ru
              * @enum {string}
@@ -928,7 +1063,7 @@ export interface components {
             priority: "normal" | "low";
             /**
              * Projects Dir
-             * @description null = ~/Videos/StreamCut/проекты
+             * @description null = ~/Videos/StreamCut/проекты (macOS: ~/Movies)
              */
             projects_dir?: string | null;
             /**
@@ -936,6 +1071,19 @@ export interface components {
              * @description Soft limit for the engine + ffmpeg; null = none
              */
             ram_limit_gb?: number | null;
+            /**
+             * Speech Language
+             * @description Speech / subtitle language; auto = detect
+             * @default auto
+             * @enum {string}
+             */
+            speech_language: "auto" | "ru" | "en";
+            /**
+             * Update Channel
+             * @default beta
+             * @enum {string}
+             */
+            update_channel: "stable" | "beta";
             /**
              * Whisper Model
              * @default small
@@ -1027,6 +1175,18 @@ export interface components {
              * @default true
              */
             subtitles_enabled: boolean;
+        };
+        /** CacheInfo */
+        CacheInfo: {
+            /** Bytes */
+            bytes: number;
+            /** Files */
+            files: number;
+            /**
+             * Path
+             * @description Shared cache folder, or the projects folder when the cache lives in projects
+             */
+            path: string;
         };
         /** ClipComposition */
         ClipComposition: {
@@ -1346,6 +1506,8 @@ export interface components {
              * @default 0
              */
             progress: number;
+            /** Size Bytes */
+            size_bytes?: number | null;
             /**
              * Status
              * @default queued
@@ -1394,6 +1556,13 @@ export interface components {
              * @enum {string}
              */
             resolution: "1080p" | "4k";
+            /**
+             * Video Kbps
+             * @description Target video bitrate per resolution
+             */
+            video_kbps?: {
+                [key: string]: number;
+            };
         };
         /**
          * ExportSettings
@@ -1440,7 +1609,7 @@ export interface components {
              * @default tiktok
              * @enum {string}
              */
-            preset: "tiktok" | "reels" | "shorts" | "custom";
+            preset: "tiktok" | "reels" | "shorts" | "youtube" | "custom";
             /**
              * Quality
              * @default high
@@ -1511,6 +1680,21 @@ export interface components {
              */
             width: number;
         };
+        /** GpuAdapter */
+        GpuAdapter: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "integrated" | "discrete";
+            /** Name */
+            name: string;
+            /**
+             * Vendor
+             * @enum {string}
+             */
+            vendor: "nvidia" | "amd" | "intel" | "apple" | "other";
+        };
         /** GpuInfo */
         GpuInfo: {
             /**
@@ -1526,10 +1710,25 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Temp C
+             * @default null
+             */
+            temp_c: number | null;
+            /**
              * Util Percent
              * @default null
              */
             util_percent: number | null;
+        };
+        /** GpuView */
+        GpuView: {
+            /** Adapters */
+            adapters: components["schemas"]["GpuAdapter"][];
+            /**
+             * Encoder
+             * @description Encoder that auto mode would use now, e.g. NVENC
+             */
+            encoder: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1724,6 +1923,24 @@ export interface components {
              * @description Scoring has been run
              */
             ready: boolean;
+        };
+        /** MoveRequest */
+        MoveRequest: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "projects" | "cache" | "export";
+            /**
+             * Move
+             * @description Move existing data to the new folder
+             */
+            move: boolean;
+            /**
+             * Path
+             * @description New folder; null = default
+             */
+            path: string | null;
         };
         /**
          * OverlayBox
@@ -2091,6 +2308,11 @@ export interface components {
         };
         /** SettingsView */
         SettingsView: {
+            /**
+             * Cache Dir
+             * @description Effective shared cache folder (null = per project)
+             */
+            cache_dir?: string | null;
             /** Cpu Count */
             cpu_count: number;
             /**
@@ -2276,12 +2498,28 @@ export interface components {
             app_cpu_percent: number;
             /** App Rss Bytes */
             app_rss_bytes: number;
+            /**
+             * Cpu Peak 5M
+             * @default 0
+             */
+            cpu_peak_5m: number;
             /** Cpu Percent */
             cpu_percent: number;
+            /**
+             * Cpu Temp C
+             * @description null when the OS does not expose it
+             * @default null
+             */
+            cpu_temp_c: number | null;
             /** Disks */
             disks: components["schemas"]["DiskInfo"][];
             /** @default null */
             gpu: components["schemas"]["GpuInfo"] | null;
+            /**
+             * Gpu Peak 5M
+             * @default null
+             */
+            gpu_peak_5m: number | null;
             /** Paused */
             paused: boolean;
             /**
@@ -2289,10 +2527,27 @@ export interface components {
              * @description StreamCut processes (engine, ffmpeg, app), heaviest first
              */
             processes: components["schemas"]["ProcessUsage"][];
+            /**
+             * Ram Peak 5M
+             * @description % of RAM
+             * @default 0
+             */
+            ram_peak_5m: number;
             /** Ram Total Bytes */
             ram_total_bytes: number;
             /** Ram Used Bytes */
             ram_used_bytes: number;
+            /**
+             * Sampler Cpu Percent
+             * @description What the monitor itself costs, % of the machine
+             * @default 0
+             */
+            sampler_cpu_percent: number;
+            /**
+             * Taken At
+             * @default 0
+             */
+            taken_at: number;
             /**
              * Waiting For Memory
              * @default false
@@ -2449,6 +2704,27 @@ export interface components {
              * @description Newest yt-dlp on PyPI (checked on start when enabled)
              */
             ytdlp_latest?: string | null;
+        };
+        /** UpdateInfo */
+        UpdateInfo: {
+            /**
+             * Configured
+             * @description A release repository is set (engine/config/app.yaml)
+             */
+            configured: boolean;
+            /** Current */
+            current: string;
+            /** Error */
+            error?: string | null;
+            /**
+             * Has Update
+             * @default false
+             */
+            has_update: boolean;
+            /** Latest */
+            latest?: string | null;
+            /** Url */
+            url?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -2774,6 +3050,176 @@ export interface operations {
             };
         };
     };
+    getCache: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CacheInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clearCache: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CacheInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     listEncoders: {
         parameters: {
             query?: never;
@@ -2877,6 +3323,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExportPreset"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    changeFolder: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskInfo"];
                 };
             };
             /** @description Bad Request */
@@ -3049,6 +3584,91 @@ export interface operations {
                 };
                 content: {
                     "font/ttf": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listGpus: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GpuView"];
                 };
             };
             /** @description Bad Request */
@@ -4643,6 +5263,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClipEditView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getProxyFile: {
+        parameters: {
+            query: {
+                key: string;
+            };
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Bad Request */
@@ -7180,6 +7892,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    checkUpdates: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateInfo"];
                 };
             };
             /** @description Bad Request */

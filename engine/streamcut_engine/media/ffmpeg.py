@@ -176,3 +176,49 @@ def make_frame(src: Path, dst: Path, at_s: float, width: int, cancel: threading.
 def make_poster(src: Path, dst: Path, duration_s: float | None, cancel: threading.Event) -> Path:
     """Frame from the middle of the video, max 640 px wide."""
     return make_frame(src, dst, (duration_s or 0) / 2, 640, cancel)
+
+
+def is_fragmented_mp4(path: Path, max_atoms: int = 64) -> bool:
+    """True for fragmented MP4 (HLS downloads, OBS 30+ default): no global index, so every ffmpeg
+    open has to walk all fragment headers (~15 s for a 3-hour file). Reads only top-level box headers."""
+    import struct
+
+    if path.suffix.lower() not in (".mp4", ".m4v", ".mov"):
+        return False
+    try:
+        size = path.stat().st_size
+        with open(path, "rb") as f:
+            pos = 0
+            for _ in range(max_atoms):
+                if pos + 8 > size:
+                    return False
+                f.seek(pos)
+                head = f.read(16)
+                box_size, kind = struct.unpack(">I4s", head[:8])
+                if box_size == 1:
+                    box_size = struct.unpack(">Q", head[8:16])[0]
+                elif box_size == 0:
+                    return False
+                if kind == b"moof":
+                    return True
+                if box_size < 8:
+                    return False
+                pos += box_size
+    except (OSError, struct.error):
+        return False
+    return False
+
+
+def remux_indexed(
+    src: Path, dst: Path, duration_s: float | None, cancel: threading.Event,
+    on_progress: Callable[[float], None] | None = None,
+) -> Path:
+    """Copy streams into a regular MP4 with one index (no re-encoding). Atomic: tmp + rename."""
+    tmp = dst.with_name(dst.stem + ".indexing" + dst.suffix)
+    try:
+        _run_ffmpeg(["-i", str(src), "-map", "0:v:0", "-map", "0:a?", "-c", "copy", str(tmp)], duration_s, cancel, on_progress)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    os.replace(tmp, dst)
+    return dst

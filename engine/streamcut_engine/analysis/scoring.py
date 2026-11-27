@@ -69,6 +69,13 @@ def _smooth(x: np.ndarray, w: int) -> np.ndarray:
     return np.convolve(x, np.ones(w) / w, mode="same")
 
 
+def _fit(x: np.ndarray, n: int) -> np.ndarray:
+    x = np.asarray(x, dtype=np.float32)
+    if len(x) >= n:
+        return x[:n]
+    return np.pad(x, (0, n - len(x)))
+
+
 def compute_signals(cols: Cols, cfg: dict[str, Any]) -> dict[str, np.ndarray]:
     n = len(next(iter(cols.values()))) if cols else 0
     speech = _rolling_max(cols.get("speech", np.zeros(n)), 1)
@@ -230,7 +237,8 @@ def build_moments(
     n = int(timeline["seconds"])
     if n == 0:
         return []
-    signals = compute_signals(cols, cfg)
+    # smoothing windows longer than a very short source return longer arrays: fit to the timeline
+    signals = {k: _fit(v, n) for k, v in compute_signals(cols, cfg).items()}
     weights = category_weights(cfg, has_chat)
     cand_cfg, bound, hook_cfg = cfg["candidates"], cfg["boundaries"], cfg["hook"]
     speech = Speech(transcript, float(bound["pause_min_s"]))

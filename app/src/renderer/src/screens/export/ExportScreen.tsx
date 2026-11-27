@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Ban, CircleAlert, FolderOpen, Pause, Play, RotateCw, Rocket, X } from 'lucide-react'
+import { ArrowLeft, Ban, CircleAlert, CircleCheck, FolderOpen, Info, Pause, Play, RotateCw, Rocket, X } from 'lucide-react'
 import type { ExportJob, ExportSettings } from '@streamcut/shared'
 import { Badge, Button, Card, CardTitle, ProgressBar, cn, type BadgeTone } from '../../components/ui'
 import { exampleName } from '../../lib/exportName'
 import { errorText } from '../../lib/errors'
-import { formatDuration } from '../../lib/format'
+import { formatBytes, formatDuration } from '../../lib/format'
 import { useEngineStore } from '../../store/engine'
 import { liveJobs, useExportStore } from '../../store/export'
 import { useNavigation } from '../../store/navigation'
@@ -49,7 +49,7 @@ function SettingsPanel({ disabled }: { disabled: boolean }) {
 
   return (
     <Card className={cn('flex flex-col gap-4', disabled && 'pointer-events-none opacity-60')} aria-disabled={disabled}>
-      <CardTitle>{k('title')}</CardTitle>
+      <CardTitle>{k('batchTitle')}</CardTitle>
       <Seg label={k('preset')} value={s.preset}
         options={[...presets.map((p) => [p.id, p.name] as [ExportSettings['preset'], string]), ['custom', k('custom')]]}
         onChange={(preset) => set({ preset })} />
@@ -86,8 +86,26 @@ function SettingsPanel({ disabled }: { disabled: boolean }) {
         </div>
         {s.output_dir && <button type="button" className="self-start text-[11px] text-subtle underline" onClick={() => set({ output_dir: null })}>{k('resetFolder')}</button>}
       </div>
+      <p className="flex items-start gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[11px] text-muted">
+        <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />{k('backgroundHint')}
+      </p>
     </Card>
   )
+}
+
+/** «Показать в проводнике» on Windows, «Показать в Finder» on macOS. */
+export function showLabel(t: (k: string) => string): string {
+  return window.streamcut?.platform === 'darwin' ? t('export.job.showMac') : t('export.job.show')
+}
+
+/** «Готово 3 файла · 53,1 МБ · ещё 4 клипа» */
+export function summaryParts(jobs: ExportJob[]): { done: number; bytes: number; left: number } {
+  const done = jobs.filter((j) => j.status === 'done')
+  return {
+    done: done.length,
+    bytes: done.reduce((a, j) => a + (j.size_bytes ?? 0), 0),
+    left: jobs.filter((j) => j.status === 'queued' || j.status === 'running').length,
+  }
 }
 
 function JobRow({ job, running }: { job: ExportJob; running: boolean }) {
@@ -103,6 +121,7 @@ function JobRow({ job, running }: { job: ExportJob; running: boolean }) {
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-center gap-2">
+          {job.status === 'done' ? <CircleCheck className="size-4 shrink-0 text-success" aria-label={t('export.status.done')} /> : null}
           <span className="num text-xs text-subtle">{String(job.index).padStart(2, '0')}</span>
           <span className="truncate text-sm">{job.title}</span>
           <span className="num ml-auto shrink-0 text-xs text-muted">{formatDuration(job.duration)}</span>
@@ -130,7 +149,7 @@ function JobRow({ job, running }: { job: ExportJob; running: boolean }) {
           </Button>
         )}
         {job.status === 'done' && job.file && (
-          <Button size="sm" variant="ghost" aria-label={k('show')} title={k('show')} onClick={() => void window.streamcut?.showInFolder(job.file!)}>
+          <Button size="sm" variant="ghost" aria-label={showLabel(t)} title={showLabel(t)} onClick={() => void window.streamcut?.showInFolder(job.file!)}>
             <FolderOpen className="size-4" aria-hidden />
           </Button>
         )}
@@ -166,6 +185,7 @@ export function ExportScreen() {
   }, [signature, refresh])
 
   const done = jobs.filter((j) => j.status === 'done').length
+  const summary = summaryParts(jobs)
   const total = jobs.length
   const startable = total > 0 && !running
 
@@ -204,13 +224,26 @@ export function ExportScreen() {
   return (
     <ScreenLayout title={t('screens.export.title')} subtitle={t('screens.export.subtitle')} hint={t('screens.export.hint')} actions={actions}>
       {error && <p className="mb-3 text-center text-sm text-danger">{errorText(t, error, i18n.language)}</p>}
-      <div className="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
-        <SettingsPanel disabled={running} />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Card className="flex flex-col gap-3">
           <CardTitle aside={total > 0 && <span className="num text-xs text-muted">{t('export.overall', { done, total })}</span>}>
             {t('export.queue.title')}
           </CardTitle>
-          {running && task && <ProgressBar value={task.progress} />}
+          {total > 0 && <ProgressBar value={running && task ? task.progress : done / total} />}
+          {total > 0 && (
+            <p className="num text-sm text-muted" data-testid="export-summary">
+              {t('export.summary.files', { count: summary.done })} · {formatBytes(summary.bytes, i18n.language)}
+              {summary.left > 0 && <> · {t('export.summary.left', { count: summary.left })}</>}
+            </p>
+          )}
+          {state && (
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
+              <span>{t('export.folderAnytime')}</span>
+              <button type="button" className="underline hover:text-fg" onClick={() => void window.streamcut?.showInFolder(state.output_dir)}>
+                {t('export.openFolder')}
+              </button>
+            </div>
+          )}
           {total === 0 ? (
             <p className="py-8 text-center text-sm text-subtle">{t('export.queue.empty')}</p>
           ) : (
@@ -219,6 +252,7 @@ export function ExportScreen() {
             </ul>
           )}
         </Card>
+        <SettingsPanel disabled={running} />
       </div>
     </ScreenLayout>
   )

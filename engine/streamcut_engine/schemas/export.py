@@ -12,7 +12,7 @@ JobStatus = Literal["queued", "running", "done", "failed", "cancelled"]
 class ExportSettings(BaseModel):
     """Per project (project.json -> export)."""
 
-    preset: Literal["tiktok", "reels", "shorts", "custom"] = "tiktok"
+    preset: Literal["tiktok", "reels", "shorts", "youtube", "custom"] = "tiktok"
     container: Literal["mp4", "mov", "webm"] = "mp4"
     codec: Literal["h264", "hevc", "prores"] = Field(default="h264", description="mp4: h264/hevc, mov: h264/prores, webm: VP9")
     resolution: Literal["1080p", "4k"] = "1080p"
@@ -30,6 +30,7 @@ class ExportPreset(BaseModel):
     codec: Literal["h264", "hevc", "prores"]
     resolution: Literal["1080p", "4k"]
     fps: Literal[30, 60]
+    video_kbps: dict[str, int] = Field(default_factory=dict, description="Target video bitrate per resolution")
     max_duration_s: float | None = None
     note: str = ""
 
@@ -43,6 +44,7 @@ class ExportJob(BaseModel):
     progress: float = 0.0
     eta_s: float | None = None
     file: str | None = Field(default=None, description="Final file path (when done)")
+    size_bytes: int | None = None
     encoder: str | None = Field(default=None, description="Encoder label, e.g. NVENC / CPU")
     fell_back: bool = Field(default=False, description="Hardware encoder failed, re-encoded on the CPU")
     loudness_lufs: float | None = None

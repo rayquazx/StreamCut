@@ -142,6 +142,15 @@ class AnalysisService:
         self.tasks = tasks
         self.moments = moments
         self.engines_factory = engines_factory
+        # Settings -> speech language (auto = detect among the configured languages)
+        self.speech_language: Callable[[], str] = lambda: "auto"
+
+    def _cfg(self) -> dict[str, Any]:
+        cfg = load_yaml("analysis.yaml")
+        lang = self.speech_language()
+        if lang in ("ru", "en"):
+            cfg.setdefault("transcribe", {})["languages"] = [lang]
+        return cfg
 
     # --- fingerprints --------------------------------------------------------
     def _fingerprints(self, p: Project, cfg: dict[str, Any], model: str, cache: StepStore) -> dict[str, str]:
@@ -187,7 +196,7 @@ class AnalysisService:
         task = self.tasks.find_active(project_id)
         steps: list[AnalysisStep] = []
         if p.paths.audio:
-            cfg = load_yaml("analysis.yaml")
+            cfg = self._cfg()
             cache = StepStore(Path(p.dir))
             pending = self._pending(p, cfg, self._model(p, None, cfg), cache)
             steps = [AnalysisStep(name=s, done=s not in pending) for s in STEPS]
@@ -200,7 +209,7 @@ class AnalysisService:
             raise EngineError("source_not_ready", "Prepare the source first", 409)
         if self.tasks.find_active(project_id):
             raise EngineError("task_running", "This project is already being processed", 409)
-        cfg = load_yaml("analysis.yaml")
+        cfg = self._cfg()
         chosen = self._model(p, model, cfg)
         task = self.tasks.submit("analysis", self._job(project_id, chosen), ref=project_id)
         p.analysis = ProjectAnalysis(
@@ -249,7 +258,7 @@ class AnalysisService:
         if wav_path is None or not wav_path.is_file():
             raise EngineError("file_not_found", "audio.wav is missing, re-run the source step", 404, params={"path": str(wav_path)})
         chat_path = self.store.resolve(p, p.paths.chat)
-        cfg = load_yaml("analysis.yaml")
+        cfg = self._cfg()
         cache = StepStore(folder)
         pending = self._pending(p, cfg, model, cache)
 
