@@ -87,3 +87,94 @@ def test_stalled_subscriber_keeps_latest_state_per_task(monkeypatch):
     assert len(out) <= 4
     final = {t.id: t.status for t in out}
     assert final[a] == TaskStatus.done and final[b] == TaskStatus.done  # final states are never dropped
+
+
+def _gated():
+    """A job that runs until its gate opens; records start order."""
+    started: list[str] = []
+    gates: dict[str, asyncio.Event] = {}
+
+    def make(name: str):
+        gates[name] = asyncio.Event()
+
+        async def job(progress) -> None:
+            started.append(name)
+            await gates[name].wait()
+
+        return job
+
+    return started, gates, make
+
+
+async def _settle() -> None:
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+def test_heavy_lane_runs_one_at_a_time_in_order():
+    async def main():
+        m = TaskManager(lambda lane: {"heavy": 1}.get(lane))
+        started, gates, make = _gated()
+        a = m.submit("analysis", make("a"))
+        b = m.submit("analysis", make("b"))
+        c = m.submit("analysis", make("c"))
+        await _settle()
+        assert started == ["a"]
+        assert m.get(a.id).status == TaskStatus.running
+        assert (m.get(b.id).status, m.get(b.id).queue_position) == (TaskStatus.queued, 1)
+        assert m.get(c.id).queue_position == 2
+        gates["a"].set()
+        await m.wait(a.id)
+        await _settle()
+        assert started == ["a", "b"] and m.get(c.id).queue_position == 1
+        gates["b"].set(), gates["c"].set()
+        await m.wait(b.id)
+        await m.wait(c.id)
+        return started
+
+    assert asyncio.run(main()) == ["a", "b", "c"]
+
+
+def test_cancel_queued_and_promote():
+    async def main():
+        m = TaskManager(lambda lane: 1)
+        started, gates, make = _gated()
+        a = m.submit("analysis", make("a"))
+        b = m.submit("analysis", make("b"))
+        c = m.submit("analysis", make("c"))
+        d = m.submit("analysis", make("d"))
+        await _settle()
+        assert m.promote(d.id) and m.get(d.id).queue_position == 2  # d moved above c
+        assert not m.promote(a.id)  # running: cannot be moved
+        m.cancel(b.id)
+        await m.wait(b.id)
+        assert m.get(b.id).status == TaskStatus.cancelled and m.get(b.id).queue_position is None
+        assert m.get(d.id).queue_position == 1
+        for g in gates.values():
+            g.set()
+        for t in (a, c, d):
+            await m.wait(t.id)
+        return started
+
+    assert asyncio.run(main()) == ["a", "d", "c"]  # b never started
+
+
+def test_raising_the_limit_starts_queued_tasks_and_light_kinds_never_wait():
+    async def main():
+        limit = {"network": 1}
+        m = TaskManager(lambda lane: limit.get(lane))
+        started, gates, make = _gated()
+        m.submit("download", make("d1"))
+        m.submit("download", make("d2"))
+        m.submit("proxy", make("p"))  # no lane
+        await _settle()
+        assert sorted(started) == ["d1", "p"]
+        limit["network"] = 2
+        m.redispatch()
+        await _settle()
+        assert sorted(started) == ["d1", "d2", "p"]
+        for g in gates.values():
+            g.set()
+        await m.shutdown()
+
+    asyncio.run(main())

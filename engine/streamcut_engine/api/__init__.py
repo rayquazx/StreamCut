@@ -142,6 +142,19 @@ async def cancel_task(task_id: str, request: Request) -> TaskInfo:
     return info
 
 
+@router.post("/tasks/{task_id}/promote", response_model=TaskInfo, operation_id="promoteTask")
+async def promote_task(task_id: str, request: Request) -> TaskInfo:
+    """Move a queued task one place up in the job queue."""
+    manager = _tasks(request)
+    if manager.get(task_id) is None:
+        raise EngineError("task_not_found", f"Task {task_id} not found", 404)
+    if not manager.promote(task_id):
+        raise EngineError("task_not_queued", "Only a waiting task can be moved", 409)
+    info = manager.get(task_id)
+    assert info is not None
+    return info
+
+
 # --- source / projects -------------------------------------------------------
 
 

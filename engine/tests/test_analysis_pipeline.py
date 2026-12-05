@@ -200,3 +200,29 @@ def test_new_transcript_reruns_dependent_steps(projects_dir, cfg_dir):
         assert steps == {"transcribe": False, "audio": True, "text": False, "chat": True, "timeline": False, "scoring": False}
         updates = wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
         assert {u["stage"] for u in updates if u["stage"]} == {"transcribe", "text", "timeline", "scoring"}
+
+
+def test_auto_analyze_chains_import_into_the_analysis_queue(projects_dir, cfg_dir, sample_video):
+    holder = Holder(FakeTranscriber())
+    with client_for(projects_dir, holder) as c, c.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.receive_text()
+        body = c.post("/projects/from-file", json={"path": str(sample_video), "auto_analyze": True}).json()
+        pid = body["project"]["id"]
+        assert body["project"]["auto_analyze"] is True
+        assert wait_task(ws, body["task"]["id"])[-1]["status"] == "done"
+        while True:  # the analysis is queued by itself once the import is done
+            msg = json.loads(ws.receive_text())
+            if msg["type"] == "task" and msg["task"]["kind"] == "analysis" and msg["task"]["ref"] == pid:
+                break
+        updates = wait_task(ws, msg["task"]["id"])
+        assert updates[-1]["status"] == "done", updates[-1]
+
+
+def test_without_auto_analyze_nothing_is_chained(projects_dir, cfg_dir, sample_video):
+    holder = Holder(FakeTranscriber())
+    with client_for(projects_dir, holder) as c, c.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.receive_text()
+        body = c.post("/projects/from-file", json={"path": str(sample_video)}).json()
+        wait_task(ws, body["task"]["id"])
+        time.sleep(0.3)
+        assert not [t for t in c.get("/tasks").json() if t["kind"] == "analysis"]

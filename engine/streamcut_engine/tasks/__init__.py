@@ -3,6 +3,11 @@
 Long-running jobs run as asyncio tasks (blocking work is offloaded to threads
 via `run_in_thread`). Every state change is pushed to all subscribers
 (WebSocket clients). Any task can be cancelled.
+
+Heavy kinds go through lanes (a job queue): at most `limit(lane)` tasks of a lane
+run at once, the rest wait as `queued` with a `queue_position` (several VODs can be
+added; Whisper runs one at a time). Limits are read on the fly; queued tasks can be
+moved up. Other kinds (previews, proxies, model downloads) start immediately.
 """
 
 from __future__ import annotations
@@ -48,13 +53,23 @@ KEEP_FINISHED_S = 3600  # finished tasks stay visible for an hour...
 KEEP_FINISHED_MAX = 200  # ...but never more than this many (long sessions must not grow forever)
 SUBSCRIBER_QUEUE_MAX = 256  # a stalled WebSocket client gets coalesced updates, not unbounded memory
 
+# task kind -> lane; kinds not listed run without a limit
+LANES: dict[str, str] = {"download": "network", "import": "network", "analysis": "heavy", "export": "export"}
+DEFAULT_LIMITS: dict[str, int] = {"network": 2, "heavy": 1, "export": 1}
+LimitFn = Callable[[str], "int | None"]
+
 
 class TaskManager:
-    def __init__(self) -> None:
+    def __init__(self, limits: LimitFn | None = None) -> None:
         self._tasks: dict[str, TaskInfo] = {}
         self._handles: dict[str, asyncio.Task[None]] = {}
         self._subscribers: set[asyncio.Queue[TaskInfo]] = set()
         self._finished_at: dict[str, float] = {}
+        self._limits: LimitFn = limits or DEFAULT_LIMITS.get
+        self._waiting: dict[str, list[str]] = {}  # lane -> queued task ids, in run order
+        self._running: dict[str, set[str]] = {}  # lane -> task ids holding a slot
+        self._wakeups: dict[str, asyncio.Event] = {}
+        self._finish_listeners: list[Callable[[TaskInfo], None]] = []
         governor.on_pause_change(self._on_pause)
 
     # --- subscriptions ---------------------------------------------------
@@ -128,6 +143,67 @@ class TaskManager:
         handle.cancel()
         return True
 
+    def on_finished(self, fn: Callable[[TaskInfo], None]) -> None:
+        """Called (in the event loop) once a task has fully ended: chain the next job from here."""
+        self._finish_listeners.append(fn)
+
+    def promote(self, task_id: str) -> bool:
+        """Move a queued task one place up in its lane."""
+        info = self._tasks.get(task_id)
+        lane = LANES.get(info.kind) if info else None
+        waiting = self._waiting.get(lane or "", [])
+        if task_id not in waiting:
+            return False
+        i = waiting.index(task_id)
+        if i > 0:
+            waiting[i - 1], waiting[i] = waiting[i], waiting[i - 1]
+            self._publish_positions(lane)  # type: ignore[arg-type]
+        return True
+
+    def redispatch(self) -> None:
+        """Start queued tasks after a limit was raised (Settings)."""
+        for lane in list(self._waiting):
+            self._dispatch(lane)
+
+    # --- lanes -----------------------------------------------------------
+    def _limit(self, lane: str) -> int:
+        value = self._limits(lane)
+        return max(1, int(value)) if value is not None else 1 << 30
+
+    def _dispatch(self, lane: str) -> None:
+        waiting, running = self._waiting.setdefault(lane, []), self._running.setdefault(lane, set())
+        while waiting and len(running) < self._limit(lane):
+            task_id = waiting.pop(0)
+            running.add(task_id)
+            self._tasks[task_id].queue_position = None
+            self._wakeups.pop(task_id).set()
+        self._publish_positions(lane)
+
+    def _publish_positions(self, lane: str) -> None:
+        for pos, task_id in enumerate(self._waiting.get(lane, []), start=1):
+            info = self._tasks[task_id]
+            if info.queue_position != pos:
+                info.queue_position = pos
+                self._publish(info)
+
+    async def _acquire(self, info: TaskInfo, lane: str) -> None:
+        event = asyncio.Event()
+        self._wakeups[info.id] = event
+        self._waiting.setdefault(lane, []).append(info.id)
+        self._dispatch(lane)
+        if not event.is_set():
+            log.info("task %s (%s) queued at %s in lane %s", info.id, info.kind, info.queue_position, lane)
+        await event.wait()
+
+    def _release(self, task_id: str, lane: str) -> None:
+        waiting = self._waiting.get(lane, [])
+        if task_id in waiting:
+            waiting.remove(task_id)
+        self._running.get(lane, set()).discard(task_id)
+        self._wakeups.pop(task_id, None)
+        self._tasks[task_id].queue_position = None
+        self._dispatch(lane)
+
     async def wait(self, task_id: str) -> None:
         handle = self._handles.get(task_id)
         if handle is not None:
@@ -161,9 +237,12 @@ class TaskManager:
 
         task_label.set(info.kind)  # ffmpeg / threads started by this job report what they do
         log_job.set(f"{info.kind}:{info.id}")  # every log line of this job carries its id
-        info.status = TaskStatus.running
-        self._publish(info)
+        lane = LANES.get(info.kind)
         try:
+            if lane is not None:
+                await self._acquire(info, lane)  # waits for a free slot (cancel works while queued)
+            info.status = TaskStatus.running
+            self._publish(info)
             await job(progress)
         except asyncio.CancelledError:
             info.status = TaskStatus.cancelled
@@ -183,6 +262,8 @@ class TaskManager:
             info.progress = 1.0
             log.info("task %s done", info.id)
         finally:
+            if lane is not None:
+                self._release(info.id, lane)
             self._handles.pop(info.id, None)
             info.transfer = None
             info.eta_s = None
@@ -190,6 +271,12 @@ class TaskManager:
             assert info.status in _FINISHED
             self._finished_at[info.id] = time.time()
             self._publish(info)
+            snapshot = info.model_copy(deep=True)
+            for fn in self._finish_listeners:
+                try:
+                    fn(snapshot)
+                except Exception:  # noqa: BLE001 - a listener must not break the task manager
+                    log.exception("task %s: finish listener failed", info.id)
 
 
 def _coalesce(queue: asyncio.Queue[TaskInfo]) -> None:

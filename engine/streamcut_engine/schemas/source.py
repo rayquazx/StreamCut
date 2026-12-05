@@ -177,6 +177,7 @@ class Project(BaseModel):
     paths: ProjectPaths = Field(default_factory=ProjectPaths)
     error: ProjectError | None = None
     task_id: str | None = None
+    auto_analyze: bool = Field(default=False, description="Queue the analysis as soon as the source is ready")
     analysis: ProjectAnalysis | None = None
     moment_edits: dict[str, MomentEdit] = Field(default_factory=dict, description="By moment id")
     scoring_overrides: dict[str, dict[str, float]] = Field(
@@ -258,10 +259,12 @@ class CreateFromUrlRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
     quality_id: str = Field(min_length=1)
     name: str | None = Field(default=None, max_length=200)
+    auto_analyze: bool = Field(default=False, description="Queue the analysis right after the download")
 
 
 class CreateFromFileRequest(BaseModel):
     path: str = Field(min_length=1)
+    auto_analyze: bool = Field(default=False, description="Queue the analysis right after the import")
 
 
 class ProjectTaskResponse(BaseModel):

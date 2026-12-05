@@ -152,6 +152,22 @@
             "title": "Language",
             "type": "string"
           },
+          "max_parallel_analyses": {
+            "default": 1,
+            "description": "Job queue: analyses (Whisper) at once",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Max Parallel Analyses",
+            "type": "integer"
+          },
+          "max_parallel_downloads": {
+            "default": 2,
+            "description": "Job queue: downloads / imports at once",
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Max Parallel Downloads",
+            "type": "integer"
+          },
           "parallel_exports": {
             "default": 1,
             "maximum": 3.0,
@@ -953,6 +969,12 @@
       },
       "CreateFromFileRequest": {
         "properties": {
+          "auto_analyze": {
+            "default": false,
+            "description": "Queue the analysis right after the import",
+            "title": "Auto Analyze",
+            "type": "boolean"
+          },
           "path": {
             "minLength": 1,
             "title": "Path",
@@ -967,6 +989,12 @@
       },
       "CreateFromUrlRequest": {
         "properties": {
+          "auto_analyze": {
+            "default": false,
+            "description": "Queue the analysis right after the download",
+            "title": "Auto Analyze",
+            "type": "boolean"
+          },
           "name": {
             "anyOf": [
               {
@@ -2517,6 +2545,12 @@
               }
             ]
           },
+          "auto_analyze": {
+            "default": false,
+            "description": "Queue the analysis as soon as the source is ready",
+            "title": "Auto Analyze",
+            "type": "boolean"
+          },
           "clip_compositions": {
             "additionalProperties": {
               "$ref": "#/components/schemas/ClipComposition"
@@ -3867,6 +3901,19 @@
             "minimum": 0.0,
             "title": "Progress",
             "type": "number"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "1-based place in its lane while queued (heavy jobs run a few at a time)",
+            "title": "Queue Position"
           },
           "ref": {
             "anyOf": [
@@ -12046,6 +12093,122 @@
           }
         },
         "summary": "Cancel Task"
+      }
+    },
+    "/tasks/{task_id}/promote": {
+      "post": {
+        "description": "Move a queued task one place up in the job queue.",
+        "operationId": "promoteTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Promote Task"
       }
     },
     "/tools": {

@@ -41,3 +41,6 @@ class TaskInfo(BaseModel):
     created_at: float = Field(description="Unix timestamp, seconds")
     paused: bool = Field(default=False, description="Processing is paused globally")
     items: list[TaskItem] | None = Field(default=None, description="Per-item progress of batch tasks (export)")
+    queue_position: int | None = Field(
+        default=None, description="1-based place in its lane while queued (heavy jobs run a few at a time)"
+    )

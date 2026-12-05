@@ -25,6 +25,8 @@ class AppSettings(BaseModel):
     ram_limit_gb: float | None = Field(default=None, ge=1, le=512, description="Soft limit for the engine + ffmpeg; null = none")
     priority: Literal["normal", "low"] = "normal"
     parallel_exports: int = Field(default=1, ge=1, le=3)
+    max_parallel_downloads: int = Field(default=2, ge=1, le=3, description="Job queue: downloads / imports at once")
+    max_parallel_analyses: int = Field(default=1, ge=1, le=2, description="Job queue: analyses (Whisper) at once")
     check_updates: bool = True
     update_channel: Literal["stable", "beta"] = "beta"
     background_render: bool = Field(default=True, description="Keep exporting in the tray when the window is closed")

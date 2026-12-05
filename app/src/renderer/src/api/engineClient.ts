@@ -61,11 +61,13 @@ export interface EngineClient {
   listTasks(): Promise<TaskInfo[]>
   startDemoTask(req?: Partial<DemoTaskRequest>): Promise<TaskInfo>
   cancelTask(id: string): Promise<TaskInfo>
+  /** Move a queued job one place up. */
+  promoteTask(id: string): Promise<TaskInfo>
   probeLink(url: string): Promise<LinkInfo>
   listProjects(): Promise<Project[]>
   getProject(id: string): Promise<Project>
   createProjectFromUrl(req: CreateFromUrlRequest): Promise<ProjectTaskResponse>
-  createProjectFromFile(path: string): Promise<ProjectTaskResponse>
+  createProjectFromFile(path: string, autoAnalyze?: boolean): Promise<ProjectTaskResponse>
   retryProject(id: string): Promise<ProjectTaskResponse>
   /** URL for <img src>: token goes in the query because images cannot send headers. */
   posterUrl(id: string, version?: number): string
@@ -170,11 +172,12 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     listTasks: () => request('GET', '/tasks'),
     startDemoTask: (req = {}) => request('POST', '/tasks/demo', req),
     cancelTask: (id) => request('POST', `/tasks/${encodeURIComponent(id)}/cancel`),
+    promoteTask: (id) => request('POST', `/tasks/${encodeURIComponent(id)}/promote`),
     probeLink: (url) => request('POST', '/source/probe', { url }),
     listProjects: () => request('GET', '/projects'),
     getProject: (id) => request('GET', project(id)),
     createProjectFromUrl: (req) => request('POST', '/projects/from-url', req),
-    createProjectFromFile: (path) => request('POST', '/projects/from-file', { path }),
+    createProjectFromFile: (path, autoAnalyze = false) => request('POST', '/projects/from-file', { path, auto_analyze: autoAnalyze }),
     retryProject: (id) => request('POST', `${project(id)}/retry`),
     posterUrl: (id, version = 0) =>
       `${baseUrl}${project(id)}/poster?token=${encodeURIComponent(token)}&v=${version}`,

@@ -23,7 +23,7 @@ from .analysis.pipeline import AnalysisEngines, AnalysisService, default_engines
 from .api import router, ws_router
 from .config import default_projects_dir
 from .errors import EngineError, engine_error_handler
-from .schemas import WS_MODELS
+from .schemas import WS_MODELS, ProjectStatus, TaskInfo, TaskStatus
 from .projects import ProjectStore
 from .source.service import SourceService
 from .resources.metrics import Monitor
@@ -74,7 +74,12 @@ def create_app(
     app = FastAPI(title="StreamCut Engine", version=__version__, lifespan=lifespan)
     app.state.token = token
     app.state.settings = SettingsStore()
-    app.state.tasks = TaskManager()
+    def lane_limit(lane: str) -> int | None:  # the job queue reads Settings on the fly
+        s = app.state.settings.current
+        return {"network": s.max_parallel_downloads, "heavy": s.max_parallel_analyses, "export": 1}.get(lane)
+
+    app.state.tasks = TaskManager(lane_limit)
+    app.state.settings.on_change(lambda _s: app.state.tasks.redispatch())
     app.state.monitor = Monitor(
         lambda: [Path(app.state.projects.root), app.state.settings.export_dir()],
         lambda: [t.kind for t in app.state.tasks.list() if t.status == 'running'],
@@ -91,6 +96,7 @@ def create_app(
                                      app.state.tasks, app.state.settings)
     app.state.analysis = AnalysisService(app.state.projects, app.state.tasks, app.state.moments, analysis_engines)
     app.state.analysis.speech_language = lambda: app.state.settings.current.speech_language
+    app.state.tasks.on_finished(lambda info: _chain_analysis(app, info))
 
     app.add_middleware(
         CORSMiddleware,
@@ -117,3 +123,16 @@ def create_app(
 
     app.openapi = openapi  # type: ignore[method-assign]
     return app
+
+
+def _chain_analysis(app: FastAPI, info: TaskInfo) -> None:
+    """Source ready + project.auto_analyze -> queue its analysis (several VODs process unattended)."""
+    if info.kind not in ("download", "import") or info.status != TaskStatus.done or not info.ref:
+        return
+    try:
+        project = app.state.projects.load(info.ref)
+        if project.auto_analyze and project.status == ProjectStatus.ready:
+            app.state.analysis.start(project.id)
+            log.info("queued analysis of %s after its source was ready", project.id)
+    except Exception as exc:  # noqa: BLE001 - the download itself succeeded; the user can start the analysis by hand
+        log.warning("cannot queue the analysis of %s: %s", info.ref, exc)

@@ -1060,6 +1060,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tasks/{task_id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Promote Task
+         * @description Move a queued task one place up in the job queue.
+         */
+        post: operations["promoteTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tools": {
         parameters: {
             query?: never;
@@ -1190,6 +1210,18 @@ export interface components {
              * @enum {string}
              */
             language: "ru" | "en";
+            /**
+             * Max Parallel Analyses
+             * @description Job queue: analyses (Whisper) at once
+             * @default 1
+             */
+            max_parallel_analyses: number;
+            /**
+             * Max Parallel Downloads
+             * @description Job queue: downloads / imports at once
+             * @default 2
+             */
+            max_parallel_downloads: number;
             /**
              * Parallel Exports
              * @default 1
@@ -1556,11 +1588,23 @@ export interface components {
         };
         /** CreateFromFileRequest */
         CreateFromFileRequest: {
+            /**
+             * Auto Analyze
+             * @description Queue the analysis right after the import
+             * @default false
+             */
+            auto_analyze: boolean;
             /** Path */
             path: string;
         };
         /** CreateFromUrlRequest */
         CreateFromUrlRequest: {
+            /**
+             * Auto Analyze
+             * @description Queue the analysis right after the download
+             * @default false
+             */
+            auto_analyze: boolean;
             /** Name */
             name?: string | null;
             /** Quality Id */
@@ -2286,6 +2330,12 @@ export interface components {
         Project: {
             analysis?: components["schemas"]["ProjectAnalysis"] | null;
             /**
+             * Auto Analyze
+             * @description Queue the analysis as soon as the source is ready
+             * @default false
+             */
+            auto_analyze: boolean;
+            /**
              * Clip Compositions
              * @description By moment id
              */
@@ -2882,6 +2932,12 @@ export interface components {
              * @description 0..1
              */
             progress: number;
+            /**
+             * Queue Position
+             * @description 1-based place in its lane while queued (heavy jobs run a few at a time)
+             * @default null
+             */
+            queue_position: number | null;
             /**
              * Ref
              * @description Related object id (project id)
@@ -8675,6 +8731,93 @@ export interface operations {
         };
     };
     cancelTask: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    promoteTask: {
         parameters: {
             query?: never;
             header?: {

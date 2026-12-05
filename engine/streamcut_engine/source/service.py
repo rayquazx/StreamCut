@@ -109,6 +109,7 @@ class SourceService:
                 has_chat=link.has_chat,
             ),
         )
+        project.auto_analyze = req.auto_analyze
         task = self._start(project)
         return ProjectTaskResponse(project=self.store.load(project.id), task=task)
 
@@ -132,6 +133,7 @@ class SourceService:
             _metadata_from_media(ProjectMetadata(title=path.stem), info),
         )
         project.paths.video = str(path.resolve())  # imported in place, never copied
+        project.auto_analyze = req.auto_analyze
         self.store.save(project, touch=False)
         task = self._start(project)
         return ProjectTaskResponse(project=self.store.load(project.id), task=task)
