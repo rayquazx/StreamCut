@@ -404,7 +404,8 @@ export interface paths {
         put?: never;
         /**
          * Start Analysis
-         * @description Run (or resume) the moment-detection pipeline. Finished steps are not recomputed.
+         * @description Run (or resume) the moment-detection pipeline. Finished steps are not recomputed;
+         *     reclassify=true asks the AI about every candidate again (e.g. after new corrections).
          */
         post: operations["startAnalysis"];
         delete?: never;
@@ -950,6 +951,30 @@ export interface paths {
         /** Get Project Poster */
         get: operations["getProjectPoster"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Streamer Profile
+         * @description The streamer of this project: custom emotes, typical loudness / chat speed, corrections recorded.
+         */
+        get: operations["getStreamerProfile"];
+        /**
+         * Update Streamer Profile
+         * @description Custom emotes take effect at the next analysis (only the chat step and what follows re-run).
+         */
+        put: operations["updateStreamerProfile"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2987,6 +3012,12 @@ export interface components {
         StartAnalysisRequest: {
             /** @description Default: engine config (small) */
             model?: components["schemas"]["WhisperModelName"] | null;
+            /**
+             * Reclassify
+             * @description Ask the AI again about every candidate (new corrections)
+             * @default false
+             */
+            reclassify: boolean;
         };
         /** StartExportRequest */
         StartExportRequest: {
@@ -2995,6 +3026,51 @@ export interface components {
              * @description null = all selected clips in timeline order
              */
             moment_ids?: string[] | null;
+        };
+        /** StreamerProfile */
+        StreamerProfile: {
+            /**
+             * Baseline Chat Rate
+             * @description Typical chat messages per second
+             */
+            baseline_chat_rate?: number | null;
+            /**
+             * Baseline Lufs
+             * @description Typical loudness over this streamer's VODs
+             */
+            baseline_lufs?: number | null;
+            /**
+             * Custom Emotes
+             * @description category -> emotes / words
+             */
+            custom_emotes?: {
+                [key: string]: string[];
+            };
+            /**
+             * Feedback
+             * @description Corrections recorded (few-shot examples for the AI)
+             * @default 0
+             */
+            feedback: number;
+            /**
+             * Id
+             * @description "<platform>-<channel>" or "project-<id>" for a local file
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Vods
+             * @default 0
+             */
+            vods: number;
+        };
+        /** StreamerProfileUpdate */
+        StreamerProfileUpdate: {
+            /** Custom Emotes */
+            custom_emotes?: {
+                [key: string]: string[];
+            } | null;
         };
         /**
          * StyleOverrides
@@ -8443,6 +8519,184 @@ export interface operations {
                 };
                 content: {
                     "image/jpeg": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getStreamerProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamerProfile"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateStreamerProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StreamerProfileUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamerProfile"];
                 };
             };
             /** @description Bad Request */

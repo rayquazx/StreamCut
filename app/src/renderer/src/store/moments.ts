@@ -5,8 +5,8 @@ import { toUiError, type UiError } from '../lib/errors'
 import { useEngineStore } from './engine'
 import { useProjectStore } from './project'
 
-/** 'review' = moments the engine is unsure about (low confidence or a sanity flag). */
-export type CategoryFilter = 'all' | 'review' | MomentCategory
+/** 'review' = moments the engine is unsure about (low confidence or a sanity flag); 'rejected' = 👎 (hidden elsewhere). */
+export type CategoryFilter = 'all' | 'review' | 'rejected' | MomentCategory
 export type SortKey = 'score' | 'time' | 'duration'
 export const PAGE = 20
 export const CATEGORIES: MomentCategory[] = ['funny', 'rage', 'sad', 'hype', 'wholesome']
@@ -35,7 +35,7 @@ interface MomentsStore {
   vote(id: string, value: -1 | 1): Promise<void>
   setCategory(id: string, category: MomentCategory): Promise<void>
   rescore(): Promise<void>
-  startAnalysis(model?: WhisperModelName): Promise<void>
+  startAnalysis(model?: WhisperModelName, reclassify?: boolean): Promise<void>
 }
 
 const client = () => useEngineStore.getState().client
@@ -145,13 +145,13 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
     }
   },
 
-  startAnalysis: async (model) => {
+  startAnalysis: async (model, reclassify) => {
     const c = client()
     const id = currentId()
     if (!c || !id) return
     set({ busy: true, error: null })
     try {
-      const task = await c.startAnalysis(id, model)
+      const task = await c.startAnalysis(id, model, reclassify)
       useEngineStore.getState().addTask(task)
       void useProjectStore.getState().refresh()
     } catch (err) {
@@ -167,8 +167,13 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
 export const duration = (m: Moment) => Math.max(0, m.end - m.start)
 
 export function filterAndSort(moments: Moment[], filter: CategoryFilter, sort: SortKey): Moment[] {
-  const list =
-    filter === 'all' ? moments : moments.filter((m) => (filter === 'review' ? m.needs_review : m.category === filter))
+  const rejected = (m: Moment) => m.vote === -1
+  const keep: (m: Moment) => boolean =
+    filter === 'rejected' ? rejected
+    : filter === 'all' ? (m) => !rejected(m)
+    : filter === 'review' ? (m) => !rejected(m) && m.needs_review
+    : (m) => !rejected(m) && m.category === filter
+  const list = moments.filter(keep)
   const by: Record<SortKey, (a: Moment, b: Moment) => number> = {
     score: (a, b) => b.score - a.score || a.start - b.start,
     time: (a, b) => a.start - b.start,
@@ -178,8 +183,13 @@ export function filterAndSort(moments: Moment[], filter: CategoryFilter, sort: S
 }
 
 export function categoryCounts(moments: Moment[]): Record<CategoryFilter, number> {
-  const counts: Record<CategoryFilter, number> = { all: moments.length, review: 0, funny: 0, rage: 0, sad: 0, hype: 0, wholesome: 0 }
+  const counts: Record<CategoryFilter, number> = { all: 0, review: 0, rejected: 0, funny: 0, rage: 0, sad: 0, hype: 0, wholesome: 0 }
   for (const m of moments) {
+    if (m.vote === -1) {
+      counts.rejected++
+      continue
+    }
+    counts.all++
     counts[m.category]++
     if (m.needs_review) counts.review++
   }

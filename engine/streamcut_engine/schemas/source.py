@@ -251,6 +251,21 @@ class RescoreRequest(BaseModel):
 
 class StartAnalysisRequest(BaseModel):
     model: WhisperModelName | None = Field(default=None, description="Default: engine config (small)")
+    reclassify: bool = Field(default=False, description="Ask the AI again about every candidate (new corrections)")
+
+
+class StreamerProfile(BaseModel):
+    id: str = Field(description='"<platform>-<channel>" or "project-<id>" for a local file')
+    name: str
+    custom_emotes: dict[str, list[str]] = Field(default_factory=dict, description="category -> emotes / words")
+    baseline_lufs: float | None = Field(default=None, description="Typical loudness over this streamer's VODs")
+    baseline_chat_rate: float | None = Field(default=None, description="Typical chat messages per second")
+    vods: int = 0
+    feedback: int = Field(default=0, description="Corrections recorded (few-shot examples for the AI)")
+
+
+class StreamerProfileUpdate(BaseModel):
+    custom_emotes: dict[str, list[str]] | None = None
 
 
 class AnalysisStep(BaseModel):

@@ -12,6 +12,7 @@ import json
 import logging
 import threading
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any, TypeVar
 
 from ..cache import project_cache
@@ -109,6 +110,8 @@ class MomentService:
         self._thumb_sem: asyncio.Semaphore | None = None
         self._thumb_concurrency = thumb_concurrency
         self._lock = threading.Lock()
+        # The editor's corrections -> streamer profile (few-shot examples): (project, moment, kind, label)
+        self.on_feedback: Callable[[Project, dict[str, Any], str, str | None], None] | None = None
 
     # --- reading -------------------------------------------------------------
     def _raw(self, p: Project) -> dict[str, Any] | None:
@@ -168,7 +171,23 @@ class MomentService:
                 edit.start, edit.end = round(start, 2), round(end, 2)
             p.moment_edits[moment_id_] = edit
             self.store.save(p)
+            self._feedback(p, m, body, edit)
             return self._merge(m, edit)
+
+    def _feedback(self, p: Project, m: dict[str, Any], body: MomentPatch, edit: MomentEdit) -> None:
+        if self.on_feedback is None:
+            return
+        if body.category is None and body.vote is None:
+            return
+        # One current verdict per moment from the whole edit: a relabel beats a vote; nothing left = clear.
+        if edit.category:
+            kind, label = "relabel", edit.category.value
+        else:
+            kind, label = {1: ("confirm", None), -1: ("reject", None)}.get(edit.vote, ("clear", None))
+        try:
+            self.on_feedback(p, m, kind, label)
+        except Exception:  # the edit itself is saved; losing one example must not fail it
+            log.warning("feedback for %s/%s not recorded", p.id, m["id"], exc_info=True)
 
     # --- rescoring -----------------------------------------------------------
     def rescore_sync(self, project_id: str, weights: dict[str, dict[str, float]] | None, reset: bool) -> MomentsResponse:

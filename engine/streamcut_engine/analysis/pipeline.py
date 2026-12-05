@@ -157,6 +157,15 @@ class AnalysisService:
         self.classifier: Callable[[], JsonClient | None] = lambda: None
         # Few-shot corrections for a project's streamer (Step 6 of Phase 2)
         self.examples: Callable[[Project], list[dict[str, Any]]] = lambda p: []
+        # The streamer profile: extra emotes per category, and the baseline update after an analysis
+        self.profile_emotes: Callable[[Project], dict[str, list[str]]] = lambda p: {}
+        self.on_analyzed: Callable[[Project, dict[str, Any]], None] = lambda p, columns: None
+
+    def _emotes(self, p: Project) -> dict[str, set[str]]:
+        emotes = load_emotes()
+        for cat, words in self.profile_emotes(p).items():
+            emotes.setdefault(cat, set()).update(words)
+        return emotes
 
     def _cfg(self) -> dict[str, Any]:
         cfg = load_yaml("analysis.yaml")
@@ -178,7 +187,7 @@ class AnalysisService:
             "transcribe": fingerprint(v=VERSIONS["transcribe"], cfg=tcfg, model=model, wav=file_sig(audio)),
             "audio": fingerprint(v=VERSIONS["audio"], cfg=cfg.get("audio", {}), wav=file_sig(audio)),
             "chat": fingerprint(
-                v=VERSIONS["chat"], cfg=cfg.get("chat", {}), emotes=emotes_hash(),
+                v=VERSIONS["chat"], cfg=cfg.get("chat", {}), emotes=emotes_hash(), own=stable_hash(self.profile_emotes(p)),
                 chat=file_sig(chat), wav=file_sig(audio),
             ),
         }
@@ -224,7 +233,7 @@ class AnalysisService:
         return AnalysisStatus(project_id=p.id, analysis=p.analysis, steps=steps, task=task)
 
     # --- start ---------------------------------------------------------------
-    def start(self, project_id: str, model: WhisperModelName | None = None) -> TaskInfo:
+    def start(self, project_id: str, model: WhisperModelName | None = None, reclassify: bool = False) -> TaskInfo:
         p = self.store.load(project_id)
         if p.status != ProjectStatus.ready or not p.paths.audio:
             raise EngineError("source_not_ready", "Prepare the source first", 409)
@@ -232,7 +241,7 @@ class AnalysisService:
             raise EngineError("task_running", "This project is already being processed", 409)
         cfg = self._cfg()
         chosen = self._model(p, model, cfg)
-        task = self.tasks.submit("analysis", self._job(project_id, chosen), ref=project_id)
+        task = self.tasks.submit("analysis", self._job(project_id, chosen, reclassify), ref=project_id)
         p.analysis = ProjectAnalysis(
             status=AnalysisState.running, model=WhisperModelName(chosen), task_id=task.id,
             started_at=time.time(), language=p.analysis.language if p.analysis else None,
@@ -247,11 +256,11 @@ class AnalysisService:
         fn(p.analysis)
         self.store.save(p)
 
-    def _job(self, project_id: str, model: str):
+    def _job(self, project_id: str, model: str, reclassify: bool = False):
         async def job(progress: ProgressFn) -> None:
             timings: dict[str, float] = {}
             try:
-                language = await self._run(project_id, model, progress, timings)
+                language = await self._run(project_id, model, progress, timings, reclassify)
             except asyncio.CancelledError:
                 self._update(project_id, lambda a: _finish(a, AnalysisState.cancelled, timings))
                 raise
@@ -272,7 +281,8 @@ class AnalysisService:
 
         return job
 
-    async def _run(self, project_id: str, model: str, progress: ProgressFn, timings: dict[str, float]) -> str | None:
+    async def _run(self, project_id: str, model: str, progress: ProgressFn, timings: dict[str, float],
+                   reclassify: bool = False) -> str | None:
         p = self.store.load(project_id)
         folder = Path(p.dir)
         wav_path = self.store.resolve(p, p.paths.audio)
@@ -285,7 +295,8 @@ class AnalysisService:
         client = await run_in_thread(lambda _c: self.classifier())
         if "classify" not in pending and client is not None and cache.path("classify").is_file():
             done = cache.load("classify")
-            if done.get("model") != client.model or done.get("failures"):  # a new model, or retry the failed ones
+            # a new model, retry the failed ones, or the editor asked (new corrections = new few-shot examples)
+            if reclassify or done.get("model") != client.model or done.get("failures"):
                 pending = [s for s in STEPS if s in pending or s in ("classify", "scoring")]
 
         def fp(step: str) -> str:  # fresh: upstream files may have just been rewritten
@@ -348,7 +359,7 @@ class AnalysisService:
         if "chat" in pending:
             def chat(cancel: threading.Event) -> None:
                 raw = json.loads(chat_path.read_text(encoding="utf-8")) if chat_path and chat_path.is_file() else None
-                data = analyze_chat(raw, n_seconds, load_emotes(), cfg.get("chat", {}), load_contextual_emotes())
+                data = analyze_chat(raw, n_seconds, self._emotes(p), cfg.get("chat", {}), load_contextual_emotes())
                 cache.save("chat", fp("chat"), {"has_chat": raw is not None, "columns": data})
 
             await timed("chat", chat)
@@ -369,7 +380,7 @@ class AnalysisService:
                 key = fp("classify")
                 data = run_classify(
                     cache.load("timeline"), transcript, raw, bool(cache.load("chat").get("has_chat")), scfg,
-                    load_yaml("candidates.yaml"), load_emotes(), client, self.examples(fresh), previous, cancel,
+                    load_yaml("candidates.yaml"), self._emotes(fresh), client, self.examples(fresh), previous, cancel,
                     lambda i, n: tracker.update(i / n if n else 1.0),
                     lambda partial: cache.save("classify", "partial", partial),
                 )
@@ -388,6 +399,10 @@ class AnalysisService:
 
             await timed("scoring", scoring)
             self.moments.after_pipeline_scoring(project_id, old)
+        try:  # the streamer's typical loudness / chat speed (each VOD counted once)
+            self.on_analyzed(self.store.load(project_id), cache.load("timeline")["columns"])
+        except Exception:
+            log.warning("analysis %s: streamer profile not updated", project_id, exc_info=True)
         return language
 
 

@@ -36,7 +36,7 @@ describe('moment selectors', () => {
     expect(filterAndSort(MOMENTS, 'all', 'score').map((m) => m.id)).toEqual(['funny-100', 'rage-300', 'sad-500'])
     expect(filterAndSort(MOMENTS, 'all', 'duration').map((m) => m.id)).toEqual(['rage-300', 'funny-100', 'sad-500'])
     expect(filterAndSort(MOMENTS, 'rage', 'time').map((m) => m.id)).toEqual(['rage-300'])
-    expect(categoryCounts(MOMENTS)).toEqual({ all: 3, review: 0, funny: 1, rage: 1, sad: 1, hype: 0, wholesome: 0 })
+    expect(categoryCounts(MOMENTS)).toEqual({ all: 3, review: 0, rejected: 0, funny: 1, rage: 1, sad: 1, hype: 0, wholesome: 0 })
     const unsure = [...MOMENTS, moment({ id: 'sad-700', category: 'sad', needs_review: true, confidence: 0.4 })]
     expect(filterAndSort(unsure, 'review', 'score').map((m) => m.id)).toEqual(['sad-700'])
     expect(categoryCounts(unsure).review).toBe(1)
@@ -62,18 +62,26 @@ describe('moment selectors', () => {
 describe('MomentsScreen', () => {
   const project = makeProject({ status: 'ready', analysis: { status: 'done', model: 'small', timings: {} } })
   let updateMoment: ReturnType<typeof vi.fn>
+  let startAnalysis: ReturnType<typeof vi.fn>
+  let updateStreamerProfile: ReturnType<typeof vi.fn>
+  const PROFILE = { id: 'twitch-buster', name: 'buster', custom_emotes: {}, baseline_lufs: -22.5, baseline_chat_rate: 2, vods: 3, feedback: 2 }
 
   beforeEach(() => {
+    startAnalysis = vi.fn(async () => makeTask({ kind: 'analysis' }))
+    updateStreamerProfile = vi.fn(async (_id: string, body: { custom_emotes: Record<string, string[]> }) => ({ ...PROFILE, ...body }))
     updateMoment = vi.fn(async (_id: string, mid: string, patch: Partial<Moment>) => ({ ...MOMENTS.find((m) => m.id === mid)!, ...patch }))
     useProjectStore.setState({ current: project })
     useNavigation.setState({ screen: 'moments' })
     useEngineStore.setState({
       tasks: {},
-      client: { updateMoment, momentThumbUrl: () => 'http://x/thumb', cancelTask: vi.fn() } as unknown as EngineClient,
+      client: {
+        updateMoment, startAnalysis, updateStreamerProfile, momentThumbUrl: () => 'http://x/thumb', cancelTask: vi.fn(),
+        getStreamerProfile: vi.fn(async () => PROFILE),
+      } as unknown as EngineClient,
     })
     useMomentsStore.setState({
       projectId: project.id, moments: MOMENTS, ready: true, hasChat: true, filter: 'all', sort: 'score',
-      visible: 20, activeId: 'funny-100', error: null, busy: false,
+      visible: 20, activeId: 'funny-100', error: null, busy: false, classifier: null,
     })
   })
 
@@ -121,6 +129,33 @@ describe('MomentsScreen', () => {
     expect(verdict.textContent).toContain('Мнение ИИ (qwen2.5:7b-instruct)')
     expect(screen.getByTestId('ai-reasoning').textContent).toBe('Чат пишет F, стример вздыхает')
     expect(verdict.textContent).toContain('переведено в «Грустные»')
+  })
+
+  it('hides rejected moments behind their own chip', () => {
+    useMomentsStore.setState({ moments: [...MOMENTS, moment({ id: 'rage-900', category: 'rage', start: 900, end: 930, peak: 910, vote: -1 })] })
+    render(<MomentsScreen />)
+    expect(screen.getAllByTestId('moment-row')).toHaveLength(3)
+    expect(screen.getByRole('tab', { name: /Рейдж 1/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: /Отклонённые 1/ }))
+    expect(screen.getAllByTestId('moment-row')).toHaveLength(1)
+  })
+
+  it('shows the streamer profile, saves custom emotes and reclassifies with the AI', async () => {
+    useMomentsStore.setState({ classifier: 'qwen2.5:7b-instruct' })
+    render(<MomentsScreen />)
+    const panel = await screen.findByTestId('profile-panel')
+    expect(panel.textContent).toContain('buster')
+    expect(panel.textContent).toContain('3 VOD · 2 исправления')
+    const input = within(panel).getByLabelText('Эмоуты: Смешное')
+    fireEvent.change(input, { target: { value: 'busterLol, ахах  busterLol2' } })
+    await act(async () => {
+      fireEvent.blur(input)
+    })
+    expect(updateStreamerProfile).toHaveBeenCalledWith(project.id, { custom_emotes: { funny: ['busterLol', 'ахах', 'busterLol2'] } })
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: /Переклассифицировать/ }))
+    })
+    expect(startAnalysis).toHaveBeenCalledWith(project.id, undefined, true)
   })
 
   it('explains the active moment and summarises the selection', () => {

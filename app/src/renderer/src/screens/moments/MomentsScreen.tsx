@@ -7,6 +7,7 @@ import { ScreenLayout } from '../ScreenLayout'
 import { AnalysisProgress, AnalysisStart } from './AnalysisPanel'
 import { MomentList } from './MomentList'
 import { MomentPreview } from './MomentPreview'
+import { ProfilePanel } from './ProfilePanel'
 import { SelectionPanel, WhyPanel } from './SidePanels'
 
 export function MomentsScreen() {
@@ -32,6 +33,7 @@ export function MomentsScreen() {
               {active && <MomentPreview moment={active} />}
               {active && <WhyPanel moment={active} />}
               <SelectionPanel />
+              <ProfilePanel />
             </div>
           </div>
         )}

@@ -404,7 +404,8 @@
       "sad": "Грустные",
       "hype": "Хайп",
       "wholesome": "Тёплые",
-      "review": "Нужна проверка"
+      "review": "Нужна проверка",
+      "rejected": "Отклонённые"
     },
     "category": {
       "funny": "Смешное",
@@ -432,7 +433,7 @@
     "toComposition": "В композицию",
     "inComposition": "В композиции",
     "voteUp": "Хороший момент",
-    "voteDown": "Плохой момент",
+    "voteDown": "Отклонить (скрыть из списка)",
     "signal": {
       "chat_burst": "чат",
       "burst_funny": "чат смеётся",
@@ -477,6 +478,19 @@
       "end": "Конец клипа",
       "playhead": "Позиция воспроизведения",
       "trimHint": "Тяните ручки, чтобы обрезать начало и конец. Найдено автоматически: {{len}}."
+    },
+    "profile": {
+      "title": "Профиль стримера",
+      "vods_one": "{{count}} VOD", "vods_few": "{{count}} VOD", "vods_many": "{{count}} VOD", "vods_other": "{{count}} VOD",
+      "feedback_one": "{{count}} исправление", "feedback_few": "{{count}} исправления", "feedback_many": "{{count}} исправлений", "feedback_other": "{{count}} исправления",
+      "loudness": "обычно {{value}} LUFS",
+      "chat": "чат {{value}} сообщ./с",
+      "emotesHint": "Свои эмоуты и словечки канала, через запятую. Учтутся при следующем анализе.",
+      "emotesFor": "Эмоуты: {{category}}",
+      "placeholder": {"funny": "buster7Lol, ахахах", "rage": "busterMad", "sad": "busterCry", "hype": "busterPog", "wholesome": "busterLove"},
+      "reclassify": "Переклассифицировать",
+      "reclassifyHint": "ИИ заново разберёт моменты с учётом ваших 👍/👎 и исправленных категорий.",
+      "reclassifyNoAi": "Нужен ИИ: включите локальный Ollama в Настройках."
     },
     "why": {
       "title": "Почему он в списке",

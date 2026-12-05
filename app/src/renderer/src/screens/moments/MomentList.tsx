@@ -16,7 +16,8 @@ export function MomentList({ list, activeId }: { list: Moment[]; activeId?: stri
   const { moments, filter, sort, visible, setFilter, setSort, showMore, rescore, busy } = useMomentsStore()
   const counts = categoryCounts(moments)
   // The review chip appears only when there is something to review (or it is the active filter).
-  const filters: CategoryFilter[] = ['all', ...CATEGORIES, ...(counts.review || filter === 'review' ? (['review'] as const) : [])]
+  const extra = (['review', 'rejected'] as const).filter((f) => counts[f] > 0 || filter === f)
+  const filters: CategoryFilter[] = ['all', ...CATEGORIES, ...extra]
 
   return (
     <Card className="flex min-w-0 flex-col gap-4 p-4">
@@ -34,7 +35,13 @@ export function MomentList({ list, activeId }: { list: Moment[]; activeId?: stri
                 filter === f ? 'border-transparent bg-accent-gradient text-white' : 'border-border text-muted hover:text-fg',
               )}
             >
-              {f === 'review' ? <AlertTriangle className="mr-1 inline size-3 align-[-1px]" aria-hidden /> : f !== 'all' && `${CATEGORY_EMOJI[f]} `}
+              {f === 'review' ? (
+                <AlertTriangle className="mr-1 inline size-3 align-[-1px]" aria-hidden />
+              ) : f === 'rejected' ? (
+                <ThumbsDown className="mr-1 inline size-3 align-[-1px]" aria-hidden />
+              ) : (
+                f !== 'all' && `${CATEGORY_EMOJI[f]} `
+              )}
               {t(`moments.filter.${f}`)} <span className="num opacity-70">{counts[f]}</span>
             </button>
           ))}

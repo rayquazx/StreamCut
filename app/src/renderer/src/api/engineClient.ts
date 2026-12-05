@@ -38,6 +38,8 @@ import {
   type Moment,
   type MomentPatch,
   type MomentsResponse,
+  type StreamerProfile,
+  type StreamerProfileUpdate,
   type RescoreRequest,
   type WhisperModelName,
   type Project,
@@ -76,12 +78,14 @@ export interface EngineClient {
   posterUrl(id: string, version?: number): string
   toolsStatus(): Promise<ToolsStatus>
   updateYtdlp(): Promise<TaskInfo>
-  startAnalysis(id: string, model?: WhisperModelName): Promise<TaskInfo>
+  startAnalysis(id: string, model?: WhisperModelName, reclassify?: boolean): Promise<TaskInfo>
   analysisStatus(id: string): Promise<AnalysisStatus>
   listMoments(id: string): Promise<MomentsResponse>
   updateMoment(id: string, momentId: string, patch: Partial<MomentPatch>): Promise<Moment>
   rescoreMoments(id: string, req?: Partial<RescoreRequest>): Promise<MomentsResponse>
   momentThumbUrl(id: string, momentId: string): string
+  getStreamerProfile(id: string): Promise<StreamerProfile>
+  updateStreamerProfile(id: string, body: StreamerProfileUpdate): Promise<StreamerProfile>
   listModels(): Promise<ModelInfo[]>
   downloadModel(modelId: string): Promise<TaskInfo>
   getComposition(id: string): Promise<BatchComposition>
@@ -191,7 +195,8 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
       `${baseUrl}${project(id)}/poster?token=${encodeURIComponent(token)}&v=${version}`,
     toolsStatus: () => request('GET', '/tools'),
     updateYtdlp: () => request('POST', '/tools/ytdlp/update'),
-    startAnalysis: (id, model) => request('POST', `${project(id)}/analysis`, model ? { model } : {}),
+    startAnalysis: (id, model, reclassify) =>
+      request('POST', `${project(id)}/analysis`, { ...(model ? { model } : {}), ...(reclassify ? { reclassify } : {}) }),
     analysisStatus: (id) => request('GET', `${project(id)}/analysis`),
     listMoments: (id) => request('GET', `${project(id)}/moments`),
     updateMoment: (id, momentId, patch) =>
@@ -199,6 +204,8 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     rescoreMoments: (id, req = {}) => request('POST', `${project(id)}/moments/rescore`, req),
     momentThumbUrl: (id, momentId) =>
       `${baseUrl}${project(id)}/moments/${encodeURIComponent(momentId)}/thumb?token=${encodeURIComponent(token)}`,
+    getStreamerProfile: (id) => request('GET', `${project(id)}/profile`),
+    updateStreamerProfile: (id, body) => request('PUT', `${project(id)}/profile`, body),
     listModels: () => request('GET', '/models'),
     downloadModel: (modelId) => request('POST', `/models/${encodeURIComponent(modelId)}/download`),
     getComposition: (id) => request('GET', `${project(id)}/composition`),

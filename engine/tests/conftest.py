@@ -20,6 +20,7 @@ def _isolated_user_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("STREAMCUT_EXPORT_DIR", str(tmp_path / "exports"))
     monkeypatch.setenv("STREAMCUT_OFFLINE", "1")  # no update checks from tests
     monkeypatch.setenv("STREAMCUT_LLM", "off")  # never the real local Ollama
+    monkeypatch.setenv("STREAMCUT_PROFILES_DIR", str(tmp_path / "user" / "profiles"))
     yield
     from streamcut_engine import cache
 

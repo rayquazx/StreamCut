@@ -404,7 +404,8 @@
       "sad": "Sad",
       "hype": "Hype",
       "wholesome": "Wholesome",
-      "review": "Needs review"
+      "review": "Needs review",
+      "rejected": "Rejected"
     },
     "category": {
       "funny": "Funny",
@@ -432,7 +433,7 @@
     "toComposition": "To composition",
     "inComposition": "In composition",
     "voteUp": "Good moment",
-    "voteDown": "Bad moment",
+    "voteDown": "Reject (hide from the list)",
     "signal": {
       "chat_burst": "chat",
       "burst_funny": "chat laughs",
@@ -477,6 +478,19 @@
       "end": "Clip end",
       "playhead": "Playback position",
       "trimHint": "Drag the handles to trim the start and end. Found automatically: {{len}}."
+    },
+    "profile": {
+      "title": "Streamer profile",
+      "vods_one": "{{count}} VOD", "vods_other": "{{count}} VODs",
+      "feedback_one": "{{count}} correction", "feedback_other": "{{count}} corrections",
+      "loudness": "usually {{value}} LUFS",
+      "chat": "chat {{value}} msg/s",
+      "emotesHint": "The channel's own emotes and words, comma-separated. Used from the next analysis.",
+      "emotesFor": "Emotes: {{category}}",
+      "placeholder": {"funny": "buster7Lol, hahaha", "rage": "busterMad", "sad": "busterCry", "hype": "busterPog", "wholesome": "busterLove"},
+      "reclassify": "Reclassify",
+      "reclassifyHint": "The AI reviews the moments again, learning from your 👍/👎 and fixed categories.",
+      "reclassifyNoAi": "Needs AI: turn on local Ollama in Settings."
     },
     "why": {
       "title": "Why it is listed",

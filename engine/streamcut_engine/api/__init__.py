@@ -24,6 +24,8 @@ from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
     AiDeviceStatus,
+    StreamerProfile,
+    StreamerProfileUpdate,
     LlmCheckResult,
     LlmStatus,
     SecretsStatus,
@@ -219,8 +221,9 @@ def _analysis(request: Request) -> AnalysisService:
 
 @router.post("/projects/{project_id}/analysis", response_model=TaskInfo, operation_id="startAnalysis")
 async def start_analysis(project_id: str, body: StartAnalysisRequest, request: Request) -> TaskInfo:
-    """Run (or resume) the moment-detection pipeline. Finished steps are not recomputed."""
-    return _analysis(request).start(project_id, body.model)
+    """Run (or resume) the moment-detection pipeline. Finished steps are not recomputed;
+    reclassify=true asks the AI about every candidate again (e.g. after new corrections)."""
+    return _analysis(request).start(project_id, body.model, body.reclassify)
 
 
 @router.get("/projects/{project_id}/analysis", response_model=AnalysisStatus, operation_id="getAnalysisStatus")
@@ -230,6 +233,18 @@ async def get_analysis_status(project_id: str, request: Request) -> AnalysisStat
 
 def _moments(request: Request) -> MomentService:
     return request.app.state.moments
+
+
+@router.get("/projects/{project_id}/profile", response_model=StreamerProfile, operation_id="getStreamerProfile")
+async def get_streamer_profile(project_id: str, request: Request) -> StreamerProfile:
+    """The streamer of this project: custom emotes, typical loudness / chat speed, corrections recorded."""
+    return request.app.state.profiles.get(request.app.state.projects.load(project_id))
+
+
+@router.put("/projects/{project_id}/profile", response_model=StreamerProfile, operation_id="updateStreamerProfile")
+async def update_streamer_profile(project_id: str, body: StreamerProfileUpdate, request: Request) -> StreamerProfile:
+    """Custom emotes take effect at the next analysis (only the chat step and what follows re-run)."""
+    return request.app.state.profiles.update(request.app.state.projects.load(project_id), body)
 
 
 @router.get("/projects/{project_id}/moments", response_model=MomentsResponse, operation_id="listMoments")

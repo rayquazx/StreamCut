@@ -26,6 +26,7 @@ from .api import router, ws_router
 from .config import default_projects_dir
 from .errors import EngineError, engine_error_handler
 from .schemas import WS_MODELS, ProjectStatus, TaskInfo, TaskStatus
+from .profiles import ProfileStore
 from .projects import ProjectStore
 from .source.service import SourceService
 from .resources.metrics import Monitor
@@ -117,6 +118,11 @@ def create_app(
         return llm.resolve(app.state.settings.current, app.state.llm_keys)[0]
 
     app.state.analysis.classifier = classifier
+    profiles = app.state.profiles = ProfileStore()
+    app.state.moments.on_feedback = profiles.record_feedback
+    app.state.analysis.examples = profiles.examples
+    app.state.analysis.profile_emotes = profiles.custom_emotes
+    app.state.analysis.on_analyzed = lambda p, columns: profiles.record_baseline(p, columns, p.id)
     app.state.tasks.on_finished(lambda info: _chain_analysis(app, info))
 
     app.add_middleware(
