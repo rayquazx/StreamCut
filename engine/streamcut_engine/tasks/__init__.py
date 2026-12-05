@@ -43,6 +43,9 @@ class ProgressFn(Protocol):
 JobFn = Callable[[ProgressFn], Awaitable[None]]
 
 _FINISHED = {TaskStatus.done, TaskStatus.failed, TaskStatus.cancelled}
+KEEP_FINISHED_S = 3600  # finished tasks stay visible for an hour...
+KEEP_FINISHED_MAX = 200  # ...but never more than this many (long sessions must not grow forever)
+SUBSCRIBER_QUEUE_MAX = 256  # a stalled WebSocket client gets coalesced updates, not unbounded memory
 
 
 class TaskManager:
@@ -50,11 +53,12 @@ class TaskManager:
         self._tasks: dict[str, TaskInfo] = {}
         self._handles: dict[str, asyncio.Task[None]] = {}
         self._subscribers: set[asyncio.Queue[TaskInfo]] = set()
+        self._finished_at: dict[str, float] = {}
         governor.on_pause_change(self._on_pause)
 
     # --- subscriptions ---------------------------------------------------
     def subscribe(self) -> asyncio.Queue[TaskInfo]:
-        queue: asyncio.Queue[TaskInfo] = asyncio.Queue()
+        queue: asyncio.Queue[TaskInfo] = asyncio.Queue(maxsize=SUBSCRIBER_QUEUE_MAX)
         self._subscribers.add(queue)
         return queue
 
@@ -64,6 +68,8 @@ class TaskManager:
     def _publish(self, info: TaskInfo) -> None:
         snapshot = info.model_copy(deep=True)
         for queue in self._subscribers:
+            if queue.full():
+                _coalesce(queue)
             queue.put_nowait(snapshot)
 
     def _on_pause(self, paused: bool) -> None:
@@ -87,7 +93,17 @@ class TaskManager:
         return None
 
     # --- lifecycle -------------------------------------------------------
+    def _prune(self, now: float) -> None:
+        """Forget finished tasks older than KEEP_FINISHED_S, and the oldest ones beyond KEEP_FINISHED_MAX."""
+        by_age = sorted(self._finished_at.items(), key=lambda kv: kv[1])
+        excess = len(by_age) - KEEP_FINISHED_MAX
+        for i, (task_id, finished) in enumerate(by_age):
+            if i < excess or now - finished > KEEP_FINISHED_S:
+                self._tasks.pop(task_id, None)
+                self._finished_at.pop(task_id, None)
+
     def submit(self, kind: str, job: JobFn, ref: str | None = None) -> TaskInfo:
+        self._prune(time.time())
         task_id = uuid.uuid4().hex[:12]
         info = TaskInfo(
             id=task_id,
@@ -170,7 +186,19 @@ class TaskManager:
             info.eta_s = None
             info.paused = False
             assert info.status in _FINISHED
+            self._finished_at[info.id] = time.time()
             self._publish(info)
+
+
+def _coalesce(queue: asyncio.Queue[TaskInfo]) -> None:
+    """Keep only the newest snapshot of each task (a later state supersedes an earlier one)."""
+    latest: dict[str, TaskInfo] = {}
+    while not queue.empty():
+        info = queue.get_nowait()
+        latest.pop(info.id, None)  # re-insert so the order follows the latest update
+        latest[info.id] = info
+    for info in list(latest.values())[-(SUBSCRIBER_QUEUE_MAX - 1):]:
+        queue.put_nowait(info)
 
 
 async def run_in_thread(fn: Callable[[threading.Event], T]) -> T:
