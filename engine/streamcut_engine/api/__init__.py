@@ -25,6 +25,7 @@ from ..projects import ProjectStore
 from ..schemas import (
     AiDeviceStatus,
     LlmCheckResult,
+    LlmStatus,
     SecretsStatus,
     SecretsUpdate,
     CacheInfo,
@@ -531,6 +532,45 @@ async def check_llm(request: Request) -> LlmCheckResult:
 
     settings = request.app.state.settings.current
     return await run_in_thread(lambda _c: llm.check(settings, request.app.state.llm_keys))
+
+
+@router.get("/llm/status", response_model=LlmStatus, operation_id="getLlmStatus")
+async def get_llm_status(request: Request) -> LlmStatus:
+    """Which classifier is active (local Ollama, a cloud provider or rules only) and why."""
+    from .. import llm
+
+    settings = request.app.state.settings.current
+    return (await run_in_thread(lambda _c: llm.resolve(settings, request.app.state.llm_keys)))[1]
+
+
+@router.post("/llm/ollama/pull", response_model=TaskInfo, operation_id="pullOllamaModel")
+async def pull_ollama_model(request: Request) -> TaskInfo:
+    """Download the configured Ollama model through the local Ollama server, with byte progress."""
+    from .. import llm
+    from ..models import TransferMeter
+    from ..schemas import TaskTransfer
+    from ..tasks import ThreadProgress
+
+    settings = request.app.state.settings.current
+    manager = _tasks(request)
+    ref = f"ollama:{settings.ollama_model}"
+    active = manager.find_active(ref)
+    if active:
+        return active
+
+    async def job(progress) -> None:
+        tp = ThreadProgress(progress)
+        progress(0.0, stage="models")
+        meter = TransferMeter()
+
+        def cb(done: int, total: int | None) -> None:
+            speed, eta = meter.update(done, total)
+            tp(done / total if total else 0.0, stage="models",
+               transfer=TaskTransfer(downloaded_bytes=done, total_bytes=total, speed_bps=speed, eta_s=eta))
+
+        await run_in_thread(lambda cancel: llm.ollama_pull(settings, cancel, cb))
+
+    return manager.submit("model_download", job, ref=ref)
 
 
 @router.get("/system", response_model=SystemSnapshot, operation_id="getSystem")

@@ -313,7 +313,8 @@
     "llm_no_key": "No API key saved.",
     "llm_auth": "The provider rejected the key. Check that it was copied in full and not revoked.",
     "llm_failed": "The provider returned an error. Try again later.",
-    "cuda_unsupported": "Analysis on the GPU is available on Windows only."
+    "cuda_unsupported": "Analysis on the GPU is available on Windows only.",
+    "ollama_not_running": "Ollama is not running. Start it or install it from ollama.com."
   },
   "sourceStep": {
     "checked": "link checked",
@@ -895,9 +896,9 @@
       "hint": "Speech is recognised about 3–4× faster on the GPU. Auto uses the GPU once the libraries are downloaded. Finished transcripts are not redone when you switch."
     },
     "llm": {
-      "title": "AI provider (optional)",
+      "title": "AI for finding moments",
       "provider": "Provider",
-      "off": "Off",
+      "off": "Rules only",
       "openai": "OpenAI-compatible",
       "baseUrl": "API address (empty = default)",
       "model": "Model",
@@ -909,7 +910,17 @@
       "ok": "The key works.",
       "okNoModel": "The key works, but the provider does not list the model “{{model}}”.",
       "noSecureStorage": "Secure storage is not available on this system — the key cannot be saved.",
-      "hint": "Off by default; everything works without it. The key is stored encrypted on this PC (Windows DPAPI) and sent only to the provider you chose. Not used yet — it is for smarter moment detection later."
+      "hint": "By default a free model on your computer through Ollama. Without it, moments are found by rules. A cloud provider key is stored encrypted (Windows DPAPI).",
+      "local": "Free (Ollama)",
+      "probing": "Looking for Ollama…",
+      "ollamaMissing": "Ollama is not running. It is a free program that runs the AI on your own computer. Without it moments are found by rules.",
+      "ollamaGet": "Download Ollama",
+      "ollamaReady": "Ready: {{model}} runs locally and for free.",
+      "ollamaNoModel": "Ollama is running, but the model “{{model}}” is missing (about 4.7 GB).",
+      "ollamaPull": "Download the model",
+      "ollamaModel": "Ollama model",
+      "cloudPrivacy": "This provider receives transcript excerpts and a chat summary (never the video). A free local server (LM Studio) works too.",
+      "anthropicCheckOnly": "Key check only: Claude is not used for finding moments."
     }
   }
 }

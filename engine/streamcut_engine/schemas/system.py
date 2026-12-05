@@ -32,8 +32,12 @@ class AppSettings(BaseModel):
     background_render: bool = Field(default=True, description="Keep exporting in the tray when the window is closed")
     ai_device: Literal["auto", "cpu", "cuda"] = Field(
         default="auto", description="Whisper on the NVIDIA GPU (needs the CUDA libraries, downloaded on demand) or the CPU")
-    llm_provider: Literal["off", "anthropic", "openai_compatible"] = Field(
-        default="off", description="Optional AI provider with the user's own key (stored by the app, not here)")
+    llm_provider: Literal["auto", "off", "ollama", "openai_compatible", "anthropic"] = Field(
+        default="auto",
+        description="Moment classifier: auto = local Ollama when it runs and has the model, otherwise rules only; "
+                    "openai_compatible / anthropic use the user's own key (stored by the app, not here)")
+    ollama_url: str = Field(default="http://127.0.0.1:11434", max_length=300)
+    ollama_model: str = Field(default="qwen2.5:7b-instruct", max_length=120)
     llm_base_url: str | None = Field(default=None, max_length=300, description="null = the provider's default URL")
     llm_model: str | None = Field(default=None, max_length=120)
 
@@ -53,6 +57,22 @@ class SecretsUpdate(BaseModel):
 
 class SecretsStatus(BaseModel):
     llm_key_set: bool
+
+
+class OllamaStatus(BaseModel):
+    running: bool = Field(description="The Ollama server answered")
+    version: str | None = None
+    models: list[str] = Field(default_factory=list, description="Installed models")
+    model: str = Field(description="The configured model")
+    has_model: bool = Field(description="The configured model is installed")
+
+
+class LlmStatus(BaseModel):
+    provider: Literal["auto", "off", "ollama", "openai_compatible", "anthropic"]
+    active: Literal["ollama", "openai_compatible"] | None = Field(
+        description="What classifies moments right now; null = rules only")
+    reason: str | None = Field(default=None, description="Why nothing is active (e.g. ollama_not_running)")
+    ollama: OllamaStatus
 
 
 class LlmCheckResult(BaseModel):

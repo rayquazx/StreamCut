@@ -1,8 +1,9 @@
-// Settings: GPU for the speech recognition (CUDA libraries on demand) and the optional AI provider key.
+// Settings: GPU for the speech recognition (CUDA libraries on demand) and the moment classifier:
+// free local Ollama by default, or an OpenAI-compatible server / cloud key.
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, Download, KeyRound, Loader2, Trash2 } from 'lucide-react'
-import type { AiDeviceStatus, LlmCheckResult } from '@streamcut/shared'
+import type { AiDeviceStatus, LlmCheckResult, LlmStatus } from '@streamcut/shared'
 import { Button, Card, CardTitle, ProgressBar } from '../components/ui'
 import { errorText, toUiError } from '../lib/errors'
 import { formatBytes } from '../lib/format'
@@ -77,6 +78,8 @@ export function AiDeviceCard() {
   )
 }
 
+const OLLAMA_DOWNLOAD = 'https://ollama.com/download'
+
 export function LlmCard() {
   const { t, i18n } = useTranslation()
   const client = useEngineStore((s) => s.client)
@@ -85,15 +88,31 @@ export function LlmCard() {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [check, setCheck] = useState<{ ok: LlmCheckResult } | { error: string } | null>(null)
+  const [status, setStatus] = useState<LlmStatus | null>(null)
+  const [pullId, setPullId] = useState<string | null>(null)
+  const pull = useEngineStore((s) => (pullId ? s.tasks[pullId] : undefined))
+  const pulling = pull ? isActive(pull) : false
   const k = (key: string, o: Record<string, string | number> = {}) => t(`settingsCards.llm.${key}`, o)
+  const provider = view?.settings.llm_provider
+  const ollamaModel = view?.settings.ollama_model
 
   useEffect(() => {
     void window.streamcut?.secrets.status().then(setSaved, (err) => notifyError(err, 'settings.secrets', { silent: true }))
   }, [])
+  useEffect(() => {
+    if (!client) return
+    // re-probe when the provider / model changes or a model download ends; a short delay lets settings save first
+    const timer = setTimeout(() => {
+      void client.getLlmStatus().then(setStatus, (err) => notifyError(err, 'settings.llmStatus', { silent: true }))
+    }, 450)
+    return () => clearTimeout(timer)
+  }, [client, provider, ollamaModel, pull?.status])
 
   if (!view) return null
   const s = view.settings
   const bridge = window.streamcut?.secrets
+  const local = s.llm_provider === 'auto' || s.llm_provider === 'ollama'
+  const cloud = s.llm_provider === 'openai_compatible' || s.llm_provider === 'anthropic'
 
   async function setKey(key: string | null) {
     if (!bridge) return
@@ -121,14 +140,61 @@ export function LlmCard() {
     }
   }
 
+  async function pullModel() {
+    try {
+      setPullId((await client!.pullOllamaModel()).id)
+    } catch (err) {
+      notifyError(err, 'settings.ollamaPull')
+    }
+  }
+
+  const ollama = status?.ollama
   return (
     <Card className="flex flex-col gap-3" data-testid="llm-card">
       <CardTitle>{k('title')}</CardTitle>
-      <Segmented label={k('provider')} value={s.llm_provider}
-        options={[['off', k('off')], ['anthropic', 'Anthropic'], ['openai_compatible', k('openai')]]}
+      <Segmented label={k('provider')} value={s.llm_provider === 'ollama' ? 'auto' : s.llm_provider}
+        options={[['auto', k('local')], ['openai_compatible', k('openai')], ['anthropic', 'Anthropic'], ['off', k('off')]]}
         onChange={(llm_provider) => { setCheck(null); update({ llm_provider }) }} />
-      {s.llm_provider !== 'off' && (
+      {local && (
         <>
+          <div className="flex flex-col gap-2 rounded-lg bg-surface-2 px-3 py-2 text-xs" data-testid="ollama-status">
+            {status == null ? (
+              <span className="flex items-center gap-2 text-subtle"><Loader2 className="size-3.5 animate-spin" aria-hidden />{k('probing')}</span>
+            ) : !ollama?.running ? (
+              <>
+                <span className="text-muted">{k('ollamaMissing')}</span>
+                <Button size="sm" variant="primary" className="self-start" onClick={() => void window.streamcut?.openExternal(OLLAMA_DOWNLOAD)}>
+                  <Download className="size-3.5" aria-hidden />{k('ollamaGet')}
+                </Button>
+              </>
+            ) : ollama.has_model ? (
+              <span className="flex items-center gap-1.5 text-success"><CircleCheck className="size-3.5" aria-hidden />{k('ollamaReady', { model: ollama.model })}</span>
+            ) : (
+              <>
+                <span className="text-muted">{k('ollamaNoModel', { model: ollama.model })}</span>
+                {pulling && pull ? <ProgressBar value={pull.progress} /> : (
+                  <Button size="sm" variant="primary" className="self-start" onClick={() => void pullModel()}>
+                    <Download className="size-3.5" aria-hidden />{k('ollamaPull')}
+                  </Button>
+                )}
+              </>
+            )}
+            {pull?.status === 'failed' && (
+              <span className="text-danger">{errorText(t, { code: pull.error_code ?? 'unknown' }, i18n.language)}</span>
+            )}
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-muted">{k('ollamaModel')}</span>
+            <input className={INPUT} value={s.ollama_model} aria-label={k('ollamaModel')}
+              onChange={(e) => update({ ollama_model: e.target.value.trim() || 'qwen2.5:7b-instruct' })} />
+          </label>
+        </>
+      )}
+      {cloud && (
+        <>
+          <span className="rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning" data-testid="llm-privacy">
+            {s.llm_provider === 'anthropic' ? k('anthropicCheckOnly') : k('cloudPrivacy')}
+          </span>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted">{k('baseUrl')}</span>
             <input className={INPUT} value={s.llm_base_url ?? ''} aria-label={k('baseUrl')}

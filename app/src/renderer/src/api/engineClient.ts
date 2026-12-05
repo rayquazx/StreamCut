@@ -27,6 +27,7 @@ import {
   type GpuView,
   type AiDeviceStatus,
   type LlmCheckResult,
+  type LlmStatus,
   type MoveRequest,
   type UpdateInfo,
   type FontInfo,
@@ -137,6 +138,8 @@ export interface EngineClient {
   listGpus(): Promise<GpuView>
   getAiDevice(): Promise<AiDeviceStatus>
   checkLlm(): Promise<LlmCheckResult>
+  getLlmStatus(): Promise<LlmStatus>
+  pullOllamaModel(): Promise<TaskInfo>
   getCache(): Promise<CacheInfo>
   clearCache(): Promise<CacheInfo>
   changeFolder(req: MoveRequest): Promise<TaskInfo>
@@ -245,6 +248,8 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     listGpus: () => request('GET', '/gpus'),
     getAiDevice: () => request('GET', '/ai-device'),
     checkLlm: () => request('POST', '/llm/check'),
+    getLlmStatus: () => request('GET', '/llm/status'),
+    pullOllamaModel: () => request('POST', '/llm/ollama/pull'),
     getCache: () => request('GET', '/cache'),
     clearCache: () => request('POST', '/cache/clear'),
     changeFolder: (req) => request('POST', '/folders/move', req),

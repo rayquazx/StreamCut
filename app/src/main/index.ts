@@ -398,8 +398,10 @@ if (!app.requestSingleInstanceLock()) {
     return res.canceled ? null : (res.filePaths[0] ?? null)
   })
   ipcMain.handle(IPC.openExternal, async (_e, url: unknown) => {
-    // only release pages: the renderer never opens arbitrary URLs
-    if (typeof url === 'string' && url.startsWith('https://github.com/')) await shell.openExternal(url)
+    // only release pages and the Ollama download: the renderer never opens arbitrary URLs
+    if (typeof url === 'string' && (url.startsWith('https://github.com/') || url.startsWith('https://ollama.com/'))) {
+      await shell.openExternal(url)
+    }
   })
   ipcMain.handle(IPC.openNotices, async () => {
     const file = app.isPackaged ? join(process.resourcesPath, 'THIRD_PARTY_NOTICES.md') : join(app.getAppPath(), '..', 'THIRD_PARTY_NOTICES.md')

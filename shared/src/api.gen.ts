@@ -247,6 +247,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/llm/ollama/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pull Ollama Model
+         * @description Download the configured Ollama model through the local Ollama server, with byte progress.
+         */
+        post: operations["pullOllamaModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/llm/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Llm Status
+         * @description Which classifier is active (local Ollama, a cloud provider or rules only) and why.
+         */
+        get: operations["getLlmStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/models": {
         parameters: {
             query?: never;
@@ -1340,11 +1380,11 @@ export interface components {
             llm_model?: string | null;
             /**
              * Llm Provider
-             * @description Optional AI provider with the user's own key (stored by the app, not here)
-             * @default off
+             * @description Moment classifier: auto = local Ollama when it runs and has the model, otherwise rules only; openai_compatible / anthropic use the user's own key (stored by the app, not here)
+             * @default auto
              * @enum {string}
              */
-            llm_provider: "off" | "anthropic" | "openai_compatible";
+            llm_provider: "auto" | "off" | "ollama" | "openai_compatible" | "anthropic";
             /**
              * Max Parallel Analyses
              * @description Job queue: analyses (Whisper) at once
@@ -1357,6 +1397,16 @@ export interface components {
              * @default 2
              */
             max_parallel_downloads: number;
+            /**
+             * Ollama Model
+             * @default qwen2.5:7b-instruct
+             */
+            ollama_model: string;
+            /**
+             * Ollama Url
+             * @default http://127.0.0.1:11434
+             */
+            ollama_url: string;
             /**
              * Parallel Exports
              * @default 1
@@ -2232,6 +2282,25 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** LlmStatus */
+        LlmStatus: {
+            /**
+             * Active
+             * @description What classifies moments right now; null = rules only
+             */
+            active: ("ollama" | "openai_compatible") | null;
+            ollama: components["schemas"]["OllamaStatus"];
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "auto" | "off" | "ollama" | "openai_compatible" | "anthropic";
+            /**
+             * Reason
+             * @description Why nothing is active (e.g. ollama_not_running)
+             */
+            reason?: string | null;
+        };
         /** ModelInfo */
         ModelInfo: {
             /** Approx Bytes */
@@ -2393,6 +2462,31 @@ export interface components {
              * @description New folder; null = default
              */
             path: string | null;
+        };
+        /** OllamaStatus */
+        OllamaStatus: {
+            /**
+             * Has Model
+             * @description The configured model is installed
+             */
+            has_model: boolean;
+            /**
+             * Model
+             * @description The configured model
+             */
+            model: string;
+            /**
+             * Models
+             * @description Installed models
+             */
+            models?: string[];
+            /**
+             * Running
+             * @description The Ollama server answered
+             */
+            running: boolean;
+            /** Version */
+            version?: string | null;
         };
         /**
          * OverlayBox
@@ -4496,6 +4590,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LlmCheckResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pullOllamaModel: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getLlmStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmStatus"];
                 };
             };
             /** @description Bad Request */

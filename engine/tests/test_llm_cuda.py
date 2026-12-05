@@ -35,7 +35,7 @@ def test_secrets_are_kept_in_memory_only(client, tmp_path, monkeypatch):
     assert client.get("/secrets").json() == {"llm_key_set": False}
     assert client.put("/secrets", json={"llm_api_key": KEY}).json() == {"llm_key_set": True}
     st = client.get("/settings").json()["settings"]
-    assert st["llm_provider"] == "off"  # off by default
+    assert st["llm_provider"] == "auto"  # local Ollama if present, never a cloud provider by default
     client.put("/settings", json=st | {"llm_provider": "anthropic"})
     settings_file = client.app.state.settings.path
     assert KEY not in settings_file.read_text(encoding="utf-8")
@@ -69,7 +69,8 @@ def test_check_calls_the_models_list_with_the_right_auth(monkeypatch):
 
 
 @pytest.mark.parametrize(("settings", "key", "error", "code"), [
-    (AppSettings(), KEY, None, "llm_off"),
+    (AppSettings(llm_provider="off"), KEY, None, "llm_off"),
+    (AppSettings(), KEY, urllib.error.URLError("refused"), "ollama_not_running"),
     (AppSettings(llm_provider="anthropic"), None, None, "llm_no_key"),
     (AppSettings(llm_provider="anthropic"), KEY, urllib.error.HTTPError("u", 401, "no", {}, None), "llm_auth"),
     (AppSettings(llm_provider="anthropic"), KEY, urllib.error.HTTPError("u", 529, "busy", {}, None), "llm_failed"),

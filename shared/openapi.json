@@ -249,12 +249,14 @@
             "title": "Llm Model"
           },
           "llm_provider": {
-            "default": "off",
-            "description": "Optional AI provider with the user's own key (stored by the app, not here)",
+            "default": "auto",
+            "description": "Moment classifier: auto = local Ollama when it runs and has the model, otherwise rules only; openai_compatible / anthropic use the user's own key (stored by the app, not here)",
             "enum": [
+              "auto",
               "off",
-              "anthropic",
-              "openai_compatible"
+              "ollama",
+              "openai_compatible",
+              "anthropic"
             ],
             "title": "Llm Provider",
             "type": "string"
@@ -274,6 +276,18 @@
             "minimum": 1.0,
             "title": "Max Parallel Downloads",
             "type": "integer"
+          },
+          "ollama_model": {
+            "default": "qwen2.5:7b-instruct",
+            "maxLength": 120,
+            "title": "Ollama Model",
+            "type": "string"
+          },
+          "ollama_url": {
+            "default": "http://127.0.0.1:11434",
+            "maxLength": 300,
+            "title": "Ollama Url",
+            "type": "string"
           },
           "parallel_exports": {
             "default": 1,
@@ -2152,6 +2166,59 @@
         "title": "LlmCheckResult",
         "type": "object"
       },
+      "LlmStatus": {
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ollama",
+                  "openai_compatible"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What classifies moments right now; null = rules only",
+            "title": "Active"
+          },
+          "ollama": {
+            "$ref": "#/components/schemas/OllamaStatus"
+          },
+          "provider": {
+            "enum": [
+              "auto",
+              "off",
+              "ollama",
+              "openai_compatible",
+              "anthropic"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why nothing is active (e.g. ollama_not_running)",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "provider",
+          "active",
+          "ollama"
+        ],
+        "title": "LlmStatus",
+        "type": "object"
+      },
       "ModelInfo": {
         "properties": {
           "approx_bytes": {
@@ -2521,6 +2588,51 @@
           "move"
         ],
         "title": "MoveRequest",
+        "type": "object"
+      },
+      "OllamaStatus": {
+        "properties": {
+          "has_model": {
+            "description": "The configured model is installed",
+            "title": "Has Model",
+            "type": "boolean"
+          },
+          "model": {
+            "description": "The configured model",
+            "title": "Model",
+            "type": "string"
+          },
+          "models": {
+            "description": "Installed models",
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "running": {
+            "description": "The Ollama server answered",
+            "title": "Running",
+            "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "running",
+          "model",
+          "has_model"
+        ],
+        "title": "OllamaStatus",
         "type": "object"
       },
       "OverlayBox": {
@@ -6178,6 +6290,220 @@
           }
         },
         "summary": "Check Llm"
+      }
+    },
+    "/llm/ollama/pull": {
+      "post": {
+        "description": "Download the configured Ollama model through the local Ollama server, with byte progress.",
+        "operationId": "pullOllamaModel",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Pull Ollama Model"
+      }
+    },
+    "/llm/status": {
+      "get": {
+        "description": "Which classifier is active (local Ollama, a cloud provider or rules only) and why.",
+        "operationId": "getLlmStatus",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Llm Status"
       }
     },
     "/models": {
