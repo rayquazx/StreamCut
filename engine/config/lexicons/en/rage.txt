@@ -17,3 +17,9 @@ ridiculous
 unbelievable
 are you kidding
 what the hell
+# in-game deaths / fails
+killed
+got killed
+how did i die
+why did i die
+are you serious

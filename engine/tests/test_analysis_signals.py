@@ -79,6 +79,23 @@ def test_text_signals():
     assert out["speech"][1] == pytest.approx(0.7)
 
 
+@pytest.mark.parametrize("phrase", ["I'm dead", "I'm dying here", "он сдох", "меня убили", "got killed again"])
+def test_death_words_never_count_as_funny(phrase):
+    assert not merged_lexicons()["funny"].match_positions(tokenize(phrase))
+
+
+@pytest.mark.parametrize("phrase", ["он сдох", "меня убили", "got killed again", "why did i die"])
+def test_in_game_deaths_lean_rage_or_sad(phrase):
+    lex, tokens = merged_lexicons(), tokenize(phrase)
+    assert lex["rage"].match_positions(tokens) or lex["sad"].match_positions(tokens)
+
+
+def test_ambiguous_emotes_are_not_category_cues():
+    emotes = load_emotes()
+    for text in ("Kappa", "ResidentSleeper", "💀"):
+        assert message_categories({"text": text, "emotes": []}, emotes) == set(), text
+
+
 def test_chat_burst_and_emotes():
     comments = [{"t": t + 0.5, "user": "u", "text": "hi", "emotes": []} for t in range(0, 300, 2)]  # 0.5 msg/s
     comments += [{"t": 150 + i * 0.1, "user": "u", "text": "KEKW KEKW", "emotes": ["KEKW"]} for i in range(60)]
