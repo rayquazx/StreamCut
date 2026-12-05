@@ -28,6 +28,7 @@ from .projects import ProjectStore
 from .source.service import SourceService
 from .resources.metrics import Monitor
 from .settings import SettingsStore
+from .llm import LlmKeys
 from .tasks import TaskManager
 
 log = logging.getLogger(__name__)
@@ -81,6 +82,7 @@ def create_app(
     app = FastAPI(title="StreamCut Engine", version=__version__, lifespan=lifespan)
     app.state.token = token
     app.state.settings = SettingsStore()
+    app.state.llm_keys = LlmKeys()
     def lane_limit(lane: str) -> int | None:  # the job queue reads Settings on the fly
         s = app.state.settings.current
         return {"network": s.max_parallel_downloads, "heavy": s.max_parallel_analyses, "export": 1}.get(lane)
@@ -103,6 +105,7 @@ def create_app(
                                      app.state.tasks, app.state.settings)
     app.state.analysis = AnalysisService(app.state.projects, app.state.tasks, app.state.moments, analysis_engines)
     app.state.analysis.speech_language = lambda: app.state.settings.current.speech_language
+    app.state.analysis.ai_device = lambda: app.state.settings.current.ai_device
     app.state.tasks.on_finished(lambda info: _chain_analysis(app, info))
 
     app.add_middleware(

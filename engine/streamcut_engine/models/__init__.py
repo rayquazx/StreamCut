@@ -39,6 +39,8 @@ class ModelSpec:
     approx_bytes: int
     files: tuple[tuple[str, str, str], ...]  # (url, relative destination, sha256)
     archive: bool = False  # single zip: checked, then unpacked into the folder
+    extract: tuple[str, ...] = ()  # archive: only these file names (default: everything)
+    unpacked_bytes: int = 0  # archive: extra disk space while unpacking
 
 
 def _hf(repo: str, rev: str, *files: tuple[str, str]) -> tuple[tuple[str, str, str], ...]:
@@ -87,6 +89,14 @@ CATALOG: dict[str, ModelSpec] = {
             ("tokenizer.json", "a4a4fa4b10a2a40361529954532f10257fda53cb22177554a862bcc661b7e4d8"),
             ("onnx/model_int8.onnx", "9570fdd726d952dbaf559ba0b9f38a523554f08a8038d62d9263a90dcbb3cd3e"),
         ),
+    ),
+    # NVIDIA cuBLAS 12.9 for Whisper on the GPU (Windows; see models/cuda.py). A wheel is a zip.
+    "cuda-runtime": ModelSpec(
+        "cuda-runtime", "cuda", 553_162_896,
+        (("https://files.pythonhosted.org/packages/20/e2/fc9a0e985249d873150276d5afb02e39a66817fedbf1a385724393e505ed/"
+          "nvidia_cublas_cu12-12.9.2.10-py3-none-win_amd64.whl",
+          "cublas.whl", "623f43027d40d44ceadf0043f002bd25cf353e8f13ce90b9a87057019f560661"),),
+        archive=True, extract=("cublas64_12.dll", "cublasLt64_12.dll"), unpacked_bytes=770_000_000,
     ),
 }
 
@@ -220,10 +230,11 @@ def ensure_model(model_id: str, cancel: threading.Event, on_progress: ProgressCb
     folder = _user_path(model_id)  # downloads never go into the (read-only) installer folder
     folder.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(folder).free
-    if free < spec.approx_bytes * 1.2:
+    need = int((spec.approx_bytes + spec.unpacked_bytes) * 1.2)
+    if free < need:
         raise EngineError(
             "disk_full", f"Not enough space for model {model_id}", 507,
-            params={"need_bytes": int(spec.approx_bytes * 1.2), "free_bytes": free},
+            params={"need_bytes": need, "free_bytes": free},
         )
     finished = 0
     log.info("downloading model %s -> %s", model_id, folder)
@@ -255,7 +266,7 @@ def ensure_model(model_id: str, cancel: threading.Event, on_progress: ProgressCb
         with zipfile.ZipFile(archive) as zf:
             for member in zf.infolist():
                 name = Path(member.filename).name
-                if member.is_dir() or not name:
+                if member.is_dir() or not name or (spec.extract and name not in spec.extract):
                     continue
                 with zf.open(member) as src, open(folder / name, "wb") as out:  # flatten, no path traversal
                     shutil.copyfileobj(src, out)

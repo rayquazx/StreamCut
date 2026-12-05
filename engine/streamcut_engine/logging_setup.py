@@ -21,13 +21,26 @@ class JobFilter(logging.Filter):
         return True
 
 
+# Values that must never reach a log (the user's API key); filled at run time.
+_secrets: set[str] = set()
+
+
+def register_secret(value: str) -> None:
+    if len(value) >= 8:  # shorter strings would mask ordinary words
+        _secrets.add(value)
+
+
 class RedactTokenFilter(logging.Filter):
-    """Mask auth tokens (e.g. the WebSocket ?token= query) before they reach any log."""
+    """Mask auth tokens (the WebSocket ?token= query) and registered secrets before they reach any log."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
-        if "token=" in message:
-            record.msg = _TOKEN_RE.sub(r"\1***", message)
+        masked = _TOKEN_RE.sub(r"\1***", message) if "token=" in message else message
+        for secret in _secrets:
+            if secret in masked:
+                masked = masked.replace(secret, "***")
+        if masked != message:
+            record.msg = masked
             record.args = None
         return True
 

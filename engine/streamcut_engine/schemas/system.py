@@ -30,6 +30,35 @@ class AppSettings(BaseModel):
     check_updates: bool = True
     update_channel: Literal["stable", "beta"] = "beta"
     background_render: bool = Field(default=True, description="Keep exporting in the tray when the window is closed")
+    ai_device: Literal["auto", "cpu", "cuda"] = Field(
+        default="auto", description="Whisper on the NVIDIA GPU (needs the CUDA libraries, downloaded on demand) or the CPU")
+    llm_provider: Literal["off", "anthropic", "openai_compatible"] = Field(
+        default="off", description="Optional AI provider with the user's own key (stored by the app, not here)")
+    llm_base_url: str | None = Field(default=None, max_length=300, description="null = the provider's default URL")
+    llm_model: str | None = Field(default=None, max_length=120)
+
+
+class AiDeviceStatus(BaseModel):
+    supported: bool = Field(description="CUDA for Whisper is offered on this OS (Windows)")
+    cuda_devices: int = Field(description="NVIDIA GPUs visible to CTranslate2")
+    runtime_installed: bool = Field(description="cuBLAS downloaded (catalog model cuda-runtime)")
+    runtime_bytes: int = Field(description="Download size of the CUDA libraries")
+    last_device: Literal["cuda", "cpu"] | None = Field(default=None, description="What the last Whisper load used")
+    last_error: str | None = Field(default=None, description="Why it fell back to the CPU")
+
+
+class SecretsUpdate(BaseModel):
+    llm_api_key: str | None = Field(default=None, max_length=500, description="null / empty = forget the key")
+
+
+class SecretsStatus(BaseModel):
+    llm_key_set: bool
+
+
+class LlmCheckResult(BaseModel):
+    ok: bool
+    models: list[str] = Field(default_factory=list, description="Model ids the key can use (first 50)")
+    model_found: bool | None = Field(default=None, description="Is the chosen model among them (null = no model chosen)")
 
 
 class SettingsView(BaseModel):

@@ -52,20 +52,28 @@ class WhisperTranscriber:
         from faster_whisper import WhisperModel
 
         self.cfg = cfg
-        device = cfg.get("device", "cpu")
+        from ..models import cuda
+
+        device = cfg.get("device", "cpu")  # Settings -> ai_device (analysis.yaml is the fallback)
         threads = int(cfg.get("cpu_threads", 0)) or (governor.threads() if governor.limited() else 0)
-        if device in ("cuda", "auto"):
+        error = None
+        if cuda.want_cuda(device):
             try:
                 self.model = WhisperModel(str(model_dir), device="cuda", compute_type="float16")
                 self.device = "cuda"
+                cuda.last_used.update(device="cuda", error=None)
                 log.info("whisper on CUDA")
                 return
             except Exception as exc:  # noqa: BLE001 - missing CUDA libs / unsupported GPU
+                error = str(exc)[:300]
                 log.warning("CUDA unavailable for whisper (%s), falling back to CPU", exc)
+        elif device == "cuda":
+            error = "no NVIDIA GPU found"
         self.model = WhisperModel(
             str(model_dir), device="cpu", compute_type=cfg.get("compute_type", "int8"), cpu_threads=threads
         )
         self.device = "cpu"
+        cuda.last_used.update(device="cpu", error=error)
 
     def detect_language(self, audio: np.ndarray, languages: list[str]) -> tuple[str, float]:
         _, _, probs = self.model.detect_language(audio=audio, vad_filter=True, language_detection_segments=4)

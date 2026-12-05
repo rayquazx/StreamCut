@@ -308,7 +308,12 @@
     "no_clips": "No clips selected for export",
     "export_failed": "Export failed",
     "busy": "Wait until the running tasks finish",
-    "invalid_folder": "This is not a folder"
+    "invalid_folder": "This is not a folder",
+    "llm_off": "Choose an AI provider first.",
+    "llm_no_key": "No API key saved.",
+    "llm_auth": "The provider rejected the key. Check that it was copied in full and not revoked.",
+    "llm_failed": "The provider returned an error. Try again later.",
+    "cuda_unsupported": "Analysis on the GPU is available on Windows only."
   },
   "sourceStep": {
     "checked": "link checked",
@@ -853,6 +858,39 @@
       "undo": "Undo",
       "redo": "Redo",
       "layout": "Keys work in any keyboard layout (in the clip editor)."
+    },
+    "ai": {
+      "title": "Speech recognition on the GPU",
+      "auto": "Auto",
+      "cuda": "GPU (CUDA)",
+      "cpu": "CPU",
+      "probing": "Checking the GPU…",
+      "unsupported": "Available on Windows with an NVIDIA GPU only. Analysis runs on the CPU.",
+      "noGpu": "No NVIDIA GPU found — analysis runs on the CPU.",
+      "installed": "CUDA libraries installed",
+      "needRuntime": "Needs the NVIDIA CUDA libraries — {{size}}, downloaded once.",
+      "download": "Download CUDA libraries",
+      "lastCuda": "The last analysis ran on the GPU.",
+      "lastCpu": "The last analysis ran on the CPU.",
+      "lastCpuBecause": "The last analysis ran on the CPU: {{reason}}",
+      "hint": "Speech is recognised about 3–4× faster on the GPU. Auto uses the GPU once the libraries are downloaded. Finished transcripts are not redone when you switch."
+    },
+    "llm": {
+      "title": "AI provider (optional)",
+      "provider": "Provider",
+      "off": "Off",
+      "openai": "OpenAI-compatible",
+      "baseUrl": "API address (empty = default)",
+      "model": "Model",
+      "key": "API key",
+      "save": "Save",
+      "saved": "Key saved and encrypted",
+      "remove": "Remove key",
+      "check": "Check",
+      "ok": "The key works.",
+      "okNoModel": "The key works, but the provider does not list the model “{{model}}”.",
+      "noSecureStorage": "Secure storage is not available on this system — the key cannot be saved.",
+      "hint": "Off by default; everything works without it. The key is stored encrypted on this PC (Windows DPAPI) and sent only to the provider you chose. Not used yet — it is for smarter moment detection later."
     }
   }
 }

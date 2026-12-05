@@ -25,6 +25,8 @@ import {
   type SystemSnapshot,
   type CacheInfo,
   type GpuView,
+  type AiDeviceStatus,
+  type LlmCheckResult,
   type MoveRequest,
   type UpdateInfo,
   type FontInfo,
@@ -133,6 +135,8 @@ export interface EngineClient {
   resumeExport(id: string): Promise<ExportState>
   // stage 7
   listGpus(): Promise<GpuView>
+  getAiDevice(): Promise<AiDeviceStatus>
+  checkLlm(): Promise<LlmCheckResult>
   getCache(): Promise<CacheInfo>
   clearCache(): Promise<CacheInfo>
   changeFolder(req: MoveRequest): Promise<TaskInfo>
@@ -239,6 +243,8 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     retryExportClip: (id, mid) => request('POST', `${project(id)}/export/${encodeURIComponent(mid)}/retry`),
     resumeExport: (id) => request('POST', `${project(id)}/export/resume`),
     listGpus: () => request('GET', '/gpus'),
+    getAiDevice: () => request('GET', '/ai-device'),
+    checkLlm: () => request('POST', '/llm/check'),
     getCache: () => request('GET', '/cache'),
     clearCache: () => request('POST', '/cache/clear'),
     changeFolder: (req) => request('POST', '/folders/move', req),

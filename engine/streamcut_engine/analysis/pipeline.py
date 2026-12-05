@@ -144,12 +144,16 @@ class AnalysisService:
         self.engines_factory = engines_factory
         # Settings -> speech language (auto = detect among the configured languages)
         self.speech_language: Callable[[], str] = lambda: "auto"
+        self.ai_device: Callable[[], str | None] = lambda: None  # Settings; None = analysis.yaml
 
     def _cfg(self) -> dict[str, Any]:
         cfg = load_yaml("analysis.yaml")
         lang = self.speech_language()
         if lang in ("ru", "en"):
             cfg.setdefault("transcribe", {})["languages"] = [lang]
+        device = self.ai_device()
+        if device:  # not part of the transcript fingerprint: switching CPU/GPU keeps the cache
+            cfg.setdefault("transcribe", {})["device"] = device
         return cfg
 
     # --- fingerprints --------------------------------------------------------

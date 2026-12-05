@@ -7,6 +7,7 @@ import { EngineApiError } from '../api/engineClient'
 import { Badge, Button, Card, CardTitle, ProgressBar, type BadgeTone } from '../components/ui'
 import { isActive, useEngineStore } from '../store/engine'
 import { ScreenLayout } from './ScreenLayout'
+import { AiDeviceCard, LlmCard } from './AiCards'
 import { AboutCard, FoldersCard, GpuCard, HotkeysCard, LanguageCard, LimitsCard, ReportCard } from './SettingsCards'
 
 const statusTone: Record<TaskInfo['status'], BadgeTone> = {
@@ -25,6 +26,8 @@ export function SettingsScreen() {
         <LanguageCard />
         <LimitsCard />
         <GpuCard />
+        <AiDeviceCard />
+        <LlmCard />
         <FoldersCard />
         <HotkeysCard />
         <AboutCard />

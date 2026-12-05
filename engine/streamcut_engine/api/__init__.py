@@ -23,6 +23,10 @@ from ..subtitles import styles as sub_styles
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    AiDeviceStatus,
+    LlmCheckResult,
+    SecretsStatus,
+    SecretsUpdate,
     CacheInfo,
     GpuView,
     MoveRequest,
@@ -495,6 +499,40 @@ async def put_settings(body: AppSettings, request: Request) -> SettingsView:
     return store.view()
 
 
+@router.get("/ai-device", response_model=AiDeviceStatus, operation_id="getAiDevice")
+async def get_ai_device() -> AiDeviceStatus:
+    """GPU for Whisper: NVIDIA GPU present, CUDA libraries downloaded, what the last analysis used."""
+    from ..models import CATALOG, cuda
+
+    count = await run_in_thread(lambda _c: cuda.device_count())
+    spec = CATALOG.get(cuda.RUNTIME_ID)
+    return AiDeviceStatus(supported=cuda.supported(), cuda_devices=count, runtime_installed=cuda.runtime_installed(),
+                          runtime_bytes=spec.approx_bytes if spec else 0, last_device=cuda.last_used["device"],
+                          last_error=cuda.last_used["error"])
+
+
+@router.put("/secrets", response_model=SecretsStatus, operation_id="putSecrets")
+async def put_secrets(body: SecretsUpdate, request: Request) -> SecretsStatus:
+    """The user's API key from the app's encrypted store: kept in memory only, never logged or saved."""
+    keys = request.app.state.llm_keys
+    keys.set(body.llm_api_key)
+    return SecretsStatus(llm_key_set=keys.is_set)
+
+
+@router.get("/secrets", response_model=SecretsStatus, operation_id="getSecrets")
+async def get_secrets(request: Request) -> SecretsStatus:
+    return SecretsStatus(llm_key_set=request.app.state.llm_keys.is_set)
+
+
+@router.post("/llm/check", response_model=LlmCheckResult, operation_id="checkLlm")
+async def check_llm(request: Request) -> LlmCheckResult:
+    """One free call (list models) to the chosen provider: does the key work?"""
+    from .. import llm
+
+    settings = request.app.state.settings.current
+    return await run_in_thread(lambda _c: llm.check(settings, request.app.state.llm_keys))
+
+
 @router.get("/system", response_model=SystemSnapshot, operation_id="getSystem")
 async def get_system(request: Request) -> SystemSnapshot:
     """Latest snapshot of the background monitor (sampled every 1.5 s)."""
@@ -648,6 +686,10 @@ async def download_model(model_id: str, request: Request) -> TaskInfo:
 
     if model_id not in CATALOG:
         raise EngineError("model_not_found", f"Unknown model {model_id}", 404)
+    from ..models import cuda
+
+    if model_id == cuda.RUNTIME_ID and not cuda.supported():
+        raise EngineError("cuda_unsupported", "CUDA for analysis is available on Windows only", 400)
     manager = _tasks(request)
     ref = f"model:{model_id}"
     active = manager.find_active(ref)

@@ -33,6 +33,10 @@ const bridge: StreamcutBridge = {
   getPathForFile: (file) => webUtils.getPathForFile(file),
   showInFolder: (path) => ipcRenderer.invoke(IPC.showInFolder, path),
   createReport: () => ipcRenderer.invoke(IPC.createReport),
+  secrets: {
+    status: () => ipcRenderer.invoke(IPC.secretsStatus),
+    setLlmKey: (key) => ipcRenderer.invoke(IPC.secretsSetLlmKey, key),
+  },
 }
 
 contextBridge.exposeInMainWorld('streamcut', bridge)

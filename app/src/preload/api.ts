@@ -69,6 +69,18 @@ export interface StreamcutBridge {
   showInFolder(path: string): Promise<void>
   /** Zip logs + versions + system info (personal data removed) to the Desktop; resolves to its path. */
   createReport(): Promise<string>
+  /** The optional AI provider key: stored encrypted by the main process; never readable back here. */
+  secrets: {
+    status(): Promise<SecretsStatus>
+    /** Save the key (null / '' removes it) and hand it to the engine. */
+    setLlmKey(key: string | null): Promise<SecretsStatus>
+  }
+}
+
+export interface SecretsStatus {
+  /** Encryption works on this machine. */
+  available: boolean
+  llmKey: boolean
 }
 
 export const IPC = {
@@ -89,4 +101,6 @@ export const IPC = {
   updateInstall: 'update:install',
   updateDismiss: 'update:dismiss',
   updateState: 'update:state',
+  secretsStatus: 'secrets:status',
+  secretsSetLlmKey: 'secrets:set-llm-key',
 } as const

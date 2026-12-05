@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, protocol, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, protocol, safeStorage, shell, Tray } from 'electron'
 import { statSync } from 'node:fs'
 import os, { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +10,7 @@ import { crashMessage, engineFailedMessage, preflight } from './startup'
 import { startUpdater, updaterDisabledReason } from './updater'
 import { writeReport } from './report'
 import { MEDIA_SCHEME, handleMediaRequest } from './media'
+import { SecretVault, pushSecrets } from './secrets'
 import { IPC, type LogEntry } from '../preload/api'
 
 const isDev = !app.isPackaged
@@ -50,6 +51,20 @@ const videoFlags = videoSwitches(process.platform, process.env)
 for (const flag of videoFlags) app.commandLine.appendSwitch(flag)
 
 const runtime = runtimePaths({ packaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath })
+const vault = new SecretVault(join(app.getPath('userData'), 'secrets.bin'), safeStorage)
+
+/** The engine keeps the key in memory only: hand it over after every (re)start and after a change. */
+async function sendSecrets(): Promise<void> {
+  const { state, url, token } = engine.getStatus()
+  if (state !== 'running' || !url || !token) return
+  try {
+    const key = await vault.llmKey()
+    if (key) await pushSecrets(url, token, key)
+  } catch (err) {
+    log.warn(`cannot hand the API key to the engine: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 const engine = new EngineProcess({
   engineDir: runtime.engineDir,
   pythonPath: runtime.pythonPath,
@@ -66,6 +81,7 @@ const engine = new EngineProcess({
   onStatus: (status) => {
     log.info(`engine status: ${status.state}${status.errorCode ? ` (${status.errorCode})` : ''}`)
     mainWindow?.webContents.send(IPC.engineStatus, status)
+    if (status.state === 'running') void sendSecrets()
   },
 })
 
@@ -347,6 +363,14 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle(IPC.updateDismiss, () => updater?.dismiss())
   ipcMain.handle(IPC.engineGetStatus, () => engine.getStatus())
   ipcMain.handle(IPC.engineRestart, () => engine.restart())
+  ipcMain.handle(IPC.secretsStatus, () => vault.status())
+  ipcMain.handle(IPC.secretsSetLlmKey, async (_e, key: unknown) => {
+    const status = await vault.setLlmKey(key)
+    const { state, url, token } = engine.getStatus()
+    if (state === 'running' && url && token) await pushSecrets(url, token, await vault.llmKey())
+    log.info(`API key ${status.llmKey ? 'saved' : 'removed'}`) // never the key itself
+    return status
+  })
   ipcMain.handle(IPC.readClipboard, () => clipboard.readText())
   ipcMain.handle(IPC.pickVideoFile, async () => {
     const options: Electron.OpenDialogOptions = {
