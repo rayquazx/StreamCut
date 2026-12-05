@@ -370,6 +370,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/banners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Banners
+         * @description The project's banner library with how often each file is used.
+         */
+        get: operations["listBanners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/banners/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Library Banner
+         * @description Delete a banner file from the library (refused while a clip or the batch uses it).
+         */
+        delete: operations["deleteLibraryBanner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/banners/{name}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use Library Banner
+         * @description Use a library banner again: for one clip (moment_id) or for the whole batch.
+         */
+        post: operations["useLibraryBanner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/clips/{moment_id}/autocrop": {
         parameters: {
             query?: never;
@@ -384,6 +444,46 @@ export interface paths {
          * @description Re-run face detection for the clip (normally cached).
          */
         post: operations["autocropClip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/clips/{moment_id}/banner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Clip Banner
+         * @description Remove the banner from this clip or from every clip; files stay in the banner library. `undo` restores it.
+         */
+        delete: operations["removeClipBanner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/clips/{moment_id}/banner/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Clip Banner
+         * @description Undo a banner removal (the `undo` snapshot it returned).
+         */
+        post: operations["restoreClipBanner"];
         delete?: never;
         options?: never;
         head?: never;
@@ -405,6 +505,26 @@ export interface paths {
          */
         put: operations["putClipComposition"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/clips/{moment_id}/composition/apply-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Clip Composition To All
+         * @description Copy this clip's layout / crop / fit / PiP / webcam settings to every selected clip (overlays stay per clip).
+         */
+        post: operations["applyClipCompositionToAll"];
         delete?: never;
         options?: never;
         head?: never;
@@ -506,6 +626,26 @@ export interface paths {
          * @description Test render of the full clip with subtitles and banner into <project>/renders/ (queue: stage 6).
          */
         post: operations["renderClip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/clips/{moment_id}/source-frame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Clip Source Frame
+         * @description The original frame at clip time t, in display proportions (SAR and rotation applied), 960 px wide.
+         */
+        get: operations["getClipSourceFrame"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1141,6 +1281,28 @@ export interface components {
             /** Width */
             width: number;
         };
+        /** BannerRemoval */
+        BannerRemoval: {
+            undo: components["schemas"]["BannerSnapshot"];
+            /**
+             * Unused Files
+             * @description Banner files no clip uses any more: they stay in the banner library
+             */
+            unused_files: string[];
+            view: components["schemas"]["ClipCompositionView"];
+        };
+        /**
+         * BannerSnapshot
+         * @description Banner state before a removal: sent back to restore it (Ctrl+Z).
+         */
+        BannerSnapshot: {
+            /** Batch Asset */
+            batch_asset?: string | null;
+            /** Clips */
+            clips?: {
+                [key: string]: components["schemas"]["ClipBannerState"];
+            };
+        };
         /** BatchComposition */
         BatchComposition: {
             /**
@@ -1188,6 +1350,16 @@ export interface components {
              */
             path: string;
         };
+        /** ClipBannerState */
+        ClipBannerState: {
+            /** Banner Asset */
+            banner_asset?: string | null;
+            /**
+             * Banner Off
+             * @default false
+             */
+            banner_off: boolean;
+        };
         /** ClipComposition */
         ClipComposition: {
             banner?: components["schemas"]["OverlayBox"] | null;
@@ -1196,10 +1368,28 @@ export interface components {
              * @description Override of the batch banner for this clip
              */
             banner_asset?: string | null;
+            /**
+             * Banner Off
+             * @description No banner in this clip, even when the batch has one (removed for this clip)
+             * @default false
+             */
+            banner_off: boolean;
             /** @default face */
             crop_mode: components["schemas"]["CropMode"];
             /** @default crop */
             fill: components["schemas"]["FillMode"];
+            /**
+             * Fit Y
+             * @description Fit: vertical position of the video (0 top, 1 bottom)
+             * @default 0.5
+             */
+            fit_y: number;
+            /**
+             * Fit Zoom
+             * @description Fit: enlarge the video, cutting its edges
+             * @default 1
+             */
+            fit_zoom: number;
             /** @description null = batch default */
             layout?: components["schemas"]["LayoutKind"] | null;
             /**
@@ -1208,10 +1398,28 @@ export interface components {
              * @default 0.5
              */
             manual_x: number;
+            /**
+             * Manual Y
+             * @description Crop centre for manual mode (relative)
+             * @default 0.5
+             */
+            manual_y: number;
             pip?: components["schemas"]["PipParams"];
             second?: components["schemas"]["SecondSource"];
+            /**
+             * Sharpen
+             * @description Light unsharp after upscaling (crop)
+             * @default false
+             */
+            sharpen: boolean;
             split?: components["schemas"]["SplitParams"];
             subtitles?: components["schemas"]["OverlayBox"] | null;
+            /**
+             * Zoom
+             * @description Manual crop zoom (1 = largest window)
+             * @default 1
+             */
+            zoom: number;
         };
         /**
          * ClipCompositionView
@@ -1224,13 +1432,19 @@ export interface components {
             /** End */
             end: number;
             frame: components["schemas"]["FrameFormat"];
+            geometry?: components["schemas"]["ViewGeometry"] | null;
             /** @description Effective layout (clip override or batch default) */
             layout: components["schemas"]["LayoutKind"];
             /** Moment Id */
             moment_id: string;
+            /** Notices */
+            notices?: components["schemas"]["CompositionNotice"][];
             /** Source Height */
             source_height: number;
-            /** Source Width */
+            /**
+             * Source Width
+             * @description Display width of the source (SAR and rotation applied)
+             */
             source_width: number;
             /** Start */
             start: number;
@@ -1327,6 +1541,18 @@ export interface components {
             warnings: components["schemas"]["SafeZoneWarning"][];
             /** Zones */
             zones: components["schemas"]["SafeZone"][];
+        };
+        /** CompositionNotice */
+        CompositionNotice: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "upscale" | "no_facecam";
+            /** Params */
+            params?: {
+                [key: string]: number;
+            };
         };
         /** CreateFromFileRequest */
         CreateFromFileRequest: {
@@ -1753,6 +1979,25 @@ export interface components {
          * @enum {string}
          */
         LayoutKind: "clean" | "split" | "pip";
+        /**
+         * LibraryBanner
+         * @description A banner file of the project (<project>/assets/).
+         */
+        LibraryBanner: {
+            /** Asset */
+            asset: string;
+            /** Has Alpha */
+            has_alpha: boolean;
+            /** Height */
+            height: number;
+            /**
+             * Uses
+             * @description How many references (clips + the batch) use it; 0 = can be deleted from the library
+             */
+            uses: number;
+            /** Width */
+            width: number;
+        };
         /** LinkInfo */
         LinkInfo: {
             /** Channel */
@@ -1972,6 +2217,12 @@ export interface components {
         /** PipParams */
         PipParams: {
             /**
+             * Border
+             * @description White frame around the window
+             * @default false
+             */
+            border: boolean;
+            /**
              * Corner
              * @default br
              * @enum {string}
@@ -1982,6 +2233,12 @@ export interface components {
              * @default 4
              */
             margin: number;
+            /**
+             * Rounded
+             * @description Rounded corners
+             * @default false
+             */
+            rounded: boolean;
             /**
              * Size
              * @description % of the frame width
@@ -2191,6 +2448,20 @@ export interface components {
             ready: boolean;
             /** Task Id */
             task_id?: string | null;
+        };
+        /**
+         * PxRect
+         * @description Rectangle in output pixels.
+         */
+        PxRect: {
+            /** H */
+            h: number;
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** QualityOption */
         QualityOption: {
@@ -2740,10 +3011,79 @@ export interface components {
             type: string;
         };
         /**
+         * ViewGeometry
+         * @description The engine's geometry for the clip: the UI draws face boxes, the source-frame rectangle and
+         *     turns drags into settings with it instead of re-computing crops.
+         */
+        ViewGeometry: {
+            face?: components["schemas"]["ViewGeometryPart"] | null;
+            main: components["schemas"]["ViewGeometryPart"];
+            /** Source Height */
+            source_height: number;
+            /**
+             * Source Width
+             * @description Display width of the source (SAR and rotation applied)
+             */
+            source_width: number;
+        };
+        /**
+         * ViewGeometryPart
+         * @description One source region and where it lands in the output frame (computed by the engine).
+         */
+        ViewGeometryPart: {
+            /** @description Area of the output frame for this view */
+            box: components["schemas"]["PxRect"];
+            /** @description Where the source region is drawn (fit: smaller than box) */
+            fg: components["schemas"]["PxRect"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "crop" | "fit";
+            /**
+             * Points
+             * @description Region position over time (one point when static)
+             */
+            points: components["schemas"]["WindowPoint"][];
+            /**
+             * Upscale
+             * @description Output px per source px
+             */
+            upscale: number;
+            /**
+             * Window H
+             * @description Source region height, relative
+             */
+            window_h: number;
+            /**
+             * Window W
+             * @description Source region width, relative
+             */
+            window_w: number;
+        };
+        /**
          * WhisperModelName
          * @enum {string}
          */
         WhisperModelName: "small" | "medium";
+        /** WindowPoint */
+        WindowPoint: {
+            /**
+             * T
+             * @description Seconds from the clip start
+             */
+            t: number;
+            /**
+             * X
+             * @description Left edge, relative to the source width
+             */
+            x: number;
+            /**
+             * Y
+             * @description Top edge, relative to the source height
+             */
+            y: number;
+        };
         /** WsHello */
         WsHello: {
             /** Tasks */
@@ -4702,6 +5042,271 @@ export interface operations {
             };
         };
     };
+    listBanners: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryBanner"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteLibraryBanner: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryBanner"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    useLibraryBanner: {
+        parameters: {
+            query?: {
+                moment_id?: string | null;
+            };
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     autocropClip: {
         parameters: {
             query?: never;
@@ -4715,6 +5320,188 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipCompositionView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    removeClipBanner: {
+        parameters: {
+            query?: {
+                scope?: "clip" | "all";
+            };
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerRemoval"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restoreClipBanner: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BannerSnapshot"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -4895,6 +5682,94 @@ export interface operations {
                 "application/json": components["schemas"]["ClipComposition"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipCompositionView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    applyClipCompositionToAll: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -5443,6 +6318,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getClipSourceFrame: {
+        parameters: {
+            query?: {
+                t?: number;
+            };
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
                 };
             };
             /** @description Bad Request */

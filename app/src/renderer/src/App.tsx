@@ -1,6 +1,7 @@
 import { useEffect, type ComponentType } from 'react'
 import { Header } from './components/header/Header'
 import { Sidebar } from './components/sidebar/Sidebar'
+import { UpdateBanner } from './components/UpdateBanner'
 import { useEngineConnection } from './hooks/useEngineConnection'
 import { useMomentsSync } from './hooks/useMomentsSync'
 import { useProjectSync } from './hooks/useProjectSync'
@@ -10,6 +11,8 @@ import { HistoryScreen } from './screens/stubs'
 import { ExportScreen } from './screens/export/ExportScreen'
 import { useEngineStore } from './store/engine'
 import { useSettingsStore } from './store/settings'
+import { useSetupStore } from './store/setup'
+import { FirstSetupScreen } from './screens/FirstSetupScreen'
 import { EditorScreen } from './screens/editor/EditorScreen'
 import { MomentsScreen } from './screens/moments/MomentsScreen'
 import { CompositionScreen } from './screens/composition/CompositionScreen'
@@ -30,20 +33,33 @@ export function App() {
   useSettingsSync()
   useProjectSync()
   useMomentsSync()
+  useFirstSetupCheck()
   const screen = useNavigation((s) => s.screen)
-  const Current = SCREENS[screen]
+  const setup = useSetupStore((s) => (s.phase === 'needed' || s.phase === 'downloading' || s.phase === 'failed') && !s.skipped)
+  const Current = setup ? FirstSetupScreen : SCREENS[screen]
 
   return (
     <div className="flex h-full">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
+        <UpdateBanner />
         <main className="min-h-0 flex-1">
           <Current />
         </main>
       </div>
     </div>
   )
+}
+
+/** «Первая настройка» once the engine is up and the chosen Whisper model is known (settings loaded). */
+function useFirstSetupCheck(): void {
+  const client = useEngineStore((s) => s.client)
+  const loaded = useSettingsStore((s) => s.view !== null)
+  // on (re)connect only: switching to medium in Settings is handled there (ModelCard downloads it)
+  useEffect(() => {
+    if (client && loaded) void useSetupStore.getState().check(useSettingsStore.getState().whisperModel)
+  }, [client, loaded])
 }
 
 /** Engine-side settings (language, model, limits) are loaded whenever the engine (re)connects. */

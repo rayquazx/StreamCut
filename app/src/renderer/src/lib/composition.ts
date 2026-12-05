@@ -1,5 +1,6 @@
-// Composition geometry for the canvas (mirrors engine/composition: % storage, px display).
-import type { ClipCompositionView, OverlayBox, SafeZone } from '@streamcut/shared'
+// Canvas helpers. Overlays: % of the frame. Crop / fit geometry comes from the engine (view.geometry,
+// engine/composition/geometry.py) — never re-computed here, so the canvas matches the export.
+import type { ClipCompositionView, OverlayBox, SafeZone, ViewGeometryPart } from '@streamcut/shared'
 
 export type OverlayName = 'subtitles' | 'banner'
 export type Side = 'top' | 'bottom' | 'right'
@@ -79,34 +80,72 @@ export function fromMargin(rect: Rect, side: keyof Margins, value: number, frame
 }
 
 /** Where the followed face appears in the output frame (clean layout, crop fill), or null. */
+/** Where a source region is at time t (relative source coords), from the engine's geometry. */
+export function windowAt(part: ViewGeometryPart, t: number): Rect {
+  const pts = part.points
+  let x = pts[0]?.x ?? 0
+  let y = pts[0]?.y ?? 0
+  for (let i = 0; i < pts.length - 1; i++) {
+    if (t >= pts[i].t && t <= pts[i + 1].t) {
+      const k = (t - pts[i].t) / Math.max(pts[i + 1].t - pts[i].t, 1e-6)
+      x = pts[i].x + k * (pts[i + 1].x - pts[i].x)
+      y = pts[i].y + k * (pts[i + 1].y - pts[i].y)
+    }
+  }
+  if (pts.length && t > pts[pts.length - 1].t) ({ x, y } = pts[pts.length - 1])
+  return { x, y, w: part.window_w, h: part.window_h }
+}
+
+/** A relative source rect -> output px through a view (window -> fg). Uses the engine's geometry only. */
+export function sourceToFrame(part: ViewGeometryPart, rect: Rect, t: number): Rect {
+  const win = windowAt(part, t)
+  const sx = part.fg.w / win.w
+  const sy = part.fg.h / win.h
+  return { x: part.fg.x + (rect.x - win.x) * sx, y: part.fg.y + (rect.y - win.y) * sy, w: rect.w * sx, h: rect.h * sy }
+}
+
+/** The followed face in output px (main view, clean layout), or null. */
 export function faceInFrame(view: ClipCompositionView, t: number): Rect | null {
   const face = view.crop?.face
-  if (!face || view.crop?.source !== 'face' || view.layout !== 'clean' || view.clip.fill !== 'crop') return null
-  const { source_width: sw, source_height: sh } = view
-  const W = view.frame.width
-  const H = view.frame.height
-  const aspect = W / H
-  const [cw, ch] = sw / sh > aspect ? [sh * aspect, sh] : [sw, sw / aspect]
-  const pts = view.crop!.points
-  let cx = pts[0]?.cx ?? 0.5
-  let cy = pts[0]?.cy ?? 0.5
-  if (view.clip.crop_mode === 'face') {
-    for (let i = 0; i < pts.length - 1; i++) {
-      if (t >= pts[i].t && t <= pts[i + 1].t) {
-        const k = (t - pts[i].t) / Math.max(pts[i + 1].t - pts[i].t, 1e-6)
-        cx = pts[i].cx + k * (pts[i + 1].cx - pts[i].cx)
-        cy = pts[i].cy + k * (pts[i + 1].cy - pts[i].cy)
-      }
-    }
-    if (pts.length && t > pts[pts.length - 1].t) ({ cx, cy } = pts[pts.length - 1])
-  } else if (view.clip.crop_mode === 'manual') {
-    cx = view.clip.manual_x
-    cy = 0.5
-  } else {
-    cx = cy = 0.5
+  const main = view.geometry?.main
+  if (!face || !main || view.crop?.source !== 'face' || view.layout !== 'clean') return null
+  return sourceToFrame(main, face, t)
+}
+
+/** Dragging the video by (dx, dy) output px in manual crop: the new crop centre (relative, clamped). */
+export function dragToManual(view: ClipCompositionView, dx: number, dy: number): { manual_x: number; manual_y: number } {
+  const main = view.geometry?.main
+  const clamp = (v: number) => Math.min(Math.max(v, 0), 1)
+  if (!main) return { manual_x: view.clip.manual_x, manual_y: view.clip.manual_y ?? 0.5 }
+  // moving the picture right shows what was left of it: the window moves the other way
+  return {
+    manual_x: clamp(view.clip.manual_x - (dx / main.fg.w) * main.window_w),
+    manual_y: clamp((view.clip.manual_y ?? 0.5) - (dy / main.fg.h) * main.window_h),
   }
-  const left = Math.min(Math.max(cx * sw - cw / 2, 0), sw - cw)
-  const top = Math.min(Math.max(cy * sh - ch / 2, 0), sh - ch)
-  const s = W / cw
-  return { x: (face.x * sw - left) * s, y: (face.y * sh - top) * s, w: face.w * sw * s, h: face.h * sh * s }
+}
+
+/** Mouse wheel over the preview: manual zoom 1..3 (wheel up = closer). */
+export function wheelZoom(zoom: number, deltaY: number): number {
+  return Math.round(Math.min(Math.max(zoom * (deltaY < 0 ? 1.1 : 1 / 1.1), 1), 3) * 100) / 100
+}
+
+/** Webcam rectangle drawn on the source frame (px of the shown image) -> relative region, min size, inside. */
+export function drawnRegion(x0: number, y0: number, x1: number, y1: number, w: number, h: number): Rect | null {
+  const left = Math.max(0, Math.min(x0, x1)) / w
+  const top = Math.max(0, Math.min(y0, y1)) / h
+  const right = Math.min(w, Math.max(x0, x1)) / w
+  const bottom = Math.min(h, Math.max(y0, y1)) / h
+  if (right - left < 0.03 || bottom - top < 0.03) return null
+  return { x: left, y: top, w: right - left, h: bottom - top }
+}
+
+/** The banner file this clip really shows (removed for the clip -> none; own -> batch). Mirrors CompositionService.banner_name. */
+export function bannerAssetOf(view: ClipCompositionView): string | null {
+  if (view.clip.banner_off) return null
+  return view.clip.banner_asset ?? view.batch.banner_asset ?? null
+}
+
+/** The clip's banner comes from the batch, i.e. it is in every clip: removing asks «only this clip / all clips». */
+export function bannerIsShared(view: ClipCompositionView): boolean {
+  return !view.clip.banner_off && !view.clip.banner_asset && Boolean(view.batch.banner_asset)
 }

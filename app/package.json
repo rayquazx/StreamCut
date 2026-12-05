@@ -1,7 +1,9 @@
 {
   "name": "@streamcut/app",
   "productName": "StreamCut",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.3",
+  "description": "StreamCut — клипы из стримов",
+  "author": "StreamCut",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",
@@ -16,6 +18,7 @@
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@streamcut/shared": "*",
+    "electron-updater": "6.8.12",
     "jassub": "2.5.35",
     "i18next": "^27.2.9",
     "lucide-react": "^1.80.0",

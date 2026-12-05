@@ -1,8 +1,10 @@
-"""Local ML models: catalog, resumable download with progress, install checks.
+"""Local ML models: catalog, resumable download with progress, integrity checks.
 
-Models live in <data dir>/models (Windows: %APPDATA%/StreamCut/models,
-macOS: ~/Library/Application Support/StreamCut/models), override with
-STREAMCUT_MODELS_DIR. Nothing is downloaded until an analysis needs it.
+Downloads go to %LOCALAPPDATA%/StreamCut/models on Windows (large machine-local files do not
+belong in the roaming profile), <data dir>/models elsewhere; override with STREAMCUT_MODELS_DIR.
+Read-only copies: the installer's folder (STREAMCUT_BUNDLED_MODELS_DIR) and, on Windows, the
+2.0.0-beta.1 location %APPDATA%/StreamCut/models. Every file is pinned (fixed revision URL) and
+checked against its sha256; a corrupt file is deleted so the next attempt downloads it again.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import os
 import shutil
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -25,52 +28,70 @@ from ..media.ffmpeg import Cancelled
 
 log = logging.getLogger(__name__)
 
-HF = "https://huggingface.co/{repo}/resolve/main/{file}"
+HF = "https://huggingface.co/{repo}/resolve/{rev}/{file}"
 ProgressCb = Callable[[int, int | None], None]  # downloaded, total
 
 
 @dataclass(frozen=True)
 class ModelSpec:
     id: str
-    kind: str  # whisper | events | sentiment
+    kind: str  # whisper | events | sentiment | faces
     approx_bytes: int
-    files: tuple[tuple[str, str], ...]  # (url, relative destination)
-    sha256: str | None = None  # for single-archive downloads
-    archive: bool = False
+    files: tuple[tuple[str, str, str], ...]  # (url, relative destination, sha256)
+    archive: bool = False  # single zip: checked, then unpacked into the folder
 
 
-def _hf(repo: str, *files: str) -> tuple[tuple[str, str], ...]:
-    return tuple((HF.format(repo=repo, file=f), f.split("/")[-1]) for f in files)
+def _hf(repo: str, rev: str, *files: tuple[str, str]) -> tuple[tuple[str, str, str], ...]:
+    """Hugging Face files at a fixed revision: (path in repo, sha256)."""
+    return tuple((HF.format(repo=repo, rev=rev, file=f), f.split("/")[-1], sha) for f, sha in files)
 
+
+_WHISPER_VOCAB = ("vocabulary.txt", "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913")
+_WHISPER_TOKENIZER = ("tokenizer.json", "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab")
 
 CATALOG: dict[str, ModelSpec] = {
     "whisper-small": ModelSpec(
         "whisper-small", "whisper", 486_000_000,
-        _hf("Systran/faster-whisper-small", "config.json", "tokenizer.json", "vocabulary.txt", "model.bin"),
+        _hf(
+            "Systran/faster-whisper-small", "536b0662742c02347bc0e980a01041f333bce120",
+            ("config.json", "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"),
+            _WHISPER_TOKENIZER, _WHISPER_VOCAB,
+            ("model.bin", "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"),
+        ),
     ),
     "whisper-medium": ModelSpec(
         "whisper-medium", "whisper", 1_530_000_000,
-        _hf("Systran/faster-whisper-medium", "config.json", "tokenizer.json", "vocabulary.txt", "model.bin"),
+        _hf(
+            "Systran/faster-whisper-medium", "08e178d48790749d25932bbc082711ddcfdfbc4f",
+            ("config.json", "3622a2ddc41ec0e0fd4e68c13c6830f03b90c38d89aaad184de02c8c642cf807"),
+            _WHISPER_TOKENIZER, _WHISPER_VOCAB,
+            ("model.bin", "9b45e1009dcc4ab601eff815b61d80e60ce3fd8c74c1a14f4a282258286b51ae"),
+        ),
     ),
     "yamnet": ModelSpec(
         "yamnet", "events", 13_900_000,
-        (("https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/yamnet/releases/v0.67.0/yamnet-onnx-float.zip", "yamnet.zip"),),
-        sha256="d98487ee0b33a51cf33f93ca1514338db10b4fed70293ad373f058ffd3698cbf",
+        (("https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/yamnet/releases/v0.67.0/yamnet-onnx-float.zip",
+          "yamnet.zip", "d98487ee0b33a51cf33f93ca1514338db10b4fed70293ad373f058ffd3698cbf"),),
         archive=True,
     ),
     "yunet": ModelSpec(
         "yunet", "faces", 232_589,
-        (("https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx", "yunet.onnx"),),
-        sha256="8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+        (("https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+          "yunet.onnx", "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"),),
     ),
     "sentiment": ModelSpec(
         "sentiment", "sentiment", 140_000_000,
         _hf(
-            "Xenova/distilbert-base-multilingual-cased-sentiments-student",
-            "config.json", "tokenizer.json", "onnx/model_int8.onnx",
+            "Xenova/distilbert-base-multilingual-cased-sentiments-student", "9d9ac661fd7b0b48535a1fc99b20ae6947629e65",
+            ("config.json", "89c0158e3725d30d852258638c64057228ff93d676f2c3e22ac20025a89653c7"),
+            ("tokenizer.json", "a4a4fa4b10a2a40361529954532f10257fda53cb22177554a862bcc661b7e4d8"),
+            ("onnx/model_int8.onnx", "9570fdd726d952dbaf559ba0b9f38a523554f08a8038d62d9263a90dcbb3cd3e"),
         ),
     ),
 }
+
+# Small enough to ship inside the installer (< 200 MB); whisper is downloaded on first launch.
+BUNDLED_MODELS = ("sentiment", "yamnet", "yunet")
 
 DONE_MARKER = ".complete"
 
@@ -87,8 +108,22 @@ def data_dir() -> Path:
 
 
 def models_dir() -> Path:
+    """Where downloads go."""
     env = os.environ.get("STREAMCUT_MODELS_DIR")
-    return Path(env) if env else data_dir() / "models"
+    if env:
+        return Path(env)
+    if sys.platform == "win32" and not os.environ.get("STREAMCUT_DATA_DIR"):
+        local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(local) / "StreamCut" / "models"
+    return data_dir() / "models"
+
+
+def legacy_dir() -> Path | None:
+    """2.0.0-beta.1 kept downloads in %APPDATA%/StreamCut/models: still used, never written."""
+    if sys.platform != "win32" or os.environ.get("STREAMCUT_MODELS_DIR") or os.environ.get("STREAMCUT_DATA_DIR"):
+        return None
+    legacy = data_dir() / "models"
+    return None if legacy == models_dir() else legacy
 
 
 def bundled_dir() -> Path | None:
@@ -102,11 +137,46 @@ def _user_path(model_id: str) -> Path:
 
 
 def model_path(model_id: str) -> Path:
-    """The installer's copy if it is complete, else the user's download folder."""
-    bundled = bundled_dir()
-    if bundled is not None and (bundled / model_id / DONE_MARKER).is_file():
-        return bundled / model_id
-    return _user_path(model_id)
+    """First complete copy: installer folder, downloads, beta.1 folder; else the download folder."""
+    user = _user_path(model_id)
+    for root in (bundled_dir(), None, legacy_dir()):
+        folder = user if root is None else root / model_id
+        if (folder / DONE_MARKER).is_file():
+            return folder
+    return user
+
+
+class TransferMeter:
+    """Smoothed download speed and time left (bytes since the start of this attempt, so a resume
+    does not count the bytes already on disk as instant speed)."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic, window_s: float = 1.0) -> None:
+        self._clock = clock
+        self._window = window_s
+        self._last: tuple[float, int] | None = None
+        self.speed: float | None = None
+
+    def update(self, done: int, total: int | None) -> tuple[float | None, float | None]:
+        now = self._clock()
+        if self._last is None:
+            self._last = (now, done)
+        else:
+            t0, d0 = self._last
+            if now - t0 >= self._window:
+                current = (done - d0) / (now - t0)
+                self.speed = current if self.speed is None else 0.7 * self.speed + 0.3 * current
+                self._last = (now, done)
+        eta = (total - done) / self.speed if self.speed and total and total > done else None
+        return self.speed, eta
+
+
+def file_sha256(path: Path) -> str:
+    """Streaming hash: a 1.5 GB model must not be read into memory."""
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while chunk := fh.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def is_installed(model_id: str) -> bool:
@@ -158,33 +228,30 @@ def ensure_model(model_id: str, cancel: threading.Event, on_progress: ProgressCb
     finished = 0
     log.info("downloading model %s -> %s", model_id, folder)
     try:
-        for url, name in spec.files:
+        for url, name, sha in spec.files:
             dst = folder / name
-            if dst.is_file():
-                finished += dst.stat().st_size
-                continue
+            if not dst.is_file():
 
-            def chunk(done: int, total: int | None, base: int = finished) -> None:
-                if on_progress:
-                    on_progress(base + done, max(spec.approx_bytes, base + (total or 0)))
+                def chunk(done: int, total: int | None, base: int = finished) -> None:
+                    if on_progress:
+                        on_progress(base + done, max(spec.approx_bytes, base + (total or 0)))
 
-            _download(url, dst, cancel, chunk)
+                _download(url, dst, cancel, chunk)
+            # every file, also one left from an earlier run: a broken resume must not be marked complete
+            if file_sha256(dst) != sha:
+                dst.unlink(missing_ok=True)
+                log.warning("model %s: checksum mismatch for %s, deleted", model_id, name)
+                raise EngineError(
+                    "model_corrupt", f"Checksum mismatch for {model_id}/{name}", 503, params={"model": model_id},
+                )
             finished += dst.stat().st_size
     except (urllib.error.URLError, OSError) as exc:
         if isinstance(exc, Cancelled):
             raise
         raise EngineError("model_download_failed", f"Cannot download {model_id}: {exc}", 503, params={"model": model_id}) from exc
 
-    if spec.sha256 and not spec.archive:
-        single = folder / spec.files[0][1]
-        if hashlib.sha256(single.read_bytes()).hexdigest() != spec.sha256:
-            single.unlink(missing_ok=True)
-            raise EngineError("model_download_failed", f"Checksum mismatch for {model_id}", 503, params={"model": model_id})
     if spec.archive:
         archive = folder / spec.files[0][1]
-        if spec.sha256 and hashlib.sha256(archive.read_bytes()).hexdigest() != spec.sha256:
-            archive.unlink(missing_ok=True)
-            raise EngineError("model_download_failed", f"Checksum mismatch for {model_id}", 503, params={"model": model_id})
         with zipfile.ZipFile(archive) as zf:
             for member in zf.infolist():
                 name = Path(member.filename).name

@@ -15,8 +15,24 @@ export interface EngineStatus {
   restarts: number
 }
 
+/** Auto-update (installed Windows app, electron-updater + GitHub Releases). */
+export type UpdateState =
+  | { state: 'idle' }
+  | { state: 'available'; version: string }
+  | { state: 'downloading'; version: string; percent: number; bytesPerSecond: number; transferred: number; total: number }
+  | { state: 'installing'; version: string }
+  | { state: 'error'; version: string | null; message: string }
+
 export interface StreamcutBridge {
   platform: string
+  updates: {
+    get(): Promise<UpdateState>
+    /** Download the new version, then quit, install and start it again. */
+    install(): Promise<void>
+    /** Hide the notice until the next launch. */
+    dismiss(): Promise<void>
+    onState(cb: (state: UpdateState) => void): () => void
+  }
   engine: {
     getStatus(): Promise<EngineStatus>
     restart(): Promise<void>
@@ -37,6 +53,8 @@ export interface StreamcutBridge {
   getPathForFile(file: File): string
   /** Open a folder (or reveal a file) in Explorer / Finder. */
   showInFolder(path: string): Promise<void>
+  /** Zip logs + versions + system info (personal data removed) to the Desktop; resolves to its path. */
+  createReport(): Promise<string>
 }
 
 export const IPC = {
@@ -50,4 +68,9 @@ export const IPC = {
   openNotices: 'shell:open-notices',
   readClipboard: 'clipboard:read-text',
   showInFolder: 'shell:show-in-folder',
+  createReport: 'report:create',
+  updateGet: 'update:get',
+  updateInstall: 'update:install',
+  updateDismiss: 'update:dismiss',
+  updateState: 'update:state',
 } as const

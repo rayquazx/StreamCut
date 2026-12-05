@@ -1,6 +1,6 @@
 // Composition screen state: batch settings, the active clip's view, debounced saves.
 import { create } from 'zustand'
-import type { Background, BatchComposition, ClipComposition, ClipCompositionView, Moment, OverlayBox } from '@streamcut/shared'
+import type { BannerSnapshot, LibraryBanner, Background, BatchComposition, ClipComposition, ClipCompositionView, Moment, OverlayBox } from '@streamcut/shared'
 import { toUiError, type UiError } from '../lib/errors'
 import type { OverlayName } from '../lib/composition'
 import { useEngineStore } from './engine'
@@ -9,10 +9,23 @@ import { useProjectStore } from './project'
 
 export const SAVE_DELAY_MS = 300
 
+/** One banner removal: enough to undo (snapshot) and to redo (scope + clip). */
+export interface BannerAction {
+  scope: 'clip' | 'all'
+  momentId: string
+  snapshot: BannerSnapshot
+}
+
 interface CompositionStore {
   projectId: string | null
   momentId: string | null
   view: ClipCompositionView | null
+  /**
+   * previewVersion() of the last view the engine confirmed. The preview frame URL is keyed by it,
+   * not by the optimistic `view`: a frame requested before the debounced save would be rendered
+   * from the old settings and then cached by Chromium under the new URL (stale layout / fit mode).
+   */
+  savedPreview: string
   backgrounds: Background[]
   overlay: OverlayName
   t: number
@@ -31,7 +44,26 @@ interface CompositionStore {
   updateClip(patch: Partial<ClipComposition>): void
   setOverlayBox(name: OverlayName, box: OverlayBox): void
   autocrop(): Promise<void>
+  /** Canvas shows the original frame with the crop window ('crop') or for drawing the webcam ('webcam'). */
+  sourceMode: 'off' | 'crop' | 'webcam'
+  setSourceMode(mode: 'off' | 'crop' | 'webcam'): void
+  /** Copy this clip's layout / crop / fit / PiP / webcam settings to every selected clip. */
+  applyToAll(): Promise<void>
+  appliedToAll: boolean
   uploadBanner(path: string, forClip: boolean): Promise<void>
+  /** «Удалить баннер?» is open (from the panel, the Delete key or the canvas context menu). */
+  bannerConfirm: boolean
+  setBannerConfirm(open: boolean): void
+  removeBanner(scope: 'clip' | 'all'): Promise<void>
+  /** Banner removals that can be undone (Ctrl+Z) / redone (Ctrl+Y, Ctrl+Shift+Z); newest last. */
+  bannerHistory: { undo: BannerAction[]; redo: BannerAction[] }
+  undoBannerRemoval(): Promise<void>
+  redoBannerRemoval(): Promise<void>
+  /** The project's banner library. */
+  library: LibraryBanner[]
+  loadLibrary(): Promise<void>
+  deleteFromLibrary(name: string): Promise<void>
+  useFromLibrary(name: string, forClip: boolean): Promise<void>
   addBackground(path: string): Promise<void>
   flush(): Promise<void>
 }
@@ -68,6 +100,24 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
     }
   }
 
+  /** Remove the banner (scope) from a clip; returns the history entry or null on error. */
+  async function doRemove(scope: 'clip' | 'all', momentId: string): Promise<BannerAction | null> {
+    const c = client()
+    const projectId = get().projectId
+    if (!c || !projectId) return null
+    await get().flush() // a pending clip save must not write the old banner back afterwards
+    try {
+      const res = await c.removeClipBanner(projectId, momentId, scope)
+      if (get().momentId === momentId) set({ view: res.view, savedPreview: previewVersion(res.view) })
+      set({ bannerWarning: null, error: null })
+      void get().loadLibrary()
+      return { scope, momentId, snapshot: res.undo }
+    } catch (err) {
+      set({ error: toUiError(err) })
+      return null
+    }
+  }
+
   async function saveBatch(): Promise<void> {
     const c = client()
     const pid = get().projectId
@@ -78,7 +128,10 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
     try {
       await c.putComposition(pid, batch)
       const mid = get().momentId
-      if (mid) set({ view: await c.getClipComposition(pid, mid), error: null }) // new zones / warnings
+      if (mid) {
+        const view = await c.getClipComposition(pid, mid) // new zones / warnings
+        if (get().momentId === mid) set({ view, savedPreview: previewVersion(view), error: null })
+      }
       await refreshAss()
     } catch (err) {
       set({ error: toUiError(err) })
@@ -96,9 +149,12 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
     try {
       const view = await c.putClipComposition(job.projectId, job.momentId, job.clip)
       // ignore stale answers after switching clips; keep local overlay edits made meanwhile
-      if (get().momentId === job.momentId && !pendingClip) {
-        set({ view, error: null })
-        await refreshAss()
+      if (get().momentId === job.momentId) {
+        set({ savedPreview: previewVersion(view) }) // the engine now renders these settings
+        if (!pendingClip) {
+          set({ view, error: null })
+          await refreshAss()
+        }
       }
     } catch (err) {
       set({ error: toUiError(err) })
@@ -111,6 +167,12 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
     projectId: null,
     momentId: null,
     view: null,
+    savedPreview: '',
+    sourceMode: 'off',
+    bannerConfirm: false,
+    bannerHistory: { undo: [], redo: [] },
+    library: [],
+    appliedToAll: false,
     backgrounds: [],
     overlay: 'subtitles',
     t: 0,
@@ -132,7 +194,7 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
       try {
         const [view, backgrounds] = await Promise.all([mid ? c.getClipComposition(pid, mid) : Promise.resolve(null), c.listBackgrounds()])
         if (get().momentId === mid) {
-          set({ view, backgrounds, t: 0 })
+          set({ view, savedPreview: previewVersion(view), backgrounds, t: 0 })
           await refreshAss()
         }
       } catch (err) {
@@ -172,13 +234,104 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
 
     setOverlayBox: (name, box) => get().updateClip({ [name]: box } as Partial<ClipComposition>),
 
+    setSourceMode: (sourceMode) => set({ sourceMode }),
+
+    setBannerConfirm: (bannerConfirm) => set({ bannerConfirm }),
+
+    removeBanner: async (scope) => {
+      const { projectId, momentId } = get()
+      set({ bannerConfirm: false })
+      if (!projectId || !momentId) return
+      const ok = await doRemove(scope, momentId)
+      if (ok) set((st) => ({ bannerHistory: { undo: [...st.bannerHistory.undo, ok], redo: [] } }))
+    },
+
+    undoBannerRemoval: async () => {
+      const c = client()
+      const { projectId, momentId, bannerHistory } = get()
+      const action = bannerHistory.undo[bannerHistory.undo.length - 1]
+      if (!c || !projectId || !momentId || !action) return
+      await get().flush()
+      try {
+        const view = await c.restoreClipBanner(projectId, action.momentId, action.snapshot)
+        if (action.momentId === momentId) set({ view, savedPreview: previewVersion(view) })
+        else await get().load(momentId)
+        set((st) => ({ error: null, bannerHistory: { undo: st.bannerHistory.undo.slice(0, -1), redo: [...st.bannerHistory.redo, action] } }))
+        void get().loadLibrary()
+      } catch (err) {
+        set({ error: toUiError(err) })
+      }
+    },
+
+    redoBannerRemoval: async () => {
+      const { bannerHistory } = get()
+      const action = bannerHistory.redo[bannerHistory.redo.length - 1]
+      if (!action) return
+      const again = await doRemove(action.scope, action.momentId)
+      if (again) set((st) => ({ bannerHistory: { undo: [...st.bannerHistory.undo, again], redo: st.bannerHistory.redo.slice(0, -1) } }))
+    },
+
+    loadLibrary: async () => {
+      const c = client()
+      const { projectId } = get()
+      if (!c || !projectId) return
+      try {
+        set({ library: await c.listBanners(projectId) })
+      } catch {
+        set({ library: [] })
+      }
+    },
+
+    deleteFromLibrary: async (name) => {
+      const c = client()
+      const { projectId } = get()
+      if (!c || !projectId) return
+      try {
+        const library = await c.deleteLibraryBanner(projectId, name)
+        // removals that would need this file can no longer be undone
+        const keep = (a: BannerAction) => a.snapshot.batch_asset !== name && !Object.values(a.snapshot.clips ?? {}).some((cs) => cs.banner_asset === name)
+        set((st) => ({ library, error: null, bannerHistory: { undo: st.bannerHistory.undo.filter(keep), redo: st.bannerHistory.redo.filter(keep) } }))
+      } catch (err) {
+        set({ error: toUiError(err) })
+      }
+    },
+
+    useFromLibrary: async (name, forClip) => {
+      const c = client()
+      const { projectId, momentId } = get()
+      if (!c || !projectId) return
+      await get().flush()
+      try {
+        await c.useLibraryBanner(projectId, name, forClip ? (momentId ?? undefined) : undefined)
+        await get().load(momentId)
+        void get().loadLibrary()
+      } catch (err) {
+        set({ error: toUiError(err) })
+      }
+    },
+
+    applyToAll: async () => {
+      const c = client()
+      const { projectId, momentId } = get()
+      if (!c || !projectId || !momentId) return
+      await get().flush()
+      try {
+        const view = await c.applyClipCompositionToAll(projectId, momentId)
+        set({ view, savedPreview: previewVersion(view), appliedToAll: true, error: null })
+        setTimeout(() => set({ appliedToAll: false }), 2500)
+      } catch (err) {
+        set({ error: toUiError(err) })
+      }
+    },
+
     autocrop: async () => {
       const c = client()
       const { projectId, momentId } = get()
       if (!c || !projectId || !momentId) return
       set({ loading: true })
       try {
-        set({ view: await c.autocropClip(projectId, momentId), error: null })
+        const view = await c.autocropClip(projectId, momentId)
+        set({ view, savedPreview: previewVersion(view), error: null })
       } catch (err) {
         set({ error: toUiError(err) })
       } finally {
@@ -194,6 +347,7 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
         await get().flush()
         const info = await c.uploadBanner(projectId, path, forClip ? (momentId ?? undefined) : undefined)
         set({ bannerWarning: info.warning ?? null })
+        void get().loadLibrary()
         await get().load(momentId)
       } catch (err) {
         set({ error: toUiError(err) })

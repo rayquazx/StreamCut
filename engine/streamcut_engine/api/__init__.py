@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
-from typing import Any
+from typing import Any, Literal
 
 from pathlib import Path
 
@@ -44,6 +44,9 @@ from ..schemas import (
     AssetUpload,
     Background,
     BannerInfo,
+    BannerRemoval,
+    BannerSnapshot,
+    LibraryBanner,
     BatchComposition,
     ClipComposition,
     ClipCompositionView,
@@ -280,6 +283,27 @@ async def put_clip_composition(project_id: str, moment_id: str, body: ClipCompos
     return await service.view(project_id, moment_id)
 
 
+@router.post("/projects/{project_id}/clips/{moment_id}/composition/apply-all", response_model=ClipCompositionView,
+             operation_id="applyClipCompositionToAll")
+async def apply_clip_composition_to_all(project_id: str, moment_id: str, request: Request) -> ClipCompositionView:
+    """Copy this clip's layout / crop / fit / PiP / webcam settings to every selected clip (overlays stay per clip)."""
+    service = _composition(request)
+    service.apply_to_all(project_id, moment_id)
+    return await service.view(project_id, moment_id)
+
+
+@router.get(
+    "/projects/{project_id}/clips/{moment_id}/source-frame",
+    response_class=FileResponse,
+    responses={200: {"content": {"image/jpeg": {}}}},
+    operation_id="getClipSourceFrame",
+)
+async def get_clip_source_frame(project_id: str, moment_id: str, request: Request, t: float = 0.0) -> FileResponse:
+    """The original frame at clip time t, in display proportions (SAR and rotation applied), 960 px wide."""
+    path = await _composition(request).source_frame(project_id, moment_id, max(t, 0.0))
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
 @router.post("/projects/{project_id}/clips/{moment_id}/autocrop", response_model=ClipCompositionView,
              operation_id="autocropClip")
 async def autocrop_clip(project_id: str, moment_id: str, request: Request) -> ClipCompositionView:
@@ -321,6 +345,45 @@ async def add_background(body: AssetUpload) -> Background:
 async def get_background_thumb(background_id: str) -> FileResponse:
     path = await run_in_thread(lambda c: comp_assets.thumbnail(background_id, c))
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
+
+@router.delete("/projects/{project_id}/clips/{moment_id}/banner", response_model=BannerRemoval, operation_id="removeClipBanner")
+async def remove_clip_banner(project_id: str, moment_id: str, request: Request,
+                             scope: Literal["clip", "all"] = "clip") -> BannerRemoval:
+    """Remove the banner from this clip or from every clip; files stay in the banner library. `undo` restores it."""
+    service = _composition(request)
+    snap, unused = await run_in_thread(lambda _: service.remove_banner(project_id, moment_id, scope))
+    return BannerRemoval(view=await service.view(project_id, moment_id), undo=snap, unused_files=unused)
+
+
+@router.post("/projects/{project_id}/clips/{moment_id}/banner/restore", response_model=ClipCompositionView,
+             operation_id="restoreClipBanner")
+async def restore_clip_banner(project_id: str, moment_id: str, body: BannerSnapshot, request: Request) -> ClipCompositionView:
+    """Undo a banner removal (the `undo` snapshot it returned)."""
+    service = _composition(request)
+    await run_in_thread(lambda _: service.restore_banner(project_id, body))
+    return await service.view(project_id, moment_id)
+
+
+@router.get("/projects/{project_id}/banners", response_model=list[LibraryBanner], operation_id="listBanners")
+async def list_banners(project_id: str, request: Request) -> list[LibraryBanner]:
+    """The project's banner library with how often each file is used."""
+    service = _composition(request)
+    return await run_in_thread(lambda _: service.banner_library(project_id))
+
+
+@router.delete("/projects/{project_id}/banners/{name}", response_model=list[LibraryBanner], operation_id="deleteLibraryBanner")
+async def delete_library_banner(project_id: str, name: str, request: Request) -> list[LibraryBanner]:
+    """Delete a banner file from the library (refused while a clip or the batch uses it)."""
+    service = _composition(request)
+    return await run_in_thread(lambda _: service.delete_library_banner(project_id, name))
+
+
+@router.post("/projects/{project_id}/banners/{name}/use", response_model=BannerInfo, operation_id="useLibraryBanner")
+async def use_library_banner(project_id: str, name: str, request: Request, moment_id: str | None = None) -> BannerInfo:
+    """Use a library banner again: for one clip (moment_id) or for the whole batch."""
+    service = _composition(request)
+    return await run_in_thread(lambda _: service.use_library_banner(project_id, name, moment_id))
 
 
 @router.post("/projects/{project_id}/banner", response_model=BannerInfo, operation_id="uploadBanner")
@@ -560,7 +623,7 @@ async def list_models() -> list[ModelInfo]:
 @router.post("/models/{model_id}/download", response_model=TaskInfo, operation_id="downloadModel")
 async def download_model(model_id: str, request: Request) -> TaskInfo:
     """Fetch a model ahead of time (e.g. whisper-medium) with byte progress."""
-    from ..models import CATALOG, ensure_model
+    from ..models import CATALOG, TransferMeter, ensure_model
     from ..schemas import TaskTransfer
     from ..tasks import ThreadProgress
 
@@ -575,9 +638,12 @@ async def download_model(model_id: str, request: Request) -> TaskInfo:
     async def job(progress) -> None:
         tp = ThreadProgress(progress)
         progress(0.0, stage="models")
+        meter = TransferMeter()
 
         def cb(done: int, total: int | None) -> None:
-            tp(done / total if total else 0.0, stage="models", transfer=TaskTransfer(downloaded_bytes=done, total_bytes=total))
+            speed, eta = meter.update(done, total)
+            tp(done / total if total else 0.0, stage="models",
+               transfer=TaskTransfer(downloaded_bytes=done, total_bytes=total, speed_bps=speed, eta_s=eta))
 
         await run_in_thread(lambda cancel: ensure_model(model_id, cancel, cb))
 

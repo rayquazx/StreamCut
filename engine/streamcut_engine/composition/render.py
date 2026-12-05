@@ -1,8 +1,8 @@
-"""Layout geometry and the ffmpeg filter graph (crop / scale / overlay / stack).
+"""The ffmpeg filter graph (crop / scale / overlay / stack) built from geometry.plan().
 
-One builder serves both the single-frame preview and the clip render, so the
-preview shows exactly what the render produces, subtitles included (ASS burned
-by libass; the editor draws the same ASS with JASSUB).
+One builder serves the single-frame preview, the editor proxy and the export. Previews are the
+full-size frame scaled down at the very end (`RenderSpec.scale_to`), so they match the export
+pixel for pixel, subtitles included (ASS burned by libass; the editor draws the same ASS with JASSUB).
 """
 
 from __future__ import annotations
@@ -16,15 +16,13 @@ from pathlib import Path
 from ..errors import EngineError
 from ..media.ffmpeg import _run_ffmpeg
 from ..media.tools import NO_WINDOW, require_tool
-from ..schemas import ClipComposition, CropPoint, CropTrack, FillMode, LayoutKind, OverlayBox, RelRect
+from ..schemas import ClipComposition, CropTrack, LayoutKind, OverlayBox
+from . import geometry as geo
+from .geometry import SCALE_FLAGS, even
 
 
-# Bump when the filter graph changes: cached preview frames are keyed by it.
-GRAPH_VERSION = 3
-
-
-def even(v: float) -> int:
-    return max(2, int(round(v / 2)) * 2)
+# Bump when the filter graph changes: cached preview frames and proxies are keyed by it.
+GRAPH_VERSION = 4
 
 
 @dataclass
@@ -39,9 +37,9 @@ class RenderSpec:
     video: Path
     start: float
     end: float
-    src_w: int
+    src_w: int  # decoded (auto-rotated) frame size, see geometry.SourceGeom
     src_h: int
-    out_w: int
+    out_w: int  # the output frame (always computed at this size)
     out_h: int
     layout: LayoutKind
     clip: ClipComposition
@@ -55,6 +53,16 @@ class RenderSpec:
     segments: list[tuple[float, float]] | None = None  # kept parts, seconds from `start` (cuts)
     banner_range: tuple[float, float] | None = None  # output seconds
     has_audio: bool = True
+    sar: float = 1.0  # pixel aspect of the decoded source frame
+    scale_to: tuple[int, int] | None = None  # previews / proxy: the full frame scaled down at the end
+    source_fps: float | None = None  # the export never exceeds it (no duplicated frames)
+
+    @property
+    def source(self) -> geo.SourceGeom:
+        return geo.SourceGeom(self.src_w, self.src_h, self.sar)
+
+    def plan(self) -> geo.Plan:
+        return geo.plan(self.source, self.out_w, self.out_h, self.layout, self.clip, self.track)
 
     @property
     def duration(self) -> float:
@@ -85,70 +93,35 @@ def filter_path(path: Path) -> str:
     return "'" + p.replace("'", "'\\''").replace(":", "\\:") + "'"
 
 
-# --- geometry -----------------------------------------------------------------
+# --- graph pieces from the geometry plan -------------------------------------------------
 
 
-def crop_size(src_w: int, src_h: int, aspect: float) -> tuple[int, int]:
-    """Largest crop of the source with the given aspect (w / h)."""
-    if src_w / src_h > aspect:
-        return even(src_h * aspect), even(src_h)
-    return even(src_w), even(src_w / aspect)
-
-
-def _lerp_expr(points: list[tuple[float, float]], offset: float) -> str:
-    """Piecewise-linear function of the frame time as an ffmpeg expression."""
+def _lerp_expr(points: tuple[tuple[float, float], ...], offset: float) -> str:
+    """Piecewise-linear function of the frame time as an ffmpeg expression, rounded down to even px."""
     tv = f"(t+{offset:.3f})" if offset else "t"
-    if len(points) == 1:
-        return f"{points[0][1]:.2f}"
     expr = f"{points[-1][1]:.2f}"
     for (t0, v0), (t1, v1) in reversed(list(zip(points, points[1:]))):
         slope = (v1 - v0) / max(t1 - t0, 1e-6)
         expr = f"if(lt({tv},{t1:.3f}),{v0:.2f}+{slope:.4f}*({tv}-{t0:.3f}),{expr})"
-    return f"if(lt({tv},{points[0][0]:.3f}),{points[0][1]:.2f},{expr})"
+    expr = f"if(lt({tv},{points[0][0]:.3f}),{points[0][1]:.2f},{expr})"
+    return f"2*trunc(({expr})/2)"
 
 
-def crop_edges(spec: RenderSpec, cw: int, ch: int) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
-    """Left/top edge of the crop window over time (t, px), centred on the face track and clamped."""
-    pts: list[CropPoint]
-    mode = spec.clip.crop_mode.value
-    if mode == "face" and spec.track is not None and spec.track.source == "face":
-        pts = spec.track.points
-    elif mode == "manual":
-        pts = [CropPoint(t=0, cx=spec.clip.manual_x, cy=0.5)]
-    else:
-        pts = [CropPoint(t=0, cx=0.5, cy=0.5)]
-    xs = [(p.t, min(max(p.cx * spec.src_w - cw / 2, 0.0), float(spec.src_w - cw))) for p in pts]
-    ys = [(p.t, min(max(p.cy * spec.src_h - ch / 2, 0.0), float(spec.src_h - ch))) for p in pts]
-    return xs, ys
-
-
-def crop_position(spec: RenderSpec, cw: int, ch: int, offset: float) -> tuple[str, str]:
-    """x/y ffmpeg expressions for a crop window following the face track (or centre / manual)."""
-    xs, ys = crop_edges(spec, cw, ch)
-    x = _lerp_expr(xs, offset) if spec.src_w > cw else "0"
-    y = _lerp_expr(ys, offset) if spec.src_h > ch else "0"
+def window_xy(win: geo.Window, offset: float) -> tuple[str, str]:
+    """crop x/y for a window: even integers when static, time expressions when it follows the face."""
+    x = str(int(win.xs[0][1])) if len(win.xs) == 1 else f"'{_lerp_expr(win.xs, offset)}'"
+    y = str(int(win.ys[0][1])) if len(win.ys) == 1 else f"'{_lerp_expr(win.ys, offset)}'"
     return x, y
 
 
-def region_px(region: RelRect, src_w: int, src_h: int, aspect: float) -> tuple[int, int, int, int]:
-    """Expand a relative region around its centre to the target aspect, inside the frame."""
-    cx, cy = (region.x + region.w / 2) * src_w, (region.y + region.h / 2) * src_h
-    w, h = region.w * src_w, region.h * src_h
-    if w / h > aspect:
-        h = w / aspect
-    else:
-        w = h * aspect
-    scale = min(1.0, src_w / w, src_h / h)
-    w, h = even(w * scale), even(h * scale)
-    x = int(min(max(cx - w / 2, 0), src_w - w))
-    y = int(min(max(cy - h / 2, 0), src_h - h))
-    return w, h, x, y
-
-
-def facecam_region(spec: RenderSpec) -> RelRect | None:
-    if spec.clip.second.region is not None:
-        return spec.clip.second.region
-    return spec.track.facecam if spec.track else None
+def view_chain(src: str, view: geo.View, offset: float, label: str) -> str:
+    """crop (source px) -> scale to the view's foreground (lanczos) [-> unsharp] -> setsar=1."""
+    win = view.window
+    x, y = window_xy(win, offset)
+    chain = f"[{src}]crop={win.w}:{win.h}:x={x}:y={y},scale={view.fg.w}:{view.fg.h}:flags={SCALE_FLAGS}"
+    if view.sharpen:
+        chain += ",unsharp=5:5:0.6:5:5:0.0"
+    return chain + f",setsar=1[{label}]"
 
 
 def overlay_px(box: OverlayBox, out_w: int, out_h: int) -> tuple[int, int, int]:
@@ -196,74 +169,75 @@ def build_graph(
         next_input += 1
         return next_input - 1
 
-    def background(w: int, h: int, label: str, src: str) -> None:
+    plan = spec.plan()
+    source = spec.source
+    main = plan.main
+    blur_bg = main.needs_background and (
+        spec.background.kind == "blur" or (spec.background.kind in ("image", "video") and spec.background.path is None))
+    face_from_source = plan.face is not None and not (plan.face_from_file and spec.second_video is not None)
+    # copies of the source the graph needs: main view (+ its blurred background) (+ webcam view)
+    labels = ["v_main"] + (["v_bg"] if blur_bg else []) + (["v_face"] if face_from_source else [])
+    if len(labels) > 1:
+        parts.append(f"[{src}]split={len(labels)}" + "".join(f"[{lb}]" for lb in labels))
+    else:
+        labels = [src]
+    feeds = dict(zip(["main", "bg", "face"] if blur_bg else ["main", "face"], labels))
+
+    def background(box: geo.Box, label: str) -> None:
+        bw, bh = box.w, box.h
         bg = spec.background
         if bg.kind == "color":
-            parts.append(f"color=c={bg.color}:s={w}x{h}:r=30[{label}]")
+            parts.append(f"color=c={bg.color}:s={bw}x{bh}:r=30[{label}]")
         elif bg.kind in ("image", "video") and bg.path is not None:
             idx = add_input(["-loop", "1", "-i", str(bg.path)] if bg.kind == "image" else ["-stream_loop", "-1", "-i", str(bg.path)])
-            parts.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[{label}]")
-        else:  # blurred copy of the clip itself
-            parts.append(f"[{src}]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},boxblur=20:2,setsar=1[{label}]")
+            parts.append(f"[{idx}:v]scale={bw}:{bh}:force_original_aspect_ratio=increase:flags={SCALE_FLAGS},"
+                         f"crop={bw}:{bh},setsar=1[{label}]")
+        else:  # the clip itself, covering the box: blurred small (fast, smooth) and slightly darkened
+            w, h = geo.window_size(source, bw / bh)
+            cover = geo.place(source, w, h, [(0.0, 0.5, 0.5)])
+            x, y = window_xy(cover, offset)
+            sw, sh = even(bw / 4), even(bh / 4)
+            radius = max(1, min(10, min(sw, sh) // 2 - 1))
+            parts.append(f"[{feeds['bg']}]crop={w}:{h}:x={x}:y={y},scale={sw}:{sh}:flags=bilinear,boxblur={radius}:2,"
+                         f"scale={bw}:{bh}:flags=bicubic,eq=brightness=-0.08,setsar=1[{label}]")
 
-    def main_view(src: str, w: int, h: int, label: str, follow: bool = True) -> None:
-        """The source shaped to w x h: crop (following the face) or fit on a background."""
-        if spec.clip.fill == FillMode.fit:
-            fg_src = src
-            if spec.background.kind == "blur" or spec.background.path is None and spec.background.kind != "color":
-                # the blurred background needs its own copy of the clip
-                parts.append(f"[{src}]split=2[{label}_a][{label}_b]")
-                background(w, h, f"{label}_bg", f"{label}_b")
-                fg_src = f"{label}_a"
-            else:
-                background(w, h, f"{label}_bg", src)
-            parts.append(f"[{fg_src}]scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1[{label}_fg]")
-            parts.append(f"[{label}_bg][{label}_fg]overlay=(W-w)/2:(H-h)/2:shortest=1[{label}]")
+    def draw_view(view: geo.View, feed: str, label: str) -> None:
+        """A view rendered to exactly its box (crop, or fit over its background)."""
+        if not view.needs_background:
+            parts.append(view_chain(feed, view, offset, label))
             return
-        cw, ch = crop_size(spec.src_w, spec.src_h, w / h)
-        if follow:
-            x, y = crop_position(spec, cw, ch, offset)
-        else:
-            x, y = str((spec.src_w - cw) // 2), str((spec.src_h - ch) // 2)
-        parts.append(f"[{src}]crop={cw}:{ch}:x='{x}':y='{y}',scale={w}:{h},setsar=1[{label}]")
+        background(view.box, f"{label}_bg")
+        parts.append(view_chain(feed, view, offset, f"{label}_fg"))
+        parts.append(f"[{label}_bg][{label}_fg]overlay={view.fg.x - view.box.x}:{view.fg.y - view.box.y}:shortest=1[{label}]")
 
-    def second_view(src: str, w: int, h: int, label: str) -> None:
-        if spec.clip.second.kind == "file" and spec.second_video is not None:
+    def draw_face(view: geo.View, label: str) -> None:
+        if not face_from_source:  # the webcam is another file: cover-scale it into the box
             idx = add_input(["-stream_loop", "-1", "-i", str(spec.second_video)])
-            parts.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[{label}]")
-            return
-        region = facecam_region(spec)
-        if region is None:  # no face found: centre crop as a safe fallback
-            cw, ch = crop_size(spec.src_w, spec.src_h, w / h)
-            parts.append(f"[{src}]crop={cw}:{ch},scale={w}:{h},setsar=1[{label}]")
-            return
-        rw, rh, rx, ry = region_px(region, spec.src_w, spec.src_h, w / h)
-        parts.append(f"[{src}]crop={rw}:{rh}:{rx}:{ry},scale={w}:{h},setsar=1[{label}]")
+            parts.append(f"[{idx}:v]scale={view.box.w}:{view.box.h}:force_original_aspect_ratio=increase:flags={SCALE_FLAGS},"
+                         f"crop={view.box.w}:{view.box.h},setsar=1[{label}]")
+        else:
+            parts.append(view_chain(feeds["face"], view, offset, label))
 
-    if spec.layout == LayoutKind.split:
-        top_h = even(H * spec.clip.split.ratio)
-        bot_h = H - top_h
-        parts.append(f"[{src}]split=2[s_main][s_face]")
-        face_top = spec.clip.split.face_on_top
-        main_h, face_h = (bot_h, top_h) if face_top else (top_h, bot_h)
-        main_view("s_main", W, main_h, "m", follow=False)  # gameplay: centred
-        second_view("s_face", W, face_h, "f")
-        parts.append("[f][m]vstack=inputs=2[base]" if face_top else "[m][f]vstack=inputs=2[base]")
-    elif spec.layout == LayoutKind.pip:
-        parts.append(f"[{src}]split=2[p_main][p_face]")
-        main_view("p_main", W, H, "m", follow=False)  # the face is already in the window: show the game
-        region = facecam_region(spec)
-        aspect = (region.w * spec.src_w) / (region.h * spec.src_h) if region else 16 / 9
-        pw = even(W * spec.clip.pip.size / 100)
-        ph = even(pw / aspect)
-        second_view("p_face", pw, ph, "f")
-        m = int(W * spec.clip.pip.margin / 100)
-        corner = spec.clip.pip.corner
-        px = m if corner in ("tl", "bl") else W - pw - m
-        py = m if corner in ("tl", "tr") else H - ph - m
-        parts.append(f"[m][f]overlay={px}:{py}[base]")
+    draw_view(main, feeds["main"], "m")
+    if spec.layout == LayoutKind.split and plan.face is not None:
+        draw_face(plan.face, "f")
+        top, bottom = ("f", "m") if plan.face.box.y == 0 else ("m", "f")
+        parts.append(f"[{top}][{bottom}]vstack=inputs=2[base]")
+    elif spec.layout == LayoutKind.pip and plan.face is not None:
+        draw_face(plan.face, "f0")
+        face_label = "f0"
+        style = plan.pip
+        if style and style.border:
+            parts.append(f"[f0]drawbox=x=0:y=0:w=iw:h=ih:color=white:t={style.border}[f1]")
+            face_label = "f1"
+        if style and style.radius:
+            r = style.radius
+            alpha = f"255*lte(hypot(max(0,abs(X-W/2)-(W/2-{r})),max(0,abs(Y-H/2)-(H/2-{r}))),{r})"
+            parts.append(f"[{face_label}]format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='{alpha}'[f2]")
+            face_label = "f2"
+        parts.append(f"[m][{face_label}]overlay={plan.face.box.x}:{plan.face.box.y}:format=auto[base]")
     else:
-        main_view(src, W, H, "base")
+        parts.append("[m]null[base]")
 
     last = "base"
     banner_on = with_banner and spec.banner is not None and spec.banner_box is not None and spec.banner_box.enabled
@@ -284,6 +258,10 @@ def build_graph(
         shift = f"setpts=PTS+{offset:.3f}/TB," if offset and not stream else ""
         parts.append(f"[{last}]{shift}subtitles=filename={filter_path(spec.subtitles)}{fonts}[withsub]")
         last = "withsub"
+    if spec.scale_to:  # previews / proxy: the export frame, only smaller
+        sw, sh = spec.scale_to
+        parts.append(f"[{last}]scale={even(sw)}:{even(sh)}:flags={SCALE_FLAGS}[scaled]")
+        last = "scaled"
     parts.append(f"[{last}]format=yuv420p[out]")
     if stream and audio_filter and spec.has_audio:
         parts.append(f"[{'aout' if spec.has_cuts else '0:a'}]{audio_filter}[afin]")

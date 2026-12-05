@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, FolderOpen, Loader2, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
+import { ExternalLink, FileArchive, FolderOpen, Loader2, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
 import type { CacheInfo, GpuView, MoveRequest, UpdateInfo } from '@streamcut/shared'
 import { Button, Card, CardTitle, cn } from '../components/ui'
 import { formatBytes } from '../lib/format'
@@ -244,6 +244,42 @@ export function HotkeysCard() {
         ))}
       </dl>
       <p className="mt-3 text-[11px] text-subtle">{t('settingsCards.hotkeys.layout')}</p>
+    </Card>
+  )
+}
+
+/** «Сообщить о проблеме»: one zip with logs and system info (no personal data) on the Desktop. */
+export function ReportCard() {
+  const { t } = useTranslation()
+  const [state, setState] = useState<{ busy: boolean; path: string | null; failed: boolean }>({ busy: false, path: null, failed: false })
+  const k = (key: string, o: Record<string, string> = {}) => t(`settingsCards.report.${key}`, o)
+  async function create() {
+    setState({ busy: true, path: null, failed: false })
+    try {
+      const path = (await window.streamcut?.createReport()) ?? null
+      setState({ busy: false, path, failed: !path })
+    } catch {
+      setState({ busy: false, path: null, failed: true })
+    }
+  }
+  return (
+    <Card className="flex flex-col gap-3">
+      <CardTitle>{k('title')}</CardTitle>
+      <p className="text-sm text-muted">{k('description')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="secondary" disabled={state.busy} onClick={() => void create()}>
+          {state.busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <FileArchive className="size-3.5" aria-hidden />}
+          {k('create')}
+        </Button>
+        {state.path && (
+          <Button size="sm" variant="ghost" onClick={() => void window.streamcut?.showInFolder(state.path!)}>
+            <FolderOpen className="size-3.5" aria-hidden />
+            {k('show')}
+          </Button>
+        )}
+      </div>
+      {state.path && <p className="num break-all text-xs text-success" data-testid="report-path">{k('saved', { path: state.path })}</p>}
+      {state.failed && <p className="text-xs text-danger">{k('failed')}</p>}
     </Card>
   )
 }

@@ -2,7 +2,8 @@
 # (they stage the Python runtime, engine, ffmpeg and models first: scripts/stage-runtime.mjs).
 appId: app.streamcut.desktop
 productName: StreamCut
-copyright: "© StreamCut"
+# exe properties (CompanyName = package.json author, else Electron's "GitHub, Inc." leaks through)
+copyright: "Copyright (c) 2026 StreamCut"
 directories:
   output: ../release
   buildResources: build
@@ -22,23 +23,59 @@ extraResources:
     filter: ["**/*", "!**/__pycache__/**"]
 artifactName: "StreamCut-${version}-${os}-${arch}.${ext}"
 
+# What to send to people: the NSIS setup (main) or the portable exe — both are single files.
+# Never send StreamCut.exe from win-unpacked alone: Chromium needs icudtl.dat, *.pak, resources/
+# next to it ("Invalid file descriptor to ICU data received" in debug.log). The zip is that folder.
 win:
   target:
     - target: nsis
       arch: [x64]
+    - target: portable
+      arch: [x64]
     - target: zip
       arch: [x64]
   icon: build/icon.png
-  # no code signing: SmartScreen shows "unknown publisher" (see README)
+  # No code signing yet: SmartScreen shows "Windows protected your PC" (see README, «Подробнее» →
+  # «Выполнить в любом случае»). To sign later: remove `signExecutable: false` and either
+  #   - set env CSC_LINK=<path or base64 of .pfx> and CSC_KEY_PASSWORD=<password> before `npm run dist`, or
+  #   - uncomment and fill signtoolOptions (certificate in the Windows store / EV token):
+  # signtoolOptions:
+  #   publisherName: "Your Name or Company"   # must match the certificate subject
+  #   certificateSubjectName: "Your Name or Company"
+  #   signingHashAlgorithms: [sha256]
+  #   rfc3161TimeStampServer: http://timestamp.digicert.com
   signExecutable: false
+# Per-user install (no admin rights, %LOCALAPPDATA%\Programs\StreamCut by default), Russian wizard,
+# folder choice, desktop + Start menu shortcuts, «Запустить StreamCut» on the last page, uninstaller
+# that asks about user data (build/installer.nsh).
 nsis:
   oneClick: false
   perMachine: false
+  allowElevation: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
+  createStartMenuShortcut: true
   shortcutName: StreamCut
-  artifactName: "StreamCut-${version}-win-x64-setup.${ext}"
-  differentialPackage: false
+  uninstallDisplayName: StreamCut
+  runAfterFinish: true
+  # Russian only. electron-builder 26: multiLanguageInstaller=false forces en_US and ignores
+  # installerLanguages, so keep it true with one language (no selector: displayLanguageSelector=false)
+  language: "1049"
+  installerLanguages: [ru_RU]
+  multiLanguageInstaller: true
+  displayLanguageSelector: false
+  include: build/installer.nsh
+  artifactName: "StreamCut-Setup-${version}.${ext}"
+  # .blockmap next to the setup: electron-updater downloads only the changed blocks
+  differentialPackage: true
+# Auto-update (electron-updater + GitHub Releases): `publish` is added by scripts/dist.mjs from
+# engine/config/app.yaml `release_repo`. Without a repository the build works, auto-update is off.
+# Self-extracting single exe: unpacks the app (~1 GB with Python, ffmpeg, small models) to %TEMP%
+# on every launch, so the first window takes longer than with the installed app. Data and
+# settings stay in %APPDATA%\StreamCut as usual. No auto-update (nothing installed to update).
+portable:
+  artifactName: "StreamCut-Portable-${version}.${ext}"
+  unpackDirName: StreamCut-portable
 
 mac:
   target:

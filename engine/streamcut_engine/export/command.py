@@ -70,6 +70,13 @@ def audio_args(s: ExportSettings) -> list[str]:
     return ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
 
 
+def output_fps(target: int, source_fps: float | None) -> int:
+    """The preset's fps, but never above the source (30 fps stream + 60 fps preset -> 30, no duplicated frames)."""
+    if source_fps and source_fps + 1 < target:
+        return max(1, round(source_fps))
+    return target
+
+
 def export_args(spec: RenderSpec, s: ExportSettings, enc: encoders.Encoder, out_path: Path, *,
                 threads: int | None = None, audio_filter: str | None = None) -> tuple[list[str], float, RenderSpec]:
     """Full ffmpeg arguments for one clip (scaled to the export resolution) and the output duration."""
@@ -78,7 +85,7 @@ def export_args(spec: RenderSpec, s: ExportSettings, enc: encoders.Encoder, out_
     args, dur = clip_args(
         spec, out_path,
         video_args=encoders.video_args(enc, kbps=video_kbps(s), quality=s.quality, threads=threads),
-        audio_args=audio_args(s), audio_filter=audio_filter, fps=s.fps,
+        audio_args=audio_args(s), audio_filter=audio_filter, fps=output_fps(s.fps, spec.source_fps),
         container_args=[] if s.container == "webm" else ["-movflags", "+faststart"],
     )
     return args, dur, spec

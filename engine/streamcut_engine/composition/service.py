@@ -22,17 +22,26 @@ from ..projects import ProjectStore
 from ..schemas import (
     PRESET_SIZES,
     BannerInfo,
+    BannerSnapshot,
     BatchComposition,
+    ClipBannerState,
     ClipComposition,
     ClipCompositionView,
+    CompositionNotice,
     CropTrack,
     FormatPreset,
+    LibraryBanner,
     OverlayBox,
     Project,
+    PxRect,
+    ViewGeometry,
+    ViewGeometryPart,
+    WindowPoint,
 )
 from ..tasks import run_in_thread
 from . import assets, safezones
 from .faces import FaceDetector
+from . import geometry as geo
 from .render import GRAPH_VERSION, RenderSpec, render_preview
 from .track import detect_track
 
@@ -48,6 +57,20 @@ def default_detector() -> FaceDetector:
 
     ensure_model("yunet", threading.Event())
     return YuNet(model_path("yunet") / "yunet.onnx")
+
+
+def _part(source: geo.SourceGeom, view: geo.View) -> ViewGeometryPart:
+    """A geometry view for the UI (relative source coords, output px)."""
+    win = view.window
+    ts = sorted({t for t, _ in win.xs} | {t for t, _ in win.ys})
+    return ViewGeometryPart(
+        kind=view.kind,  # type: ignore[arg-type]
+        box=PxRect(x=view.box.x, y=view.box.y, w=view.box.w, h=view.box.h),
+        fg=PxRect(x=view.fg.x, y=view.fg.y, w=view.fg.w, h=view.fg.h),
+        window_w=win.w / source.width, window_h=win.h / source.height,
+        points=[WindowPoint(t=t, x=win.at(t)[0] / source.width, y=win.at(t)[1] / source.height) for t in ts],
+        upscale=view.upscale,
+    )
 
 
 def normalize_format(batch: BatchComposition) -> BatchComposition:
@@ -90,11 +113,9 @@ class CompositionService:
         return video
 
     @staticmethod
-    def _source_size(p: Project, video: Path) -> tuple[int, int]:
-        if p.metadata.width and p.metadata.height:
-            return p.metadata.width, p.metadata.height
-        info = ffmpeg.probe(video)
-        return info.width or 1920, info.height or 1080
+    def _source(video: Path) -> geo.SourceGeom:
+        """Decoded size, SAR and rotation of the source (ffprobe, cached by file signature)."""
+        return geo.probe_source(video)
 
     @staticmethod
     def _defaults() -> dict[str, Any]:
@@ -109,8 +130,15 @@ class CompositionService:
             out.banner = OverlayBox(**cfg["overlays"]["banner"])
         return out
 
+    @staticmethod
+    def banner_name(p: Project, clip: ClipComposition) -> str | None:
+        """The banner a clip really shows: none when removed for it, else its own, else the batch one."""
+        if clip.banner_off:
+            return None
+        return clip.banner_asset or p.composition.banner_asset
+
     def _banner_path(self, p: Project, clip: ClipComposition) -> Path | None:
-        name = clip.banner_asset or p.composition.banner_asset
+        name = self.banner_name(p, clip)
         if not name:
             return None
         path = Path(p.dir) / "assets" / Path(name).name
@@ -147,7 +175,7 @@ class CompositionService:
         p = self.store.load(project_id)
         start, end = self._moment(project_id, moment_id)
         video = self._video(p)
-        src_w, src_h = self._source_size(p, video)
+        src_w, src_h = self._source(video).display_size  # the detector sees undistorted faces
         cfg = self._defaults()["autocrop"]
         fp = fingerprint(v=1, start=start, end=end, video=file_sig(video), cfg=cfg)
         cache = self._crop_cache(p, moment_id)
@@ -172,11 +200,14 @@ class CompositionService:
         p = self.store.load(project_id)
         start, end = self._moment(project_id, moment_id)
         video = self._video(p)
-        src_w, src_h = self._source_size(p, video)
+        source = self._source(video)
         batch = normalize_format(p.composition)
         clip = self.effective_clip(p.clip_compositions.get(moment_id, ClipComposition()))
         track = await self.crop_track(project_id, moment_id, force=force_crop)
         w, h = batch.format.width, batch.format.height
+        layout = clip.layout or batch.layout
+        plan = geo.plan(source, w, h, layout, clip, track)
+        dw, dh = source.display_size
         banner = self._banner_path(p, clip)
         banner_aspect = None
         if banner is not None:
@@ -189,8 +220,11 @@ class CompositionService:
         zones, approximate = safezones.zones_px(batch.safe_platform, w, h)
         return ClipCompositionView(
             moment_id=moment_id, start=start, end=end, batch=batch, clip=clip,
-            layout=clip.layout or batch.layout, frame=batch.format, crop=track,
-            source_width=src_w, source_height=src_h,
+            layout=layout, frame=batch.format, crop=track,
+            source_width=dw, source_height=dh,
+            geometry=ViewGeometry(source_width=dw, source_height=dh, main=_part(source, plan.main),
+                                  face=_part(source, plan.face) if plan.face else None),
+            notices=[CompositionNotice(code=code, params=params) for code, params in plan.notices],
             warnings=safezones.check(overlays, batch.safe_platform, w, h),
             zones=zones, zones_approximate=approximate,
         )
@@ -198,17 +232,17 @@ class CompositionService:
     # --- rendering ---------------------------------------------------------------
     def _spec(self, p: Project, view: ClipCompositionView, cancel: threading.Event, width: int | None) -> RenderSpec:
         video = self._video(p)
+        source = self._source(video)
         out_w, out_h = view.frame.width, view.frame.height
-        if width:  # previews at reduced size
-            out_h = int(round(out_h * width / out_w))
-            out_w = width
+        # previews / proxy: the export frame computed at full size, scaled down only at the end
+        scale_to = (width, int(round(out_h * width / out_w))) if width else None
         second = Path(view.clip.second.file_path) if view.clip.second.kind == "file" and view.clip.second.file_path else None
         return RenderSpec(
-            video=video, start=view.start, end=view.end, src_w=view.source_width, src_h=view.source_height,
+            video=video, start=view.start, end=view.end, src_w=source.width, src_h=source.height, sar=source.sar,
             out_w=out_w, out_h=out_h, layout=view.layout, clip=view.clip, track=view.crop,
             background=assets.resolve(view.batch.background_id, cancel),
             banner=self._banner_path(p, view.clip) if view.batch.banner_enabled else None,
-            banner_box=view.clip.banner, second_video=second,
+            banner_box=view.clip.banner, second_video=second, scale_to=scale_to, source_fps=p.metadata.fps,
         )
 
     def spec(self, project_id: str, view: ClipCompositionView, cancel: threading.Event, width: int | None = None) -> RenderSpec:
@@ -238,6 +272,44 @@ class CompositionService:
             old.unlink(missing_ok=True)
         return dst
 
+    async def source_frame(self, project_id: str, moment_id: str, at: float, width: int = 960) -> Path:
+        """Original frame at clip time `at`, display proportions (the UI draws the crop window on it)."""
+        p = self.store.load(project_id)
+        start, end = self._moment(project_id, moment_id)
+        video = self._video(p)
+        source = self._source(video)
+        dw, dh = source.display_w, source.display_h
+        w, h = geo.even(width), geo.even(width * dh / dw)
+        at = min(max(at, 0.0), max(end - start - 0.05, 0.0))
+        key = hashlib.sha1(json.dumps([str(video), file_sig(video), round(start + at, 1), w]).encode()).hexdigest()[:16]
+        folder = project_cache(p, PREVIEWS_DIR)
+        dst = folder / f"src-{moment_id}-{key}.jpg"
+        if not dst.is_file():
+            await run_in_thread(lambda c: ffmpeg._run_ffmpeg(
+                ["-ss", f"{start + at:.3f}", "-i", str(video), "-frames:v", "1",
+                 "-vf", f"scale={w}:{h}:flags={geo.SCALE_FLAGS},setsar=1", "-q:v", "4", str(dst)], None, c))
+        if not dst.is_file():
+            raise EngineError("ffmpeg_failed", "Source frame was not created", 500)
+        return dst
+
+    # layout / crop / fit / PiP / webcam: shared by «Применить ко всем клипам»; overlays and banner stay per clip
+    _SHARED_FIELDS = ("layout", "fill", "crop_mode", "manual_x", "manual_y", "zoom", "fit_y", "fit_zoom", "sharpen",
+                      "split", "pip", "second")
+
+    def apply_to_all(self, project_id: str, moment_id: str) -> int:
+        """Copy the clip's geometry settings to every selected clip; returns how many clips changed."""
+        self._moment(project_id, moment_id)
+        selected = [m.id for m in self.moments.list(project_id).moments if m.selected and m.id != moment_id]
+        with self._lock:
+            p = self.store.load(project_id)
+            source = p.clip_compositions.get(moment_id, ClipComposition())
+            shared = source.model_dump(include=set(self._SHARED_FIELDS))
+            for mid in selected:
+                target = p.clip_compositions.get(mid, ClipComposition())
+                p.clip_compositions[mid] = target.model_copy(update={k: getattr(source, k) for k in shared}, deep=True)
+            self.store.save(p)
+        return len(selected)
+
     def spec_for_render(self, project_id: str, view: ClipCompositionView, cancel: threading.Event) -> RenderSpec:
         return self.spec(project_id, view, cancel, None)
 
@@ -245,15 +317,115 @@ class CompositionService:
     def upload_banner(self, project_id: str, path: Path, moment_id: str | None) -> BannerInfo:
         p = self.store.load(project_id)
         info = assets.import_banner(Path(p.dir), path)
+        self._assign_banner(project_id, info.asset, moment_id)
+        return info
+
+    def _assign_banner(self, project_id: str, asset: str, moment_id: str | None) -> None:
         with self._lock:
             p = self.store.load(project_id)
             if moment_id:
                 clip = p.clip_compositions.get(moment_id, ClipComposition())
-                clip.banner_asset = info.asset
+                clip.banner_asset = asset
+                clip.banner_off = False
                 p.clip_compositions[moment_id] = clip
-            else:
-                p.composition.banner_asset = info.asset
+            else:  # a new banner for the whole batch shows in every clip again
+                p.composition.banner_asset = asset
+                for clip in p.clip_compositions.values():
+                    clip.banner_off = False
             self.store.save(p)
+
+    # --- banner removal and the banner library --------------------------------------------
+    # Removing a banner only drops references (undo: restore_banner with the returned snapshot); the
+    # file stays in the project's banner library (<project>/assets/) until "delete from library",
+    # which is refused while anything still uses it. So Ctrl+Z always finds the file.
+
+    @staticmethod
+    def _banner_refs(p: Project) -> dict[str, int]:
+        """asset -> number of references (the batch + every clip with its own banner)."""
+        refs: dict[str, int] = {}
+        names = [c.banner_asset for c in p.clip_compositions.values()] + [p.composition.banner_asset]
+        for name in names:
+            if name:
+                refs[name] = refs.get(name, 0) + 1
+        return refs
+
+    def remove_banner(self, project_id: str, moment_id: str, scope: str) -> tuple[BannerSnapshot, list[str]]:
+        """Remove the banner from this clip (scope=clip) or from every clip and the batch (scope=all).
+        Returns the snapshot that undoes it and the files no longer used (kept in the library)."""
+        self._moment(project_id, moment_id)
+        with self._lock:
+            p = self.store.load(project_id)
+            snap = BannerSnapshot(
+                batch_asset=p.composition.banner_asset,
+                clips={mid: ClipBannerState(banner_asset=c.banner_asset, banner_off=c.banner_off)
+                       for mid, c in p.clip_compositions.items()},
+            )
+            before = set(self._banner_refs(p))
+            if scope == "all":
+                p.composition.banner_asset = None
+                for c in p.clip_compositions.values():
+                    c.banner_asset, c.banner_off = None, False
+            else:
+                clip = p.clip_compositions.get(moment_id, ClipComposition())
+                clip.banner_asset = None
+                clip.banner_off = bool(p.composition.banner_asset)  # the batch banner must not come back here
+                p.clip_compositions[moment_id] = clip
+            unused = sorted(before - set(self._banner_refs(p)))
+            self.store.save(p)
+        log.info("banner removed from %s/%s (scope=%s), now unused (kept in library): %s", project_id, moment_id, scope, unused)
+        return snap, unused
+
+    def restore_banner(self, project_id: str, snap: BannerSnapshot) -> None:
+        """Undo remove_banner(): batch and clip banner fields exactly as they were."""
+        with self._lock:
+            p = self.store.load(project_id)
+            folder = Path(p.dir) / "assets"
+            wanted = {snap.batch_asset} | {c.banner_asset for c in snap.clips.values()}
+            missing = sorted(n for n in wanted if n and not (folder / Path(n).name).is_file())
+            if missing:
+                raise EngineError("banner_file_missing", f"Banner files are gone: {missing}", 409, params={"file": missing[0]})
+            p.composition.banner_asset = snap.batch_asset
+            for mid, c in p.clip_compositions.items():
+                state = snap.clips.get(mid, ClipBannerState())
+                c.banner_asset, c.banner_off = state.banner_asset, state.banner_off
+            self.store.save(p)
+
+    def banner_library(self, project_id: str) -> list[LibraryBanner]:
+        p = self.store.load(project_id)
+        refs = self._banner_refs(p)
+        out = []
+        for f in sorted((Path(p.dir) / "assets").glob("*.png"), key=lambda x: x.stat().st_mtime):
+            try:
+                info = assets.banner_info(f)
+            except EngineError:
+                continue
+            out.append(LibraryBanner(asset=f.name, width=info.width, height=info.height, has_alpha=info.has_alpha,
+                                     uses=refs.get(f.name, 0)))
+        return out
+
+    def delete_library_banner(self, project_id: str, name: str) -> list[LibraryBanner]:
+        """Delete a banner file from disk, only when nothing references it."""
+        with self._lock:
+            p = self.store.load(project_id)
+            name = Path(name).name
+            uses = self._banner_refs(p).get(name, 0)
+            if uses:
+                raise EngineError("banner_in_use", f"Banner {name} is used {uses} time(s)", 409, params={"uses": uses})
+            path = Path(p.dir) / "assets" / name
+            if not path.is_file():
+                raise EngineError("asset_not_found", f"Asset {name} not found", 404)
+            path.unlink()
+        log.info("banner %s deleted from the library of %s", name, project_id)
+        return self.banner_library(project_id)
+
+    def use_library_banner(self, project_id: str, name: str, moment_id: str | None) -> BannerInfo:
+        """Put a library banner back: on one clip (moment_id) or on the whole batch."""
+        p = self.store.load(project_id)
+        path = Path(p.dir) / "assets" / Path(name).name
+        if not path.is_file():
+            raise EngineError("asset_not_found", f"Asset {name} not found", 404)
+        info = assets.banner_info(path)
+        self._assign_banner(project_id, info.asset, moment_id)
         return info
 
     def asset_path(self, project_id: str, name: str) -> Path:

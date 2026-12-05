@@ -69,6 +69,8 @@ class PipParams(BaseModel):
     corner: Literal["tl", "tr", "bl", "br"] = "br"
     size: float = Field(default=32, ge=10, le=60, description="% of the frame width")
     margin: float = Field(default=4, ge=0, le=20)
+    border: bool = Field(default=False, description="White frame around the window")
+    rounded: bool = Field(default=False, description="Rounded corners")
 
 
 class SecondSource(BaseModel):
@@ -82,12 +84,18 @@ class ClipComposition(BaseModel):
     fill: FillMode = FillMode.crop
     crop_mode: CropMode = CropMode.face
     manual_x: float = Field(default=0.5, ge=0, le=1, description="Crop centre for manual mode (relative)")
+    manual_y: float = Field(default=0.5, ge=0, le=1, description="Crop centre for manual mode (relative)")
+    zoom: float = Field(default=1.0, ge=1, le=3, description="Manual crop zoom (1 = largest window)")
+    fit_y: float = Field(default=0.5, ge=0, le=1, description="Fit: vertical position of the video (0 top, 1 bottom)")
+    fit_zoom: float = Field(default=1.0, ge=1, le=1.5, description="Fit: enlarge the video, cutting its edges")
+    sharpen: bool = Field(default=False, description="Light unsharp after upscaling (crop)")
     split: SplitParams = Field(default_factory=SplitParams)
     pip: PipParams = Field(default_factory=PipParams)
     second: SecondSource = Field(default_factory=SecondSource)
     subtitles: OverlayBox | None = None
     banner: OverlayBox | None = None
     banner_asset: str | None = Field(default=None, description="Override of the batch banner for this clip")
+    banner_off: bool = Field(default=False, description="No banner in this clip, even when the batch has one (removed for this clip)")
 
 
 class SafePlatform(str, Enum):
@@ -143,6 +151,48 @@ class Background(BaseModel):
     builtin: bool = True
 
 
+class PxRect(BaseModel):
+    """Rectangle in output pixels."""
+
+    x: int
+    y: int
+    w: int
+    h: int
+
+
+class WindowPoint(BaseModel):
+    t: float = Field(description="Seconds from the clip start")
+    x: float = Field(description="Left edge, relative to the source width")
+    y: float = Field(description="Top edge, relative to the source height")
+
+
+class ViewGeometryPart(BaseModel):
+    """One source region and where it lands in the output frame (computed by the engine)."""
+
+    kind: Literal["crop", "fit"]
+    box: PxRect = Field(description="Area of the output frame for this view")
+    fg: PxRect = Field(description="Where the source region is drawn (fit: smaller than box)")
+    window_w: float = Field(description="Source region width, relative")
+    window_h: float = Field(description="Source region height, relative")
+    points: list[WindowPoint] = Field(description="Region position over time (one point when static)")
+    upscale: float = Field(description="Output px per source px")
+
+
+class ViewGeometry(BaseModel):
+    """The engine's geometry for the clip: the UI draws face boxes, the source-frame rectangle and
+    turns drags into settings with it instead of re-computing crops."""
+
+    source_width: int = Field(description="Display width of the source (SAR and rotation applied)")
+    source_height: int
+    main: ViewGeometryPart
+    face: ViewGeometryPart | None = None
+
+
+class CompositionNotice(BaseModel):
+    code: Literal["upscale", "no_facecam"]
+    params: dict[str, float] = Field(default_factory=dict)
+
+
 class ClipCompositionView(BaseModel):
     """Everything the composition screen needs for one clip."""
 
@@ -154,8 +204,10 @@ class ClipCompositionView(BaseModel):
     layout: LayoutKind = Field(description="Effective layout (clip override or batch default)")
     frame: FrameFormat
     crop: CropTrack | None = None
-    source_width: int
+    source_width: int = Field(description="Display width of the source (SAR and rotation applied)")
     source_height: int
+    geometry: ViewGeometry | None = None
+    notices: list[CompositionNotice] = Field(default_factory=list)
     warnings: list[SafeZoneWarning]
     zones: list[SafeZone]
     zones_approximate: bool
@@ -165,6 +217,34 @@ class AssetUpload(BaseModel):
     path: str = Field(min_length=1, description="Local file chosen by the user")
     name: str | None = None
     category: str = "custom"
+
+
+class ClipBannerState(BaseModel):
+    banner_asset: str | None = None
+    banner_off: bool = False
+
+
+class BannerSnapshot(BaseModel):
+    """Banner state before a removal: sent back to restore it (Ctrl+Z)."""
+
+    batch_asset: str | None = None
+    clips: dict[str, ClipBannerState] = Field(default_factory=dict)
+
+
+class BannerRemoval(BaseModel):
+    view: "ClipCompositionView"
+    undo: BannerSnapshot
+    unused_files: list[str] = Field(description="Banner files no clip uses any more: they stay in the banner library")
+
+
+class LibraryBanner(BaseModel):
+    """A banner file of the project (<project>/assets/)."""
+
+    asset: str
+    width: int
+    height: int
+    has_alpha: bool
+    uses: int = Field(description="How many references (clips + the batch) use it; 0 = can be deleted from the library")
 
 
 class BannerInfo(BaseModel):

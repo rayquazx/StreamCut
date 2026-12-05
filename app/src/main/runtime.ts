@@ -8,6 +8,23 @@ export interface RuntimePaths {
   pythonPath: string
   /** Extra env for the engine (bundled ffmpeg / models in the installed app). */
   env: Record<string, string>
+  /** Bundled Python: keep the user's own Python installation (env vars, user site-packages) out of it. */
+  isolated: boolean
+}
+
+// A Python the user installed may export these; the bundled runtime would then load foreign stdlib / packages.
+const FOREIGN_PYTHON_VARS = ['PYTHONHOME', 'PYTHONPATH', 'PYTHONSTARTUP', 'PYTHONUSERBASE', 'PYTHONEXECUTABLE', 'VIRTUAL_ENV', 'CONDA_PREFIX']
+
+/** Environment for the engine process: inherited env + ours; isolated = bundled Python, no foreign Python settings. */
+export function engineEnv(base: NodeJS.ProcessEnv, extra: Record<string, string>, isolated: boolean): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base }
+  if (isolated) {
+    for (const key of Object.keys(env)) {
+      if (FOREIGN_PYTHON_VARS.includes(key.toUpperCase())) delete env[key]
+    }
+    env.PYTHONNOUSERSITE = '1' // ignore %APPDATA%\Python\Python311\site-packages
+  }
+  return { ...env, ...extra }
 }
 
 export function pythonIn(dir: string, venv: boolean): string {
@@ -23,7 +40,7 @@ export function pythonIn(dir: string, venv: boolean): string {
 export function runtimePaths(opts: { packaged: boolean; appPath: string; resourcesPath: string }): RuntimePaths {
   if (!opts.packaged) {
     const engineDir = process.env.STREAMCUT_ENGINE_DIR ?? resolve(opts.appPath, '..', 'engine')
-    return { engineDir, pythonPath: process.env.STREAMCUT_PYTHON ?? pythonIn(join(engineDir, '.venv'), true), env: {} }
+    return { engineDir, pythonPath: process.env.STREAMCUT_PYTHON ?? pythonIn(join(engineDir, '.venv'), true), env: {}, isolated: false }
   }
   const res = opts.resourcesPath
   const exe = process.platform === 'win32' ? '.exe' : ''
@@ -37,6 +54,7 @@ export function runtimePaths(opts: { packaged: boolean; appPath: string; resourc
     engineDir: process.env.STREAMCUT_ENGINE_DIR ?? join(res, 'engine'),
     pythonPath: process.env.STREAMCUT_PYTHON ?? pythonIn(join(res, 'python'), false),
     env,
+    isolated: !process.env.STREAMCUT_PYTHON,
   }
 }
 
@@ -54,6 +72,18 @@ export function readEngineSettings(appData: string): Record<string, unknown> {
   } catch {
     return {}
   }
+}
+
+/**
+ * Chromium switches for preview playback on Windows. With hardware decode + DirectComposition
+ * video overlays, <video> is scanned out on its own plane; on hybrid GPUs (e.g. NVIDIA + AMD/Intel iGPU)
+ * that plane can stay black while audio, the timeline and HTML overlays work. Previews are small
+ * H.264 proxies, so software decode composited as a normal texture costs little and is reliable.
+ * STREAMCUT_HW_VIDEO=1 keeps the hardware path (A/B checks).
+ */
+export function videoSwitches(platform: NodeJS.Platform, env: Record<string, string | undefined>): string[] {
+  if (platform !== 'win32' || env.STREAMCUT_HW_VIDEO === '1') return []
+  return ['disable-accelerated-video-decode', 'disable-direct-composition-video-overlays']
 }
 
 /** Chromium switch for the GPU choice (preview playback); the engine picks the encoder itself. */

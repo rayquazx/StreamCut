@@ -33,7 +33,12 @@ function view(patch: Partial<ClipCompositionView> = {}): ClipCompositionView {
       source: 'face', confidence: 0.91, face: { x: 0.1, y: 0.4, w: 0.1, h: 0.15 }, facecam: null,
       points: [{ t: 0, cx: 0.15, cy: 0.475 }], keyframes: 30, frames_with_face: 28,
     },
-    source_width: 1280, source_height: 720, warnings: [], zones: [...ZONES], zones_approximate: false,
+    source_width: 1280, source_height: 720, warnings: [], zones: [...ZONES], zones_approximate: false, notices: [],
+    geometry: {
+      source_width: 1280, source_height: 720,
+      main: { kind: 'crop', box: { x: 0, y: 0, w: 1080, h: 1920 }, fg: { x: 0, y: 0, w: 1080, h: 1920 },
+        window_w: 406 / 1280, window_h: 1, points: [{ t: 0, x: 0, y: 0 }], upscale: 2.667 },
+    },
     ...patch,
   } as ClipCompositionView
 }
@@ -132,6 +137,131 @@ describe('CompositionScreen', () => {
     await act(async () => void vi.advanceTimersByTime(SAVE_DELAY_MS + 10))
     await waitFor(() => expect(putBatch).toHaveBeenCalledTimes(1))
     expect(putBatch.mock.calls[0][1]).toMatchObject({ format: { preset: '1:1', width: 1080, height: 1080 }, layout: 'split' })
+  })
+
+  it('requests a new preview frame only after the engine saved the change', async () => {
+    const client = useEngineStore.getState().client!
+    useEngineStore.setState({ client: { ...client, clipPreviewUrl: (_p: string, _m: string, _t: number, v: string) => `http://x/preview?v=${v}` } as EngineClient })
+    render(<CompositionScreen />)
+    await waitFor(() => expect(screen.getByTestId('canvas')).toBeTruthy())
+    const src = () => screen.getByTestId('canvas').querySelector('img')!.getAttribute('src')
+    const before = src()
+    fireEvent.click(screen.getByRole('radio', { name: 'Вписать на фон' }))
+    expect(useCompositionStore.getState().view!.clip.fill).toBe('fit') // the UI reacts at once…
+    expect(src()).toBe(before) // …but the frame would still be rendered from the old settings
+    await act(async () => void vi.advanceTimersByTime(SAVE_DELAY_MS + 10))
+    await waitFor(() => expect(putClip).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(src()).not.toBe(before))
+  })
+
+  describe('removing the banner', () => {
+    let remove: ReturnType<typeof vi.fn>
+    let restore: ReturnType<typeof vi.fn>
+    let deleteLib: ReturnType<typeof vi.fn>
+    let libraryList: Array<{ asset: string; width: number; height: number; has_alpha: boolean; uses: number }>
+    const snapshot = { batch_asset: 'banner-1.png', clips: {}, trashed: [] }
+
+    beforeEach(() => {
+      remove = vi.fn(async (_p: string, mid: string, scope: string) => {
+        const v = view({ moment_id: mid })
+        if (scope === 'all') v.batch = { ...v.batch, banner_asset: null }
+        else v.clip = { ...v.clip, banner_off: true }
+        return { view: v, undo: snapshot, unused_files: scope === 'all' ? ['banner-1.png'] : [] }
+      })
+      restore = vi.fn(async (_p: string, mid: string) => view({ moment_id: mid }))
+      libraryList = [{ asset: 'banner-1.png', width: 400, height: 100, has_alpha: true, uses: 1 }]
+      deleteLib = vi.fn(async () => [])
+      const client = useEngineStore.getState().client!
+      useEngineStore.setState({ client: { ...client, removeClipBanner: remove, restoreClipBanner: restore,
+        listBanners: vi.fn(async () => libraryList), deleteLibraryBanner: deleteLib, useLibraryBanner: vi.fn(async () => ({})) } as unknown as EngineClient })
+      useCompositionStore.setState({ bannerConfirm: false, bannerHistory: { undo: [], redo: [] }, library: [] })
+    })
+
+    it('Delete on the selected banner asks «only this clip / all clips», then shows the empty state; Ctrl+Z restores', async () => {
+      render(<CompositionScreen />)
+      await waitFor(() => expect(screen.getByTestId('overlay-banner')).toBeTruthy())
+      fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Что двигаем' })).getByRole('radio', { name: 'Баннер' }))
+      fireEvent.keyDown(window, { code: 'Delete', key: 'Delete' })
+      const dialog = await screen.findByTestId('banner-confirm')
+      expect(dialog.textContent).toContain('Удалить баннер?')
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Только из этого клипа' }))
+      await waitFor(() => expect(remove).toHaveBeenCalledWith(expect.any(String), 'funny-100', 'clip'))
+      await waitFor(() => expect(screen.getByTestId('banner-empty')).toBeTruthy())
+      expect(screen.queryByTestId('overlay-banner')).toBeNull() // gone from the preview too
+      expect(screen.getByTestId('banner-undo').textContent).toContain('Баннер удалён')
+      fireEvent.keyDown(window, { code: 'KeyZ', key: 'z', ctrlKey: true })
+      await waitFor(() => expect(restore).toHaveBeenCalledWith(expect.any(String), 'funny-100', snapshot))
+      await waitFor(() => expect(screen.getByTestId('overlay-banner')).toBeTruthy())
+      // Ctrl+Y removes it again (same scope), Ctrl+Shift+Z after another undo too
+      fireEvent.keyDown(window, { code: 'KeyY', key: 'y', ctrlKey: true })
+      await waitFor(() => expect(remove).toHaveBeenCalledTimes(2))
+      expect(remove).toHaveBeenLastCalledWith(expect.any(String), 'funny-100', 'clip')
+      await waitFor(() => expect(screen.getByTestId('banner-empty')).toBeTruthy())
+      expect(screen.getByTestId('banner-empty').textContent).toContain('Баннер не добавлен')
+      expect(screen.getByRole('switch', { name: 'Баннер' })).toHaveProperty('disabled', true) // nothing to switch on
+      fireEvent.keyDown(window, { code: 'KeyZ', key: 'z', ctrlKey: true })
+      await waitFor(() => expect(restore).toHaveBeenCalledTimes(2))
+      fireEvent.keyDown(window, { code: 'KeyZ', key: 'Z', ctrlKey: true, shiftKey: true })
+      await waitFor(() => expect(remove).toHaveBeenCalledTimes(3))
+    })
+
+    it('Delete does nothing while typing in a field', async () => {
+      render(<CompositionScreen />)
+      await waitFor(() => expect(screen.getByTestId('overlay-banner')).toBeTruthy())
+      fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Что двигаем' })).getByRole('radio', { name: 'Баннер' }))
+      const field = screen.getByLabelText('X, px')
+      field.focus()
+      fireEvent.keyDown(field, { code: 'Delete', key: 'Delete' })
+      expect(screen.queryByTestId('banner-confirm')).toBeNull()
+    })
+
+    it('the library deletes only unused files', async () => {
+      libraryList = [
+        { asset: 'banner-1.png', width: 400, height: 100, has_alpha: true, uses: 1 },
+        { asset: 'old.png', width: 400, height: 100, has_alpha: true, uses: 0 },
+      ]
+      render(<CompositionScreen />)
+      const items = await screen.findAllByTestId('library-item')
+      expect(items).toHaveLength(2)
+      expect(items[0].textContent).toContain('Используется: 1')
+      const [usedDelete, unusedDelete] = screen.getAllByTestId('library-delete')
+      expect(usedDelete).toHaveProperty('disabled', true)
+      fireEvent.click(unusedDelete) // arms it
+      expect(deleteLib).not.toHaveBeenCalled()
+      expect(unusedDelete.textContent).toContain('Удалить?')
+      fireEvent.click(unusedDelete) // confirms
+      await waitFor(() => expect(deleteLib).toHaveBeenCalledWith(expect.any(String), 'old.png'))
+      expect(deleteLib).toHaveBeenCalledTimes(1)
+    })
+
+    it('the trash button and the right-click menu open the same question; Escape cancels', async () => {
+      render(<CompositionScreen />)
+      await waitFor(() => expect(screen.getByTestId('overlay-banner')).toBeTruthy())
+      fireEvent.contextMenu(screen.getByTestId('overlay-banner'), { clientX: 10, clientY: 10 })
+      fireEvent.click(within(screen.getByTestId('banner-menu')).getByRole('menuitem', { name: /Удалить баннер/ }))
+      expect(screen.getByTestId('banner-confirm')).toBeTruthy()
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(screen.queryByTestId('banner-confirm')).toBeNull()
+      expect(remove).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByTestId('banner-delete'))
+      fireEvent.click(within(screen.getByTestId('banner-confirm')).getByRole('button', { name: 'Из всех клипов' }))
+      await waitFor(() => expect(remove).toHaveBeenCalledWith(expect.any(String), 'funny-100', 'all'))
+    })
+
+    it('a clip-only banner is removed without the scope question', async () => {
+      getClip.mockImplementation(async (_p: string, mid: string) => {
+        const v = view({ moment_id: mid })
+        return { ...v, batch: { ...v.batch, banner_asset: null }, clip: { ...v.clip, banner_asset: 'own.png' } }
+      })
+      render(<CompositionScreen />)
+      await waitFor(() => expect(screen.getByTestId('overlay-banner')).toBeTruthy())
+      fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Что двигаем' })).getByRole('radio', { name: 'Баннер' }))
+      fireEvent.click(screen.getByTestId('banner-delete'))
+      const dialog = screen.getByTestId('banner-confirm')
+      expect(within(dialog).queryByRole('button', { name: 'Из всех клипов' })).toBeNull()
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+      await waitFor(() => expect(remove).toHaveBeenCalledWith(expect.any(String), 'funny-100', 'clip'))
+    })
   })
 
   it('asks to pick moments first when nothing is selected', () => {

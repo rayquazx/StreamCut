@@ -121,6 +121,8 @@ L.push('- Source: see the upstream source reference in `ffmpeg/SOURCE.txt` for t
 L.push('## Python runtime', '')
 L.push('The `av` (PyAV) wheel used by faster-whisper carries its own FFmpeg shared libraries built under the LGPL-2.1 (see its licence text below).', '')
 L.push('The standard build uses CPython 3.11 from python-build-standalone (https://github.com/astral-sh/python-build-standalone, MPL-2.0 build scripts). Local Windows builds can stage an existing CPython 3.11 installation. CPython is under the PSF License. See the license files in the bundled Python runtime for its libraries and their terms.', '')
+L.push('## Microsoft Visual C++ runtime (Windows)', '')
+L.push('The Windows build ships the unmodified Visual C++ 2015–2022 runtime DLLs (msvcp140.dll, msvcp140_1.dll, concrt140.dll, vcomp140.dll and related files) next to the bundled python.exe, taken from the `msvc-runtime` wheel. They are "Distributable Code" under the Microsoft Software License Terms for Visual Studio (https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution); the REDIST list is in `python/Lib/site-packages/msvc_runtime-*.dist-info/licenses/LICENSE`.', '')
 L.push('## Electron and Chromium', '')
 L.push('Electron (MIT) with Chromium (BSD-style and others). Their full notices are installed as `LICENSE.electron.txt` and `LICENSES.chromium.html` next to the StreamCut executable.', '')
 L.push('## Models', '')

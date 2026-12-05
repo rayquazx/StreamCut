@@ -1,8 +1,18 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import { IPC, type EngineStatus, type StreamcutBridge } from './api'
+import { IPC, type EngineStatus, type StreamcutBridge, type UpdateState } from './api'
 
 const bridge: StreamcutBridge = {
   platform: process.platform,
+  updates: {
+    get: () => ipcRenderer.invoke(IPC.updateGet),
+    install: () => ipcRenderer.invoke(IPC.updateInstall),
+    dismiss: () => ipcRenderer.invoke(IPC.updateDismiss),
+    onState(cb) {
+      const listener = (_: IpcRendererEvent, state: UpdateState) => cb(state)
+      ipcRenderer.on(IPC.updateState, listener)
+      return () => ipcRenderer.removeListener(IPC.updateState, listener)
+    },
+  },
   engine: {
     getStatus: () => ipcRenderer.invoke(IPC.engineGetStatus),
     restart: () => ipcRenderer.invoke(IPC.engineRestart),
@@ -20,6 +30,7 @@ const bridge: StreamcutBridge = {
   readClipboardText: () => ipcRenderer.invoke(IPC.readClipboard),
   getPathForFile: (file) => webUtils.getPathForFile(file),
   showInFolder: (path) => ipcRenderer.invoke(IPC.showInFolder, path),
+  createReport: () => ipcRenderer.invoke(IPC.createReport),
 }
 
 contextBridge.exposeInMainWorld('streamcut', bridge)

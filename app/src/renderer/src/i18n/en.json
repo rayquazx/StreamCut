@@ -231,7 +231,8 @@
     }
   },
   "errors": {
-    "python_missing": "Python engine not found. Run «npm run setup».",
+    "python_missing": "Engine file not found — an antivirus may have removed it. Add the StreamCut folder to the exclusions and reinstall. (Running from source: npm run setup.)",
+    "engine_blocked": "The engine file is blocked or removed by an antivirus. Add the StreamCut folder to the antivirus exclusions and reinstall.",
     "engine_crashed": "The engine quit unexpectedly. See the log for details.",
     "engine_start_timeout": "The engine did not respond in time. See the log for details.",
     "unauthorized": "No access to the engine.",
@@ -254,7 +255,7 @@
     "no_formats": "The video has no downloadable formats.",
     "quality_unavailable": "The chosen quality is no longer available — check the link again.",
     "disk_full": "Not enough disk space: {{need}} needed, {{free}} free.",
-    "ffmpeg_missing": "ffmpeg not found. Install it: winget install Gyan.FFmpeg (Windows) or brew install ffmpeg (macOS).",
+    "ffmpeg_missing": "ffmpeg not found — reinstall StreamCut. (Running from source: winget install Gyan.FFmpeg or brew install ffmpeg.)",
     "ffmpeg_failed": "ffmpeg failed. See the log for details.",
     "file_not_found": "File not found: {{path}}",
     "file_unreadable": "The file is damaged or not a video.",
@@ -269,6 +270,7 @@
     "analysis_not_ready": "Run the analysis first.",
     "audio_unreadable": "Could not read the project's audio. Repeat the «Source» step.",
     "model_download_failed": "Could not download the {{model}} model. Check the internet and try again.",
+    "model_corrupt": "The {{model}} model file arrived corrupted and was deleted. Press “Retry” to download it again.",
     "model_not_found": "Unknown model.",
     "moment_not_found": "Moment not found — refresh the list.",
     "invalid_bounds": "The start must be before the end (at least 1 s).",
@@ -298,6 +300,32 @@
   },
   "units": {
     "perSecond": "{{size}}/s"
+  },
+  "update": {
+    "available": "Version {{version}} is available.",
+    "install": "Update and restart",
+    "later": "Later",
+    "downloading": "Downloading version {{version}}… {{percent}} %",
+    "installing": "Installing version {{version}} — StreamCut will restart now.",
+    "failed": "Update failed: {{message}}",
+    "busyConfirm": "Processing is running (analysis or export) — restarting will interrupt it. Update now?"
+  },
+  "setup": {
+    "title": "First-time setup",
+    "subtitle": "Downloading the speech recognition model — {{size}}. Needed once; after that StreamCut works offline.",
+    "listLabel": "What is downloaded",
+    "of": "of",
+    "download": "Download",
+    "later": "Later",
+    "resumeHint": "The part already downloaded is kept: after “Retry” the download continues where it stopped.",
+    "hint": "You can minimise the window — the download continues. With “Later”, the model is downloaded on the first moment search.",
+    "models": {
+      "whisper-small": "Speech recognition (Whisper small)",
+      "whisper-medium": "Speech recognition (Whisper medium)",
+      "yamnet": "Sounds: laughter, screams, applause (YAMNet)",
+      "sentiment": "Phrase tone",
+      "yunet": "Face detection for cropping"
+    }
   },
   "eta": {
     "seconds": "~{{count}} s left",
@@ -393,6 +421,7 @@
       "reset": "Restore auto bounds",
       "start": "Clip start",
       "end": "Clip end",
+      "playhead": "Playback position",
       "trimHint": "Drag the handles to trim the start and end. Found automatically: {{len}}."
     },
     "why": {
@@ -438,14 +467,27 @@
         "bl": "↙",
         "br": "↘"
       },
-      "pipSize": "Window size: {{size}} %"
+      "pipSize": "Window size: {{size}} %",
+      "pipBorder": "Frame",
+      "pipRounded": "Rounded"
     },
     "crop": {
       "title": "Crop",
       "face": "Follow face",
       "center": "Centre",
       "manual": "Manual",
-      "redetect": "Find the face again"
+      "redetect": "Find the face again",
+      "faceGame": "Game centre",
+      "x": "Horizontal: {{value}} %",
+      "xLabel": "Horizontal frame position",
+      "y": "Vertical: {{value}} %",
+      "yLabel": "Vertical frame position",
+      "zoom": "Zoom: {{value}} %",
+      "zoomLabel": "Frame zoom",
+      "dragHint": "Drag the video in the preview with the mouse, wheel to zoom.",
+      "sharpen": "Sharpen (after upscaling)",
+      "showSource": "Source frame",
+      "hideSource": "Back to preview"
     },
     "fill": {
       "title": "Fill",
@@ -465,7 +507,16 @@
       "replace": "Replace PNG",
       "forClip": "Own banner for this clip",
       "noAlpha": "The PNG has no transparency — the banner will cover the video with a rectangle.",
-      "responsibility": "You are responsible for the rights to the logo or image on the banner."
+      "responsibility": "You are responsible for the rights to the logo or image on the banner.",
+      "library": "Project banner library",
+      "uses_one": "Used: {{count}}",
+      "uses_other": "Used: {{count}}",
+      "unused": "Not used",
+      "useAll": "For all clips",
+      "useClip": "Only this clip",
+      "deleteFromLibrary": "Delete from library",
+      "inUse": "The file is in use — remove the banner from the clips first",
+      "confirmDelete": "Delete?"
     },
     "canvas": {
       "platform": "Platform preview",
@@ -512,6 +563,48 @@
     "warning": {
       "banner": "The banner is in the {{platform}} interface zone ({{zones}}) — it may be covered. Export is not blocked.",
       "subtitles": "Subtitles enter the interface zone ({{zones}})."
+    },
+    "fit": {
+      "position": "Vertical position: {{value}} %",
+      "positionLabel": "Vertical video position",
+      "zoom": "Zoom: {{value}} %",
+      "zoomLabel": "Video zoom"
+    },
+    "webcam": {
+      "pick": "Pick the webcam manually",
+      "done": "Done",
+      "auto": "Find by face",
+      "hint": "Draw a rectangle around the webcam on the source frame.",
+      "label": "Webcam"
+    },
+    "notices": {
+      "noFacecam": "No webcam found — the frame centre is used.",
+      "upscale": "The video is enlarged {{factor}}× (source {{height}}p): the picture will be softer. Not an issue for 1440p and 4K sources."
+    },
+    "applyAll": {
+      "button": "Apply to all clips",
+      "done": "Applied to all clips ✓"
+    },
+    "source": {
+      "title": "Source frame",
+      "frame": "This area goes into the frame",
+      "fitHint": "With “Fit on background” the whole video goes into the frame."
+    },
+    "bannerRemove": {
+      "button": "Remove banner",
+      "hint": "Remove banner (Delete)",
+      "title": "Remove the banner?",
+      "text": "The banner disappears from this clip and from the export. The file stays in the banner library. Ctrl+Z undoes it.",
+      "sharedText": "This banner is in every clip. Remove it only from here or from all clips? The file stays in the banner library; Ctrl+Z undoes it.",
+      "onlyThis": "Only from this clip",
+      "fromAll": "From all clips",
+      "confirm": "Remove",
+      "done": "Banner removed.",
+      "undo": "Undo (Ctrl+Z)",
+      "empty": "No banner added",
+      "add": "Add a banner",
+      "redo": "Redo (Ctrl+Y)",
+      "restored": "Banner restored."
     }
   },
   "editor": {
@@ -641,6 +734,14 @@
     "rendering": "Rendering · {{done}} of {{total}}"
   },
   "settingsCards": {
+    "report": {
+      "title": "Report a problem",
+      "description": "Packs the logs, StreamCut and Windows versions, graphics card and settings into one zip on the Desktop. Personal data (user name, profile paths, tokens) is removed. Send this file to the author.",
+      "create": "Create an error report",
+      "show": "Show in folder",
+      "saved": "Saved: {{path}}",
+      "failed": "Could not create the report. The logs are in %APPDATA%\\StreamCut\\logs."
+    },
     "language": {
       "title": "Language and recognition",
       "ru": "Русский",
@@ -694,7 +795,7 @@
     "updates": {
       "title": "About",
       "version": "App version",
-      "app": "App auto-update comes with the installer.",
+      "app": "The installed Windows app updates itself: when a new version is out, “Version … is available” appears at the top of the window.",
       "checkYtdlp": "Check for yt-dlp updates on start",
       "build": "Build",
       "engine": "Engine",

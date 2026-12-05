@@ -1,6 +1,6 @@
 {
   "name": "streamcut",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.3",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -19,7 +19,10 @@
     "test:app": "npm run test -w app",
     "notices": "node scripts/notices.mjs",
     "stage:win": "node scripts/stage-runtime.mjs --platform win --arch x64",
-    "dist:win": "npm run stage:win && npm run build && npm exec --workspace app -- electron-builder --win --x64 --publish never",
+    "dist": "node scripts/dist.mjs",
+    "release": "node scripts/dist.mjs --publish",
+    "set-version": "node scripts/set-version.mjs",
+    "dist:win": "node scripts/dist.mjs",
     "dist:mac": "node scripts/stage-runtime.mjs --platform mac && npm run build && npm exec --workspace app -- electron-builder --mac --publish never"
   },
   "devDependencies": {

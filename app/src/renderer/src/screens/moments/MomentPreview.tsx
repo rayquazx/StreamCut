@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pause, Play, RotateCcw } from 'lucide-react'
 import type { Moment } from '@streamcut/shared'
 import { Button, Card, CardTitle } from '../../components/ui'
 import { timecode } from '../../lib/analysis'
 import { formatDuration } from '../../lib/format'
+import { watchVideo } from '../../lib/videoDiagnostics'
 import { duration, useMomentsStore } from '../../store/moments'
 import { useProjectStore } from '../../store/project'
 
@@ -27,6 +28,8 @@ export function MomentPreview({ moment }: { moment: Moment }) {
   const total = project?.metadata.duration_s ?? moment.end + CONTEXT_S
 
   useEffect(() => setDraft([moment.start, moment.end]), [moment.id, moment.start, moment.end])
+  const projectId = project?.id
+  useEffect(() => (video.current ? watchVideo(video.current, 'moments') : undefined), [projectId])
   useEffect(() => {
     const v = video.current
     if (v && Number.isFinite(moment.start)) v.currentTime = moment.start
@@ -35,11 +38,28 @@ export function MomentPreview({ moment }: { moment: Moment }) {
 
   const lo = Math.max(0, Math.min(moment.auto_start, draft[0]) - CONTEXT_S)
   const hi = Math.min(total, Math.max(moment.auto_end, draft[1]) + CONTEXT_S)
+  // One mapping time <-> track width for handles, ticks and playhead
   const pct = (x: number) => `${((x - lo) / (hi - lo)) * 100}%`
+  const timeAt = (clientX: number, track: DOMRect) => lo + ((clientX - track.left) / track.width) * (hi - lo)
+  const scrubbing = useRef(false)
+  const [scrub, setScrub] = useState(false)
+
+  // Smooth playhead while playing: timeupdate fires only ~4 times a second
+  useEffect(() => {
+    if (!playing) return
+    let id = 0
+    const tick = () => {
+      const v = video.current
+      if (v && !scrubbing.current) setNow(v.currentTime)
+      id = requestAnimationFrame(tick)
+    }
+    id = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(id)
+  }, [playing])
 
   function onTime() {
     const v = video.current
-    if (!v) return
+    if (!v || scrubbing.current) return
     setNow(v.currentTime)
     if (v.currentTime >= draft[1]) {
       v.pause()
@@ -56,13 +76,58 @@ export function MomentPreview({ moment }: { moment: Moment }) {
     } else v.pause()
   }
 
+  function seekTo(t: number) {
+    const clamped = Math.min(Math.max(t, draft[0]), draft[1])
+    setNow(clamped)
+    if (video.current) video.current.currentTime = clamped
+  }
+
+  /** Click or drag anywhere on the track moves the playhead (handles stop propagation). */
+  function scrubStart(e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return
+    const el = e.currentTarget
+    const track = el.getBoundingClientRect()
+    const v = video.current
+    const wasPlaying = !!v && !v.paused
+    if (wasPlaying) v.pause()
+    el.setPointerCapture(e.pointerId)
+    scrubbing.current = true
+    setScrub(true)
+    seekTo(timeAt(e.clientX, track))
+    const move = (ev: PointerEvent) => seekTo(timeAt(ev.clientX, track))
+    const end = () => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', end)
+      el.removeEventListener('pointercancel', end)
+      scrubbing.current = false
+      setScrub(false)
+      const cur = video.current
+      if (wasPlaying && cur) {
+        if (cur.currentTime >= draft[1] - 0.05) cur.currentTime = draft[0]
+        void cur.play()
+      }
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', end)
+    el.addEventListener('pointercancel', end)
+  }
+
+  function onHeadKey(e: ReactKeyboardEvent) {
+    const step = e.shiftKey ? 5 : 1
+    if (e.key === 'ArrowLeft') seekTo(now - step)
+    else if (e.key === 'ArrowRight') seekTo(now + step)
+    else return
+    e.preventDefault()
+  }
+
   function drag(which: 0 | 1) {
     return (e: ReactPointerEvent<HTMLButtonElement>) => {
+      e.stopPropagation() // handles win over the playhead / track scrub
       const track = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect()
       e.currentTarget.setPointerCapture(e.pointerId)
       let value = draft[which]
       const move = (ev: PointerEvent) => {
-        const x = lo + ((ev.clientX - track.left) / track.width) * (hi - lo)
+        const x = timeAt(ev.clientX, track)
         value = Math.round(Math.min(hi, Math.max(lo, x)) * 10) / 10
         setDraft((d) => (which === 0 ? [Math.min(value, d[1] - MIN_LEN), d[1]] : [d[0], Math.max(value, d[0] + MIN_LEN)]))
         if (video.current) video.current.currentTime = value
@@ -115,18 +180,37 @@ export function MomentPreview({ moment }: { moment: Moment }) {
         )}
       </div>
       {/* Trim track: grey = context, gradient = clip, ticks = detected bounds */}
-      <div className="relative h-9 select-none rounded-lg bg-surface-3" data-testid="trim-track">
+      <div className="relative h-9 cursor-pointer touch-none select-none rounded-lg bg-surface-3" onPointerDown={scrubStart} data-testid="trim-track">
         <div className="absolute inset-y-0 rounded-lg bg-accent/35" style={{ left: pct(draft[0]), right: `calc(100% - ${pct(draft[1])})` }} />
         <div className="absolute inset-y-1 w-px bg-white/30" style={{ left: pct(moment.auto_start) }} aria-hidden />
         <div className="absolute inset-y-1 w-px bg-white/30" style={{ left: pct(moment.auto_end) }} aria-hidden />
-        <div className="absolute inset-y-0 w-0.5 bg-white" style={{ left: pct(Math.min(Math.max(now, lo), hi)) }} aria-hidden />
+        {/* Playhead: thin line inside a ~14 px invisible grab zone; drag is handled by the track */}
+        <div
+          role="slider"
+          tabIndex={0}
+          aria-label={t('moments.preview.playhead')}
+          aria-valuemin={draft[0]}
+          aria-valuemax={draft[1]}
+          aria-valuenow={Math.min(Math.max(now, draft[0]), draft[1])}
+          aria-valuetext={timecode(now)}
+          onKeyDown={onHeadKey}
+          className="group absolute inset-y-0 z-10 flex w-3.5 -translate-x-1/2 cursor-ew-resize justify-center outline-none"
+          style={{ left: pct(Math.min(Math.max(now, draft[0]), draft[1])) }}
+          data-testid="playhead"
+        >
+          <div
+            className={`h-full rounded-full bg-white transition-[width,box-shadow] duration-100 group-hover:w-1 group-hover:shadow-[0_0_6px_rgba(255,255,255,0.8)] group-focus-visible:w-1 ${
+              scrub ? 'w-1 shadow-[0_0_6px_rgba(255,255,255,0.8)]' : 'w-0.5'
+            }`}
+          />
+        </div>
         {([0, 1] as const).map((which) => (
           <button
             key={which}
             type="button"
             aria-label={which === 0 ? t('moments.preview.start') : t('moments.preview.end')}
             onPointerDown={drag(which)}
-            className="absolute inset-y-0 w-3 -translate-x-1/2 cursor-ew-resize rounded bg-white shadow"
+            className="absolute inset-y-0 z-20 w-3 -translate-x-1/2 cursor-ew-resize rounded bg-white shadow"
             style={{ left: pct(draft[which]) }}
           />
         ))}

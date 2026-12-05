@@ -338,6 +338,56 @@
         "title": "BannerInfo",
         "type": "object"
       },
+      "BannerRemoval": {
+        "properties": {
+          "undo": {
+            "$ref": "#/components/schemas/BannerSnapshot"
+          },
+          "unused_files": {
+            "description": "Banner files no clip uses any more: they stay in the banner library",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unused Files",
+            "type": "array"
+          },
+          "view": {
+            "$ref": "#/components/schemas/ClipCompositionView"
+          }
+        },
+        "required": [
+          "view",
+          "undo",
+          "unused_files"
+        ],
+        "title": "BannerRemoval",
+        "type": "object"
+      },
+      "BannerSnapshot": {
+        "description": "Banner state before a removal: sent back to restore it (Ctrl+Z).",
+        "properties": {
+          "batch_asset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Asset"
+          },
+          "clips": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ClipBannerState"
+            },
+            "title": "Clips",
+            "type": "object"
+          }
+        },
+        "title": "BannerSnapshot",
+        "type": "object"
+      },
       "BatchComposition": {
         "properties": {
           "background_id": {
@@ -415,6 +465,28 @@
         "title": "CacheInfo",
         "type": "object"
       },
+      "ClipBannerState": {
+        "properties": {
+          "banner_asset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Banner Asset"
+          },
+          "banner_off": {
+            "default": false,
+            "title": "Banner Off",
+            "type": "boolean"
+          }
+        },
+        "title": "ClipBannerState",
+        "type": "object"
+      },
       "ClipComposition": {
         "properties": {
           "banner": {
@@ -439,6 +511,12 @@
             "description": "Override of the batch banner for this clip",
             "title": "Banner Asset"
           },
+          "banner_off": {
+            "default": false,
+            "description": "No banner in this clip, even when the batch has one (removed for this clip)",
+            "title": "Banner Off",
+            "type": "boolean"
+          },
           "crop_mode": {
             "$ref": "#/components/schemas/CropMode",
             "default": "face"
@@ -446,6 +524,22 @@
           "fill": {
             "$ref": "#/components/schemas/FillMode",
             "default": "crop"
+          },
+          "fit_y": {
+            "default": 0.5,
+            "description": "Fit: vertical position of the video (0 top, 1 bottom)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Fit Y",
+            "type": "number"
+          },
+          "fit_zoom": {
+            "default": 1.0,
+            "description": "Fit: enlarge the video, cutting its edges",
+            "maximum": 1.5,
+            "minimum": 1.0,
+            "title": "Fit Zoom",
+            "type": "number"
           },
           "layout": {
             "anyOf": [
@@ -466,11 +560,25 @@
             "title": "Manual X",
             "type": "number"
           },
+          "manual_y": {
+            "default": 0.5,
+            "description": "Crop centre for manual mode (relative)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Manual Y",
+            "type": "number"
+          },
           "pip": {
             "$ref": "#/components/schemas/PipParams"
           },
           "second": {
             "$ref": "#/components/schemas/SecondSource"
+          },
+          "sharpen": {
+            "default": false,
+            "description": "Light unsharp after upscaling (crop)",
+            "title": "Sharpen",
+            "type": "boolean"
           },
           "split": {
             "$ref": "#/components/schemas/SplitParams"
@@ -484,6 +592,14 @@
                 "type": "null"
               }
             ]
+          },
+          "zoom": {
+            "default": 1.0,
+            "description": "Manual crop zoom (1 = largest window)",
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Zoom",
+            "type": "number"
           }
         },
         "title": "ClipComposition",
@@ -515,6 +631,16 @@
           "frame": {
             "$ref": "#/components/schemas/FrameFormat"
           },
+          "geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewGeometry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "layout": {
             "$ref": "#/components/schemas/LayoutKind",
             "description": "Effective layout (clip override or batch default)"
@@ -523,11 +649,19 @@
             "title": "Moment Id",
             "type": "string"
           },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/CompositionNotice"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
           "source_height": {
             "title": "Source Height",
             "type": "integer"
           },
           "source_width": {
+            "description": "Display width of the source (SAR and rotation applied)",
             "title": "Source Width",
             "type": "integer"
           },
@@ -791,6 +925,30 @@
           "has_transcript"
         ],
         "title": "ClipEditView",
+        "type": "object"
+      },
+      "CompositionNotice": {
+        "properties": {
+          "code": {
+            "enum": [
+              "upscale",
+              "no_facecam"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "CompositionNotice",
         "type": "object"
       },
       "CreateFromFileRequest": {
@@ -1686,6 +1844,41 @@
         "title": "LayoutKind",
         "type": "string"
       },
+      "LibraryBanner": {
+        "description": "A banner file of the project (<project>/assets/).",
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "has_alpha": {
+            "title": "Has Alpha",
+            "type": "boolean"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "uses": {
+            "description": "How many references (clips + the batch) use it; 0 = can be deleted from the library",
+            "title": "Uses",
+            "type": "integer"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset",
+          "width",
+          "height",
+          "has_alpha",
+          "uses"
+        ],
+        "title": "LibraryBanner",
+        "type": "object"
+      },
       "LinkInfo": {
         "properties": {
           "channel": {
@@ -2183,6 +2376,12 @@
       },
       "PipParams": {
         "properties": {
+          "border": {
+            "default": false,
+            "description": "White frame around the window",
+            "title": "Border",
+            "type": "boolean"
+          },
           "corner": {
             "default": "br",
             "enum": [
@@ -2200,6 +2399,12 @@
             "minimum": 0.0,
             "title": "Margin",
             "type": "number"
+          },
+          "rounded": {
+            "default": false,
+            "description": "Rounded corners",
+            "title": "Rounded",
+            "type": "boolean"
           },
           "size": {
             "default": 32,
@@ -2808,6 +3013,35 @@
           "ready"
         ],
         "title": "ProxyState",
+        "type": "object"
+      },
+      "PxRect": {
+        "description": "Rectangle in output pixels.",
+        "properties": {
+          "h": {
+            "title": "H",
+            "type": "integer"
+          },
+          "w": {
+            "title": "W",
+            "type": "integer"
+          },
+          "x": {
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "title": "Y",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "title": "PxRect",
         "type": "object"
       },
       "QualityOption": {
@@ -3960,6 +4194,95 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "ViewGeometry": {
+        "description": "The engine's geometry for the clip: the UI draws face boxes, the source-frame rectangle and\nturns drags into settings with it instead of re-computing crops.",
+        "properties": {
+          "face": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewGeometryPart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "main": {
+            "$ref": "#/components/schemas/ViewGeometryPart"
+          },
+          "source_height": {
+            "title": "Source Height",
+            "type": "integer"
+          },
+          "source_width": {
+            "description": "Display width of the source (SAR and rotation applied)",
+            "title": "Source Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_width",
+          "source_height",
+          "main"
+        ],
+        "title": "ViewGeometry",
+        "type": "object"
+      },
+      "ViewGeometryPart": {
+        "description": "One source region and where it lands in the output frame (computed by the engine).",
+        "properties": {
+          "box": {
+            "$ref": "#/components/schemas/PxRect",
+            "description": "Area of the output frame for this view"
+          },
+          "fg": {
+            "$ref": "#/components/schemas/PxRect",
+            "description": "Where the source region is drawn (fit: smaller than box)"
+          },
+          "kind": {
+            "enum": [
+              "crop",
+              "fit"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "points": {
+            "description": "Region position over time (one point when static)",
+            "items": {
+              "$ref": "#/components/schemas/WindowPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "upscale": {
+            "description": "Output px per source px",
+            "title": "Upscale",
+            "type": "number"
+          },
+          "window_h": {
+            "description": "Source region height, relative",
+            "title": "Window H",
+            "type": "number"
+          },
+          "window_w": {
+            "description": "Source region width, relative",
+            "title": "Window W",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "box",
+          "fg",
+          "window_w",
+          "window_h",
+          "points",
+          "upscale"
+        ],
+        "title": "ViewGeometryPart",
+        "type": "object"
+      },
       "WhisperModelName": {
         "enum": [
           "small",
@@ -3967,6 +4290,32 @@
         ],
         "title": "WhisperModelName",
         "type": "string"
+      },
+      "WindowPoint": {
+        "properties": {
+          "t": {
+            "description": "Seconds from the clip start",
+            "title": "T",
+            "type": "number"
+          },
+          "x": {
+            "description": "Left edge, relative to the source width",
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "description": "Top edge, relative to the source height",
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "x",
+          "y"
+        ],
+        "title": "WindowPoint",
+        "type": "object"
       },
       "WsHello": {
         "properties": {
@@ -4036,7 +4385,7 @@
   },
   "info": {
     "title": "StreamCut Engine",
-    "version": "2.0.0-beta.1"
+    "version": "2.0.0-beta.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -6546,6 +6895,396 @@
         "summary": "Upload Banner"
       }
     },
+    "/projects/{project_id}/banners": {
+      "get": {
+        "description": "The project's banner library with how often each file is used.",
+        "operationId": "listBanners",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryBanner"
+                  },
+                  "title": "Response Listbanners",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "List Banners"
+      }
+    },
+    "/projects/{project_id}/banners/{name}": {
+      "delete": {
+        "description": "Delete a banner file from the library (refused while a clip or the batch uses it).",
+        "operationId": "deleteLibraryBanner",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryBanner"
+                  },
+                  "title": "Response Deletelibrarybanner",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Delete Library Banner"
+      }
+    },
+    "/projects/{project_id}/banners/{name}/use": {
+      "post": {
+        "description": "Use a library banner again: for one clip (moment_id) or for the whole batch.",
+        "operationId": "useLibraryBanner",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "moment_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Moment Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Use Library Banner"
+      }
+    },
     "/projects/{project_id}/clips/{moment_id}/autocrop": {
       "post": {
         "description": "Re-run face detection for the clip (normally cached).",
@@ -6669,6 +7408,280 @@
           }
         },
         "summary": "Autocrop Clip"
+      }
+    },
+    "/projects/{project_id}/clips/{moment_id}/banner": {
+      "delete": {
+        "description": "Remove the banner from this clip or from every clip; files stay in the banner library. `undo` restores it.",
+        "operationId": "removeClipBanner",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "clip",
+              "enum": [
+                "clip",
+                "all"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerRemoval"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Remove Clip Banner"
+      }
+    },
+    "/projects/{project_id}/clips/{moment_id}/banner/restore": {
+      "post": {
+        "description": "Undo a banner removal (the `undo` snapshot it returned).",
+        "operationId": "restoreClipBanner",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BannerSnapshot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipCompositionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Restore Clip Banner"
       }
     },
     "/projects/{project_id}/clips/{moment_id}/composition": {
@@ -6926,6 +7939,131 @@
           }
         },
         "summary": "Put Clip Composition"
+      }
+    },
+    "/projects/{project_id}/clips/{moment_id}/composition/apply-all": {
+      "post": {
+        "description": "Copy this clip's layout / crop / fit / PiP / webcam settings to every selected clip (overlays stay per clip).",
+        "operationId": "applyClipCompositionToAll",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipCompositionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Apply Clip Composition To All"
       }
     },
     "/projects/{project_id}/clips/{moment_id}/edit": {
@@ -7722,6 +8860,137 @@
           }
         },
         "summary": "Render Clip"
+      }
+    },
+    "/projects/{project_id}/clips/{moment_id}/source-frame": {
+      "get": {
+        "description": "The original frame at clip time t, in display proportions (SAR and rotation applied), 960 px wide.",
+        "operationId": "getClipSourceFrame",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "t",
+            "required": false,
+            "schema": {
+              "default": 0.0,
+              "title": "T",
+              "type": "number"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Clip Source Frame"
       }
     },
     "/projects/{project_id}/clips/{moment_id}/subtitles.ass": {

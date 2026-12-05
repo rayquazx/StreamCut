@@ -6,7 +6,8 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 // @streamcut/shared is a TS-source workspace package, so it must be bundled, not externalized.
-const externalizeDeps = { exclude: ['@streamcut/shared'] }
+// electron-updater too: the packaged app ships no node_modules (electron-builder.yml `files`).
+const externalizeDeps = { exclude: ['@streamcut/shared', 'electron-updater'] }
 
 const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8')) as { version: string }
 /** Build id shown in Settings → About: short commit + date. */

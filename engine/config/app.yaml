@@ -1,4 +1,6 @@
 # App-level config shipped with the build.
-# release_repo: GitHub "owner/name" whose Releases are checked by «Проверить обновления»
-# (no auto-update: the app only shows the newer version and a link). Empty = not configured.
+# release_repo: GitHub "owner/name" whose Releases hold the installers. Used by
+#   - auto-update of the installed Windows app (electron-updater; scripts/dist.mjs puts it into the build),
+#   - «Проверить обновления» in Settings (shows the newer version and a link; portable exe / macOS).
+# Empty = not configured: the build still works, auto-update is off.
 release_repo: ""

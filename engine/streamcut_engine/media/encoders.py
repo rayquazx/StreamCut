@@ -119,13 +119,15 @@ def video_args(enc: Encoder, *, kbps: int, quality: str = "high", threads: int |
         kbps = int(kbps * 0.6)
     br, maxrate, buf = f"{kbps}k", f"{int(kbps * 1.5)}k", f"{kbps * 2}k"
     t = ["-threads", str(threads)] if threads else []
-    if enc.kind == "nvenc":
-        return ["-c:v", enc.id, "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", "21", "-b:v", br, "-maxrate", maxrate,
-                "-bufsize", buf, "-pix_fmt", "yuv420p"]
+    high = quality == "high"
+    if enc.kind == "nvenc":  # p6 + cq 19 ~ x264 crf 18 slow
+        return ["-c:v", enc.id, "-preset", "p6" if high else "p5", "-tune", "hq", "-rc", "vbr", "-cq", "19" if high else "23",
+                "-b:v", br, "-maxrate", maxrate, "-bufsize", buf, "-pix_fmt", "yuv420p"]
     if enc.kind == "amf":
         return ["-c:v", enc.id, "-quality", "quality", "-rc", "vbr_peak", "-b:v", br, "-maxrate", maxrate, "-pix_fmt", "yuv420p"]
     if enc.kind == "qsv":
-        return ["-c:v", enc.id, "-preset", "slower", "-global_quality", "21", "-b:v", br, "-maxrate", maxrate, "-pix_fmt", "nv12"]
+        return ["-c:v", enc.id, "-preset", "slower", "-global_quality", "19" if high else "23", "-b:v", br, "-maxrate", maxrate,
+                "-pix_fmt", "nv12"]
     if enc.kind == "videotoolbox":
         return ["-c:v", enc.id, "-b:v", br, "-maxrate", maxrate, "-pix_fmt", "yuv420p"]
     if enc.codec == "prores":
@@ -133,7 +135,8 @@ def video_args(enc: Encoder, *, kbps: int, quality: str = "high", threads: int |
     if enc.codec == "vp9":
         return ["-c:v", "libvpx-vp9", "-b:v", br, "-maxrate", maxrate, "-crf", "31", "-row-mt", "1", "-deadline", "good",
                 "-cpu-used", "4", "-pix_fmt", "yuv420p", *t]
-    crf = "20" if quality == "high" else "23"
     if enc.codec == "hevc":
-        return ["-c:v", "libx265", "-preset", "medium", "-crf", crf, "-tag:v", "hvc1", "-pix_fmt", "yuv420p", *t]
-    return ["-c:v", "libx264", "-preset", "medium", "-crf", crf, "-maxrate", maxrate, "-bufsize", buf, "-pix_fmt", "yuv420p", *t]
+        return ["-c:v", "libx265", "-preset", "medium", "-crf", "20" if high else "24", "-tag:v", "hvc1", "-pix_fmt", "yuv420p", *t]
+    # high: crf 18 + slow (visually lossless for short vertical clips); the preset bitrate stays the cap
+    return ["-c:v", "libx264", "-preset", "slow" if high else "medium", "-crf", "18" if high else "23",
+            "-maxrate", maxrate, "-bufsize", buf, "-pix_fmt", "yuv420p", *t]

@@ -41,3 +41,10 @@ codex-skills-inventory.md
 # Installer staging (scripts/stage-runtime.mjs)
 app/build-resources/
 .build-cache/
+
+# Windows Sandbox configs (absolute local paths) and their output folder: test/make-sandbox.ps1
+test/*.wsb
+test/sandbox-out/
+
+# geometry check frames (engine/tests/geometry_lab.py)
+debug-screens/

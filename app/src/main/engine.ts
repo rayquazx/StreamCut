@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { ENGINE_TOKEN_HEADER, type HealthResponse } from '@streamcut/shared'
 import type { EngineStatus } from '../preload/api'
+import { engineEnv } from './runtime'
 
 export interface EngineOptions {
   engineDir: string
@@ -15,8 +16,12 @@ export interface EngineOptions {
   logDir: string
   /** Extra environment (bundled ffmpeg / models in the installed app). */
   env?: Record<string, string>
+  /** Bundled Python: drop PYTHONHOME/PYTHONPATH etc. inherited from the user's environment. */
+  isolatePython?: boolean
   onStatus?: (status: EngineStatus) => void
   onLog?: (line: string) => void
+  /** The engine is down and will not be restarted automatically (crash loop, missing Python). */
+  onGiveUp?: (status: EngineStatus) => void
   healthTimeoutMs?: number
   maxAutoRestarts?: number
 }
@@ -69,6 +74,7 @@ export class EngineProcess {
 
     if (!existsSync(this.opts.pythonPath)) {
       this.setStatus({ state: 'crashed', errorCode: 'python_missing', errorDetail: this.opts.pythonPath })
+      this.opts.onGiveUp?.(this.getStatus())
       return
     }
 
@@ -80,10 +86,10 @@ export class EngineProcess {
       ['-m', 'streamcut_engine', '--port', String(port), '--log-dir', this.opts.logDir],
       {
         cwd: this.opts.engineDir,
-        env: {
-          ...process.env, ...this.opts.env, STREAMCUT_ENGINE_TOKEN: token, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8',
+        env: engineEnv(process.env, {
+          ...this.opts.env, STREAMCUT_ENGINE_TOKEN: token, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8',
           STREAMCUT_APP_PID: String(process.pid), // lets the engine list the app's processes in the system widget
-        },
+        }, this.opts.isolatePython ?? false),
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
       },
@@ -99,8 +105,14 @@ export class EngineProcess {
     }
     child.stdout?.on('data', onData)
     child.stderr?.on('data', onData)
-    child.on('error', (err) => {
+    child.on('error', (err: NodeJS.ErrnoException) => {
       this.opts.onLog?.(`spawn error: ${err.message}`)
+      // the process could not start at all: python.exe removed / blocked (antivirus quarantine, permissions)
+      if (this.child === child && (err.code === 'ENOENT' || err.code === 'EPERM' || err.code === 'EACCES' || err.code === 'UNKNOWN')) {
+        this.child = null
+        this.setStatus({ state: 'crashed', url: null, token: null, errorCode: 'engine_blocked', errorDetail: `${err.code}: ${this.opts.pythonPath}` })
+        this.opts.onGiveUp?.(this.getStatus())
+      }
     })
     child.on('exit', (code, signal) => this.handleExit(child, code, signal))
 
@@ -149,6 +161,8 @@ export class EngineProcess {
       setTimeout(() => {
         if (!this.stopping && !this.child) void this.start()
       }, 1000 * attempt)
+    } else {
+      this.opts.onGiveUp?.(this.getStatus())
     }
   }
 

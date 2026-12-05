@@ -16,7 +16,7 @@
 // - models/  whisper-small, sentiment, yamnet, yunet (downloaded by the engine's own catalog
 //            with its checksums); whisper-medium is fetched on first use, as in the app.
 import { createHash } from 'node:crypto'
-import { cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -49,7 +49,13 @@ const FFMPEG = {
   'mac-arm64': macFfmpeg,
   'mac-x64': macFfmpeg,
 }
-const MODELS = ['whisper-small', 'sentiment', 'yamnet', 'yunet']
+// Models shipped in the installer: the small ones (< 200 MB, = engine models.BUNDLED_MODELS).
+// Whisper (small ~480 MB, medium ~1.5 GB) is downloaded on first launch («Первая настройка»).
+const MODELS = ['sentiment', 'yamnet', 'yunet']
+// Visual C++ runtime DLLs (msvcp140.dll, msvcp140_1.dll, concrt140.dll, …) installed next to python.exe:
+// ctranslate2 and onnxruntime need them, a clean Windows has no VC++ Redistributable, and app-local
+// copies need no admin rights (the per-user installer stays per-user). Official Microsoft files.
+const MSVC_RUNTIME = 'msvc-runtime==14.44.35112'
 
 const key = `${platform}-${arch}`
 if (!PYTHON[key]) throw new Error(`Unsupported runtime target: ${key}`)
@@ -80,8 +86,10 @@ async function download(url, dst, sha256) {
 
 function extract(archive, dst) {
   mkdirSync(dst, { recursive: true })
-  // tar on Windows 10+/macOS handles .tar.gz and .zip (bsdtar)
-  execFileSync('tar', ['-xf', archive, '-C', dst], { stdio: 'inherit' })
+  // bsdtar on Windows 10+/macOS handles .tar.gz and .zip. On Windows call System32\tar.exe explicitly:
+  // from Git Bash, `tar` is GNU tar, which reads "C:\..." as a remote host and fails.
+  const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar'
+  execFileSync(tar, ['-xf', archive, '-C', dst], { stdio: 'inherit' })
 }
 
 /** engine/pyproject.toml [project] dependencies, read with the runtime's own tomllib (no extras / dev). */
@@ -100,12 +108,52 @@ function copyLocalPython(src) {
   return py
 }
 
+function installDeps(py) {
+  log('pip install engine dependencies')
+  const deps = [...engineDeps(py), ...(platform === 'win' ? [MSVC_RUNTIME] : [])]
+  execFileSync(py, ['-m', 'pip', 'install', '--no-cache-dir', '--disable-pip-version-check', ...deps], { stdio: 'inherit' })
+  execFileSync(py, ['-m', 'pip', 'check'], { stdio: 'inherit' })
+}
+
+// Offline developer tools of onnxruntime (model conversion / quantization / transformer optimisation):
+// not used for inference, and the deepest paths of the bundle (> 260 chars in a long install folder
+// made the auto-update fail: NSIS could not move them, MAX_PATH).
+const PRUNE = ['onnxruntime/tools', 'onnxruntime/transformers', 'onnxruntime/quantization']
+// Longest path inside resources/ incl. the .pyc Python writes next to a module at run time. With 135,
+// any install folder up to ~124 chars stays under MAX_PATH (default %LOCALAPPDATA%\Programs\StreamCut: ~50).
+const MAX_RELATIVE_PATH = 135
+
+function pruneRuntime(py) {
+  const site = platform === 'win' ? join(out, 'python', 'Lib', 'site-packages') : null
+  if (!site) return
+  for (const rel of PRUNE) rmSync(join(site, rel), { recursive: true, force: true })
+  // the engine's native stack must still import
+  execFileSync(py, ['-I', '-c', 'import onnxruntime, ctranslate2, faster_whisper, yt_dlp; onnxruntime.InferenceSession'], { stdio: 'inherit' })
+}
+
+/** Fails when a file path inside resources/ would leave too little room for the install folder. */
+function checkPathBudget() {
+  const walk = (dir, rel = '') => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (e.name === '__pycache__' ? [] : walk(join(dir, e.name), `${rel}\\${e.name}`)) : [`${rel}\\${e.name}`])
+  // module.py -> __pycache__\module.cpython-311.pyc (+27 chars)
+  const cost = (p) => (p.endsWith('.py') ? p.length + '__pycache__\\'.length + '.cpython-311.pyc'.length - '.py'.length : p.length)
+  const worst = walk(out).sort((a, b) => cost(b) - cost(a)).slice(0, 3)
+  log(`longest path in resources: ${cost(worst[0])} chars (${worst[0]}), limit ${MAX_RELATIVE_PATH}`)
+  if (cost(worst[0]) > MAX_RELATIVE_PATH) {
+    throw new Error(`paths too deep for MAX_PATH in long install folders:\n${worst.map((p) => `  ${cost(p)} ${p}`).join('\n')}`)
+  }
+}
+
+/** Windows: every bundled binary must find its VC++ runtime inside the bundle (clean PCs have none). */
+function checkRuntimeDlls(py) {
+  if (platform !== 'win') return
+  execFileSync(py, ['-I', join(root, 'scripts', 'check_runtime_dlls.py'), join(out, 'python'), join(out, 'ffmpeg')], { stdio: 'inherit' })
+}
+
 async function stagePython() {
   if (args['python-dir']) {
     const py = copyLocalPython(args['python-dir'])
-    log('pip install engine dependencies')
-    execFileSync(py, ['-m', 'pip', 'install', '--no-cache-dir', '--disable-pip-version-check', ...engineDeps(py)], { stdio: 'inherit' })
-    execFileSync(py, ['-m', 'pip', 'check'], { stdio: 'inherit' })
+    installDeps(py)
     return py
   }
   const [triple, sha] = PYTHON[key]
@@ -118,9 +166,7 @@ async function stagePython() {
   renameSync(join(tmp, 'python'), join(out, 'python'))
   rmSync(tmp, { recursive: true, force: true })
   const py = platform === 'win' ? join(out, 'python', 'python.exe') : join(out, 'python', 'bin', 'python3')
-  log('pip install engine dependencies')
-  execFileSync(py, ['-m', 'pip', 'install', '--no-cache-dir', '--disable-pip-version-check', ...engineDeps(py)], { stdio: 'inherit' })
-  execFileSync(py, ['-m', 'pip', 'check'], { stdio: 'inherit' })
+  installDeps(py)
   return py
 }
 
@@ -186,14 +232,28 @@ function stageModels(py) {
   execFileSync(py, ['-c', code], { cwd: join(out, 'engine'), stdio: 'inherit', env: { ...process.env, STREAMCUT_MODELS_DIR: dst } })
 }
 
+if ('engine-only' in args) {
+  // npm run dist -- --skip-stage: keep Python/ffmpeg/models, refresh only the engine sources (+ notices)
+  if (!existsSync(join(out, 'python'))) throw new Error(`${out} is not staged yet: run without --skip-stage first`)
+  rmSync(join(out, 'engine'), { recursive: true, force: true })
+  stageEngine()
+  pruneRuntime(platform === 'win' ? join(out, 'python', 'python.exe') : join(out, 'python', 'bin', 'python3'))
+  if (platform === 'win') checkPathBudget()
+  log('engine refreshed:', join(out, 'engine'))
+  process.exit(0)
+}
+
 rmSync(out, { recursive: true, force: true })
 mkdirSync(out, { recursive: true })
 stageEngine()
 const py = await stagePython()
 await stageFfmpeg()
+pruneRuntime(py)
+checkRuntimeDlls(py)
 stageModels(py)
 cpSync(join(root, 'app', 'build', 'icon.png'), join(out, 'icon.png'))
 execFileSync(process.execPath, [join(root, 'scripts', 'notices.mjs'), '--python', py,
   '--output', join(out, 'THIRD_PARTY_NOTICES.md')], { stdio: 'inherit' })
 cpSync(join(root, 'licenses'), join(out, 'licenses'), { recursive: true })
+if (platform === 'win') checkPathBudget()
 log('done:', out)

@@ -1,10 +1,14 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, protocol, shell, Tray } from 'electron'
 import { statSync } from 'node:fs'
+import os, { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SUPPORTED_VIDEO_EXTENSIONS } from '@streamcut/shared'
+import { ENGINE_TOKEN_HEADER, SUPPORTED_VIDEO_EXTENSIONS } from '@streamcut/shared'
 import { EngineProcess } from './engine'
-import { dataDir, gpuSwitch, readEngineSettings, runtimePaths } from './runtime'
+import { dataDir, gpuSwitch, readEngineSettings, runtimePaths, videoSwitches } from './runtime'
 import { initLogger, log } from './logger'
+import { crashMessage, engineFailedMessage, preflight } from './startup'
+import { startUpdater, updaterDisabledReason } from './updater'
+import { writeReport } from './report'
 import { MEDIA_SCHEME, handleMediaRequest } from './media'
 import { IPC } from '../preload/api'
 
@@ -19,25 +23,166 @@ let mainWindow: BrowserWindow | null = null
 // One data folder for the app and the engine: %APPDATA%StreamCut / ~/Library/Application Support/StreamCut
 app.setPath('userData', dataDir(app.getPath('appData')))
 app.setAppLogsPath(join(app.getPath('userData'), 'logs'))
-const logDir = app.getPath('logs')
-initLogger(logDir)
+let logDir = app.getPath('logs')
+try {
+  initLogger(logDir)
+} catch {
+  // %APPDATA% not writable (policy, antivirus): keep logging somewhere the user can find
+  logDir = join(tmpdir(), 'StreamCut', 'logs')
+  initLogger(logDir)
+}
+
+// Never close silently on someone else's PC: log it and show where the logs are.
+let crashShown = false
+process.on('uncaughtException', (err) => {
+  log.error('uncaughtException', err)
+  if (crashShown) return
+  crashShown = true
+  dialog.showErrorBox('StreamCut — ошибка', crashMessage(err, logDir))
+})
+process.on('unhandledRejection', (reason) => log.error('unhandledRejection', reason))
 
 // GPU choice from Settings (laptops with two GPUs): Chromium needs it before "ready"
 const gpu = gpuSwitch(readEngineSettings(app.getPath('appData')).gpu)
 if (gpu) app.commandLine.appendSwitch(gpu)
+// Black <video> with working audio on hybrid GPUs: see videoSwitches()
+const videoFlags = videoSwitches(process.platform, process.env)
+for (const flag of videoFlags) app.commandLine.appendSwitch(flag)
 
 const runtime = runtimePaths({ packaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath })
 const engine = new EngineProcess({
   engineDir: runtime.engineDir,
   pythonPath: runtime.pythonPath,
   env: runtime.env,
+  isolatePython: runtime.isolated,
   logDir,
+  // first launch on another PC: antivirus scans the bundled Python, imports take much longer than in dev
+  healthTimeoutMs: app.isPackaged ? 90_000 : 20_000,
   onLog: (line) => log.info(`[engine] ${line}`),
+  onGiveUp: (status) => {
+    log.error(`engine gave up: ${status.errorCode ?? 'unknown'}`)
+    void showEngineFailed(status.errorCode, status.errorDetail)
+  },
   onStatus: (status) => {
     log.info(`engine status: ${status.state}${status.errorCode ? ` (${status.errorCode})` : ''}`)
     mainWindow?.webContents.send(IPC.engineStatus, status)
   },
 })
+
+/** «Собрать отчёт об ошибке»: zip on the Desktop (see report.ts). */
+async function createReport(): Promise<string> {
+  const gpu = (await app.getGPUInfo('complete').catch(() => null)) as { gpuDevice?: Array<Record<string, unknown>> } | null
+  const gpus = (gpu?.gpuDevice ?? []).map(
+    (d) => `  - ${String(d.deviceString ?? d.description ?? '')} vendor=${Number(d.vendorId ?? 0).toString(16)} device=${Number(d.deviceId ?? 0).toString(16)} driver=${String(d.driverVersion ?? '?')}${d.active ? ' (active)' : ''}`,
+  )
+  const cpus = os.cpus()
+  const system = [
+    `StreamCut ${app.getVersion()} (${app.isPackaged ? 'installed' : 'dev'}${process.env.PORTABLE_EXECUTABLE_DIR ? ', portable' : ''})`,
+    `Electron ${process.versions.electron}, Chromium ${process.versions.chrome}, Node ${process.versions.node}`,
+    `OS: ${os.version()} ${os.release()} ${os.arch()}, locale ${app.getLocale()}`,
+    `CPU: ${cpus[0]?.model ?? '?'} x${cpus.length}`,
+    `RAM: ${(os.totalmem() / 1024 ** 3).toFixed(1)} GB total, ${(os.freemem() / 1024 ** 3).toFixed(1)} GB free`,
+    'GPU:',
+    ...(gpus.length ? gpus : ['  unknown']),
+    `GPU features: ${JSON.stringify(app.getGPUFeatureStatus())}`,
+    `Runtime: python=${runtime.pythonPath} engine=${runtime.engineDir} ffmpeg=${runtime.env.STREAMCUT_FFMPEG ?? 'PATH'}`,
+    `Data: ${app.getPath('userData')}, logs: ${logDir}`,
+  ].join('\n')
+  const status = engine.getStatus()
+  const engineInfo: Record<string, unknown> = { status: { ...status, token: status.token ? '***' : null } }
+  if (status.url && status.token) {
+    for (const path of ['/health', '/system', '/encoders', '/models']) {
+      try {
+        const res = await fetch(status.url + path, { headers: { [ENGINE_TOKEN_HEADER]: status.token }, signal: AbortSignal.timeout(4000) })
+        engineInfo[path] = res.ok ? await res.json() : `HTTP ${res.status}`
+      } catch (err) {
+        engineInfo[path] = `unavailable: ${String(err)}`
+      }
+    }
+  }
+  const out = writeReport({
+    logDir,
+    settingsFile: join(app.getPath('userData'), 'settings.json'),
+    desktop: app.getPath('desktop'),
+    home: os.homedir(),
+    user: os.userInfo().username,
+    system,
+    engine: engineInfo,
+  })
+  log.info(`report written: ${out}`)
+  return out
+}
+
+let updater: Awaited<ReturnType<typeof startUpdater>> | null = null
+
+async function setupUpdates(): Promise<void> {
+  const settings = readEngineSettings(app.getPath('appData'))
+  const reason = updaterDisabledReason({
+    packaged: app.isPackaged, platform: process.platform, resourcesPath: process.resourcesPath, env: process.env, checkUpdates: settings.check_updates,
+  })
+  if (reason) {
+    log.info(`auto-update off: ${reason}`)
+    return
+  }
+  try {
+    updater = await startUpdater({
+      version: app.getVersion(),
+      channel: settings.update_channel,
+      log,
+      send: (state) => mainWindow?.webContents.send(IPC.updateState, state),
+      beforeInstall: async () => {
+        quitting = true // no "keep rendering in the tray?" prompt, before-quit lets the installer run
+        await engine.stop()
+      },
+    })
+  } catch (err) {
+    log.warn(`auto-update unavailable: ${String(err)}`)
+  }
+}
+
+async function showEngineFailed(errorCode: string | null, detail: string | null): Promise<void> {
+  const options: Electron.MessageBoxOptions = {
+    type: 'error',
+    title: 'StreamCut — движок не запустился',
+    message: engineFailedMessage(errorCode, detail, logDir),
+    buttons: ['Перезапустить', 'Открыть папку логов', 'Закрыть'],
+    defaultId: 0,
+    cancelId: 2,
+  }
+  const { response } = mainWindow ? await dialog.showMessageBox(mainWindow, options) : await dialog.showMessageBox(options)
+  if (response === 0) void engine.restart()
+  else if (response === 1) void shell.openPath(logDir)
+}
+
+/** Bundled tools present, folders writable: tell the user in plain Russian instead of failing later. */
+async function runPreflight(): Promise<void> {
+  const settings = readEngineSettings(app.getPath('appData'))
+  const problems = preflight({
+    packaged: app.isPackaged,
+    platform: process.platform,
+    pythonPath: runtime.pythonPath,
+    engineDir: runtime.engineDir,
+    ffmpeg: runtime.env.STREAMCUT_FFMPEG,
+    ffprobe: runtime.env.STREAMCUT_FFPROBE,
+    dataDir: app.getPath('userData'),
+    projectsDir: settings.projects_dir,
+    exportDir: settings.export_dir, // defaults: ~/Videos/StreamCut like the engine (config.videos_dir)
+  })
+  if (problems.length === 0) {
+    log.info('preflight: ok')
+    return
+  }
+  log.warn(`preflight: ${problems.join(' | ')}`)
+  const options: Electron.MessageBoxOptions = {
+    type: 'warning',
+    title: 'StreamCut — проверка при запуске',
+    message: 'Что-то мешает нормальной работе:',
+    detail: `${problems.map((p) => `• ${p}`).join('\n\n')}\n\nЛоги: ${logDir}`,
+    buttons: ['Продолжить', 'Открыть папку логов'],
+  }
+  const { response } = mainWindow ? await dialog.showMessageBox(mainWindow, options) : await dialog.showMessageBox(options)
+  if (response === 1) void shell.openPath(logDir)
+}
 
 function createWindow(): void {
   const isMac = process.platform === 'darwin'
@@ -78,6 +223,22 @@ function createWindow(): void {
   })
   // A file dropped outside the drop zone must not navigate the window away.
   mainWindow.webContents.on('will-navigate', (e) => e.preventDefault())
+  mainWindow.webContents.on('render-process-gone', (_e, details) => {
+    log.error(`renderer gone: ${details.reason} (exit ${details.exitCode})`)
+    if (details.reason === 'clean-exit') return
+    void dialog
+      .showMessageBox({
+        type: 'error',
+        title: 'StreamCut — ошибка окна',
+        message: `Окно приложения аварийно закрылось (${details.reason}). Обработка в движке не прервана.`,
+        detail: `Логи: ${logDir}`,
+        buttons: ['Перезагрузить окно', 'Открыть папку логов'],
+      })
+      .then(({ response }) => {
+        if (response === 1) void shell.openPath(logDir)
+        mainWindow?.webContents.reload()
+      })
+  })
   mainWindow.webContents.on('console-message', (e) => {
     if (e.level === 'warning' || e.level === 'error') log.warn(`[renderer:${e.level}] ${e.message}`)
   })
@@ -87,6 +248,24 @@ function createWindow(): void {
   } else {
     void mainWindow.loadFile(join(import.meta.dirname, '../renderer/index.html'))
   }
+}
+
+/** GPU state for preview problems (black video etc.): adapters, Chromium feature status, our video switches. */
+function logGpu(): void {
+  log.info(`video switches: ${videoFlags.join(' ') || 'none (hardware decode)'}${gpu ? `, gpu: ${gpu}` : ''}`)
+  // read after the GPU process reported in: earlier it is all "disabled_software"
+  app.once('gpu-info-update', () => log.info(`gpu features: ${JSON.stringify(app.getGPUFeatureStatus())}`))
+  void app
+    .getGPUInfo('basic')
+    .then((info) => {
+      const devices = (info as { gpuDevice?: Array<{ vendorId: number; deviceId: number; active: boolean }> }).gpuDevice ?? []
+      const list = devices.map((d) => `${d.vendorId.toString(16)}:${d.deviceId.toString(16)}${d.active ? ' (active)' : ''}`)
+      log.info(`gpu devices: ${list.join(', ') || 'unknown'}`)
+    })
+    .catch((err) => log.warn(`gpu info unavailable: ${String(err)}`))
+  app.on('child-process-gone', (_e, details) => {
+    if (details.type === 'GPU') log.warn(`GPU process gone: ${details.reason} (exit ${details.exitCode})`)
+  })
 }
 
 // --- background render: closing the window during an export keeps rendering in the tray ---
@@ -150,6 +329,10 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow?.focus()
   })
 
+  ipcMain.handle(IPC.createReport, () => createReport())
+  ipcMain.handle(IPC.updateGet, () => updater?.get() ?? { state: 'idle' })
+  ipcMain.handle(IPC.updateInstall, () => updater?.install())
+  ipcMain.handle(IPC.updateDismiss, () => updater?.dismiss())
   ipcMain.handle(IPC.engineGetStatus, () => engine.getStatus())
   ipcMain.handle(IPC.engineRestart, () => engine.restart())
   ipcMain.handle(IPC.readClipboard, () => clipboard.readText())
@@ -199,8 +382,12 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     protocol.handle(MEDIA_SCHEME, (request) => handleMediaRequest(request, engine.getStatus()))
     log.info(`StreamCut ${app.getVersion()} starting (logs: ${logDir})`)
+    log.info(`runtime: python=${runtime.pythonPath} engine=${runtime.engineDir} ffmpeg=${runtime.env.STREAMCUT_FFMPEG ?? 'PATH'} isolated=${runtime.isolated}`)
+    logGpu()
     createWindow()
     void engine.start()
+    void runPreflight()
+    void setupUpdates()
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
     })

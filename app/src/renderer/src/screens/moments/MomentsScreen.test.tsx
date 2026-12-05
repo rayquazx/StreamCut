@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Moment } from '@streamcut/shared'
 import type { EngineClient } from '../../api/engineClient'
 import { stepStates } from '../../lib/analysis'
@@ -132,6 +132,51 @@ describe('MomentsScreen', () => {
     const video = screen.getByTestId('moment-video') as HTMLVideoElement
     expect(video.getAttribute('src')).toBe(`streamcut-media://project/${encodeURIComponent(project.id)}/video#t=90`)
     expect(screen.getByRole('button', { name: 'Начало клипа' })).toBeTruthy()
+  })
+
+  it('scrubs the playhead by click and drag, clamped to the trim handles', () => {
+    render(<MomentsScreen />)
+    const video = screen.getByTestId('moment-video') as HTMLVideoElement
+    let current = 90
+    Object.defineProperty(video, 'currentTime', { get: () => current, set: (v: number) => { current = v } })
+    let paused = false
+    Object.defineProperty(video, 'paused', { get: () => paused })
+    video.pause = vi.fn(() => { paused = true })
+    video.play = vi.fn(async () => { paused = false })
+    const track = screen.getByTestId('trim-track')
+    // Track shows 70..140 s (20 s context around 90..120) over 700 px -> 10 px per second
+    track.getBoundingClientRect = () => ({ left: 0, width: 700, top: 0, height: 36, right: 700, bottom: 36, x: 0, y: 0, toJSON: () => ({}) })
+    track.setPointerCapture = vi.fn()
+    const fire = (type: string, x: number) =>
+      act(() => { track.dispatchEvent(new MouseEvent(type, { clientX: x, button: 0, bubbles: true })) })
+    const caption = () => screen.getByText(/\/ 1:30–2:00/).textContent
+
+    fire('pointerdown', 350) // 105 s
+    expect(current).toBe(105)
+    expect(video.pause).toHaveBeenCalled()
+    expect(caption()).toContain('1:45 /')
+    fire('pointermove', 600) // 130 s -> clamped to the end handle
+    expect(current).toBe(120)
+    fire('pointermove', 0) // 70 s -> clamped to the start handle
+    expect(current).toBe(90)
+    fire('pointermove', 400)
+    fire('pointerup', 400)
+    expect(current).toBe(110)
+    expect(caption()).toContain('1:50 /')
+    expect(video.play).toHaveBeenCalledTimes(1) // was playing -> resumes
+    expect(screen.getByTestId('playhead').getAttribute('aria-valuenow')).toBe('110')
+
+    // Paused video stays paused after a click
+    paused = true
+    fire('pointerdown', 300)
+    fire('pointerup', 300)
+    expect(current).toBe(100)
+    expect(video.play).toHaveBeenCalledTimes(1)
+    // Handle drags do not start a scrub
+    const handle = screen.getByRole('button', { name: 'Начало клипа' })
+    handle.setPointerCapture = vi.fn()
+    fireEvent.pointerDown(handle, { clientX: 350 })
+    expect(current).toBe(100)
   })
 
   it('shows analysis steps with progress, ETA and cancel while running', () => {

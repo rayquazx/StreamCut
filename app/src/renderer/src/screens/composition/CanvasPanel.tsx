@@ -1,12 +1,14 @@
-import { useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Trash2 } from 'lucide-react'
 import type { OverlayBox, SafePlatform } from '@streamcut/shared'
 import { AssCanvas } from '../../components/AssCanvas'
 import { Card, cn } from '../../components/ui'
 import { timecode } from '../../lib/analysis'
-import { boxToPx, faceInFrame, moveBox, zonesHit, type OverlayName } from '../../lib/composition'
-import { previewVersion, useCompositionStore } from '../../store/composition'
+import { bannerAssetOf, boxToPx, dragToManual, faceInFrame, moveBox, wheelZoom, zonesHit, type OverlayName } from '../../lib/composition'
+import { useCompositionStore } from '../../store/composition'
 import { useEngineStore } from '../../store/engine'
+import { SourceFrame } from './SourceFrame'
 
 const MAX_H = 600
 const MAX_W = 560
@@ -15,9 +17,39 @@ const PLATFORMS: SafePlatform[] = ['tiktok', 'reels', 'shorts']
 /** Canvas of the chosen format: engine preview frame + draggable HTML overlays + safe zones. */
 export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
   const { t } = useTranslation()
-  const { view, projectId, t: time, setT, overlay, setOverlay, setOverlayBox, updateBatch, ass, assBox } = useCompositionStore()
+  const { view, savedPreview, projectId, t: time, setT, overlay, setOverlay, setOverlayBox, updateBatch, updateClip, ass, assBox, sourceMode } =
+    useCompositionStore()
   const client = useEngineStore((s) => s.client)
   const [scrub, setScrub] = useState<number | null>(null)
+  // manual crop: the picture follows the mouse while dragging; the engine frame replaces it after saving
+  const [pan, setPan] = useState<{ dx: number; dy: number } | null>(null)
+  // right-click menu on the banner («Удалить баннер»)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const setBannerConfirm = useCompositionStore((s) => s.setBannerConfirm)
+  useEffect(() => {
+    if (!menu) return
+    const close = () => setMenu(null)
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('blur', close)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('blur', close)
+    }
+  }, [menu])
+  const canvasRef = useRef<HTMLDivElement>(null)
+  const manual = Boolean(view && view.clip.fill === 'crop' && view.clip.crop_mode === 'manual')
+  const frameScale = view ? Math.min(MAX_H / view.frame.height, MAX_W / view.frame.width) : 1
+  useEffect(() => setPan(null), [savedPreview])
+  useEffect(() => {
+    const el = canvasRef.current
+    if (!el || !manual || !view) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault() // native, non-passive: zoom instead of scrolling the page
+      updateClip({ zoom: wheelZoom(view.clip.zoom ?? 1, e.deltaY) })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [manual, view, updateClip, sourceMode])
   if (!view || !projectId) return null
   const W = view.frame.width
   const H = view.frame.height
@@ -25,7 +57,7 @@ export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
   const duration = Math.max(0.1, view.end - view.start)
   const zones = Object.fromEntries(view.zones.map((z) => [z.side, z.px])) as Record<'top' | 'bottom' | 'right', number>
   const face = faceInFrame(view, time)
-  const bannerAsset = view.clip.banner_asset ?? view.batch.banner_asset
+  const bannerAsset = bannerAssetOf(view)
   const showBanner = Boolean(bannerAsset) && view.batch.banner_enabled && view.clip.banner?.enabled
   const showSubs = view.batch.subtitles_enabled && view.clip.subtitles?.enabled
   const activeBox = view.clip[overlay]
@@ -36,9 +68,30 @@ export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
     : undefined
   const activeRect = activeBox ? boxToPx(activeBox, W, H, overlay === 'banner' ? bannerAspect : null) : null
 
+  function startPan(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!manual) return
+    e.preventDefault()
+    const start = { x: e.clientX, y: e.clientY }
+    let last = { dx: 0, dy: 0 }
+    const move = (ev: PointerEvent) => {
+      last = { dx: ev.clientX - start.x, dy: ev.clientY - start.y }
+      setPan(last)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      if (Math.abs(last.dx) + Math.abs(last.dy) < 2) return setPan(null)
+      updateClip(dragToManual(view!, last.dx / frameScale, last.dy / frameScale))
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
   function startDrag(name: OverlayName, box: OverlayBox) {
     return (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return // right button: context menu, not a drag
       e.preventDefault()
+      e.stopPropagation() // an overlay drag never pans the video
       setOverlay(name)
       const rect = boxToPx(box, W, H, name === 'banner' ? bannerAspect : null)
       const sx = e.clientX
@@ -78,18 +131,22 @@ export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
         <span className="num text-xs text-subtle">{W}×{H}</span>
       </div>
 
+      {sourceMode !== 'off' ? <SourceFrame /> : (
       <div
-        className="relative select-none overflow-hidden rounded-xl bg-black"
+        ref={canvasRef}
+        className={cn('relative select-none overflow-hidden rounded-xl bg-black', manual && 'cursor-grab active:cursor-grabbing')}
         style={{ width: px(W), height: px(H) }}
         data-testid="canvas"
+        onPointerDown={startPan}
       >
         {client && (
           <img
-            key={previewVersion(view) + time.toFixed(1)}
-            src={client.clipPreviewUrl(projectId, view.moment_id, time, hash(previewVersion(view)))}
+            key={savedPreview + time.toFixed(1)}
+            src={client.clipPreviewUrl(projectId, view.moment_id, time, hash(savedPreview))}
             alt=""
             draggable={false}
             className="absolute inset-0 size-full object-cover"
+            style={pan ? { transform: `translate(${pan.dx}px, ${pan.dy}px)` } : undefined}
           />
         )}
         {face && (
@@ -124,6 +181,11 @@ export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
           <div
             data-testid="overlay-banner"
             onPointerDown={startDrag('banner', view.clip.banner)}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              setOverlay('banner')
+              setMenu({ x: e.clientX, y: e.clientY })
+            }}
             className={cn('absolute cursor-move', overlay === 'banner' ? 'outline outline-2 outline-accent' : 'outline outline-1 outline-white/40')}
             style={overlayStyle(view.clip.banner, bannerAspect)}
           >
@@ -131,6 +193,20 @@ export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
           </div>
         )}
       </div>
+      )}
+      {menu && (
+        <div role="menu" data-testid="banner-menu" className="fixed z-50 min-w-40 rounded-xl border border-border bg-surface p-1 shadow-xl"
+          style={{ left: menu.x, top: menu.y }} onPointerDown={(e) => e.stopPropagation()}>
+          <button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm text-danger hover:bg-surface-2"
+            onClick={() => {
+              setMenu(null)
+              setBannerConfirm(true)
+            }}>
+            <Trash2 className="size-3.5" aria-hidden />
+            {t('composition.bannerRemove.button')}
+          </button>
+        </div>
+      )}
 
       <div className="num text-xs text-muted" data-testid="coords">
         {activeRect

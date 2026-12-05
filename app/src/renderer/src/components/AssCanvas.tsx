@@ -3,6 +3,8 @@
 // (frame-accurate via requestVideoFrameCallback) or from the `time` prop (still frame).
 import { useEffect, useRef } from 'react'
 import type JASSUBType from 'jassub'
+// our worker entry: the stock JASSUB worker with non-desynchronized canvases (black layer on Windows otherwise)
+import jassubWorkerUrl from '../lib/jassubWorker?worker&url'
 import { useEngineStore } from '../store/engine'
 
 interface Props {
@@ -65,7 +67,7 @@ export function AssCanvas({ ass, frameW, frameH, time = 0, video, offset, classN
       try {
         const [{ default: JASSUB }, fonts] = await Promise.all([import('jassub'), loadFonts()])
         if (disposed) return
-        const i = new JASSUB({ canvas, subContent: state.current.ass || EMPTY_ASS, fonts, queryFonts: false })
+        const i = new JASSUB({ canvas, subContent: state.current.ass || EMPTY_ASS, fonts, queryFonts: false, workerUrl: jassubWorkerUrl })
         inst.current = i
         ready.current = i.ready
         const v = state.current.video

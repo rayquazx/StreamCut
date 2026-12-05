@@ -9,11 +9,10 @@ import pytest
 from streamcut_engine.composition import safezones
 from streamcut_engine.composition.assets import banner_info
 from streamcut_engine.composition.faces import Face
+from streamcut_engine.composition import geometry as geo
 from streamcut_engine.composition.render import (
     RenderSpec,
     build_graph,
-    crop_edges,
-    crop_size,
     overlay_px,
     probe_size,
     render_clip,
@@ -97,19 +96,18 @@ def test_no_face_gives_centre():
 # --- geometry ----------------------------------------------------------------------
 
 
-def test_crop_size_9x16_from_16x9():
-    assert crop_size(1920, 1080, 9 / 16) == (608, 1080)
-    assert crop_size(1280, 720, 1.0) == (720, 720)
-    assert crop_size(720, 1280, 16 / 9) == (720, 404)  # even sizes for yuv420p
+def test_window_size_9x16_from_16x9():
+    assert geo.window_size(geo.SourceGeom(1920, 1080), 9 / 16) == (608, 1080)
+    assert geo.window_size(geo.SourceGeom(1280, 720), 1.0) == (720, 720)
+    assert geo.window_size(geo.SourceGeom(720, 1280), 16 / 9) == (720, 406)  # 405 -> even, halves up (yuv420p)
 
 
 def test_face_centre_stays_inside_crop():
     s = spec(Path("x.mp4"), track=steady_track())
-    cw, ch = crop_size(1280, 720, 1080 / 1920)
-    xs, _ = crop_edges(s, cw, ch)
+    win = s.plan().main.window
     face_px = FACE.cx * 1280
-    assert all(x <= face_px <= x + cw for _, x in xs)
-    assert all(0 <= x <= 1280 - cw for _, x in xs)
+    assert all(x <= face_px <= x + win.w for _, x in win.xs)
+    assert all(0 <= x <= 1280 - win.w for _, x in win.xs)
 
 
 def test_overlay_position_is_relative_to_format():

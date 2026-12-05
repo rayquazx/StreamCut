@@ -6,6 +6,7 @@ import { proxyUrl } from '../../api/engineClient'
 import { AssCanvas } from '../../components/AssCanvas'
 import { Button, Card, cn } from '../../components/ui'
 import { boxToPx, moveBox, zonesHit, type OverlayName } from '../../lib/composition'
+import { watchVideo } from '../../lib/videoDiagnostics'
 import { bannerOut, useEditorStore } from '../../store/editor'
 import { useEngineStore } from '../../store/engine'
 
@@ -46,6 +47,7 @@ export function Player({ videoRef, video, playing, togglePlay, seek, bannerAspec
   useEffect(() => {
     if (taskStatus === 'done' || taskStatus === 'failed') void useEditorStore.getState().ensureProxy()
   }, [taskStatus])
+  useEffect(() => (video ? watchVideo(video, 'editor') : undefined), [video])
 
   if (!view || !doc || !projectId) return null
   const W = view.frame.width

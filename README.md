@@ -2,7 +2,9 @@
 
 Десктопное приложение, которое находит в записи стрима смешные, рейдж- и грустные моменты и делает из них вертикальные клипы с анимированными субтитрами. Вся обработка идёт локально, видео никуда не загружается.
 
-Версия: **2.0.0-beta.1** (см. [CHANGELOG.md](CHANGELOG.md)).
+Версия: **2.0.0-beta.3** (см. [CHANGELOG.md](CHANGELOG.md)).
+
+[Отчёт о проверке беты](docs/beta-verification.md).
 
 ## Требования
 
@@ -17,11 +19,17 @@
 
 ## Установка
 
-**Windows.** Скачайте `StreamCut-2.0.0-beta.1-win-x64-setup.exe` и запустите. Есть и portable-архив `…-win-x64.zip`: распакуйте и запустите `StreamCut.exe`. Перед запуском сверьте SHA-256 с файлом контрольных сумм сборки.
+**Windows.** Скачайте `StreamCut-Setup-<версия>.exe` и запустите. Без установки: `StreamCut-Portable-<версия>.exe` — один файл, при каждом запуске распаковывается во временную папку (первое окно появляется дольше), или архив `…-win-x64.zip` — распакуйте **всю папку** и запустите `StreamCut.exe`. Один `StreamCut.exe` из папки сборки без соседних файлов не запустится (в `debug.log` будет `Invalid file descriptor to ICU data received`). Перед запуском сверьте SHA-256 с файлом контрольных сумм сборки.
 
 **macOS.** Публикация DMG и ZIP ожидает проверки. Когда артефакты будут доступны, выберите `arm64` для Apple Silicon или `x64` для Intel. Из DMG или распакованного ZIP перенесите StreamCut в «Программы».
 
-Всё нужное уже внутри: Python-движок, ffmpeg, модель распознавания small и остальные модели анализа. Модель medium скачивается при первом выборе в «Настройках».
+Всё нужное уже внутри: Python-движок, ffmpeg, библиотеки Visual C++ и небольшие модели анализа (звуки, тон фраз, лица). Ставить Python, ffmpeg или Visual C++ Redistributable не нужно, права администратора тоже. Модель распознавания речи (Whisper small, ~480 МБ) скачивается при первом запуске на экране «Первая настройка»: с докачкой после обрыва и проверкой SHA-256. Medium (~1,5 ГБ) скачивается при выборе в «Настройках». Короткая инструкция для пользователя — [INSTALL_RU.md](INSTALL_RU.md).
+
+### Если что-то пошло не так
+
+- При ошибке приложение показывает окно с причиной и путём к логам: `%APPDATA%\StreamCut\logs` (`main.log` — оболочка, `engine.log` — движок). Пришлите оба файла.
+- «Движок не ответил вовремя» при самом первом запуске: антивирус проверяет файлы. Нажмите «Перезапустить».
+- «Папка … недоступна для записи»: выберите другую папку проектов или экспорта в «Настройках», либо разрешите StreamCut в «Защите от программ-вымогателей» → «Контролируемый доступ к папкам».
 
 ### Первый запуск без подписи
 
@@ -34,7 +42,9 @@
 
 | Что | Windows | macOS |
 |---|---|---|
-| Настройки, модели, логи | `%APPDATA%\StreamCut\` (`logs\`, `models\`, `settings.json`) | `~/Library/Application Support/StreamCut/` |
+| Настройки, логи | `%APPDATA%\StreamCut\` (`logs\`, `settings.json`) | `~/Library/Application Support/StreamCut/` |
+| Скачанные модели | `%LOCALAPPDATA%\StreamCut\models\` (модели из 2.0.0-beta.1 в `%APPDATA%\StreamCut\models` тоже используются) | `~/Library/Application Support/StreamCut/models/` |
+| Программа | `%LOCALAPPDATA%\Programs\StreamCut\` (по умолчанию, установка без прав администратора) | `/Applications/StreamCut.app` |
 | Проекты | `Видео\StreamCut\проекты` | `~/Movies/StreamCut/проекты` |
 | Готовые клипы | `Видео\StreamCut\клипы` | `~/Movies/StreamCut/клипы` |
 
@@ -54,17 +64,52 @@ npm test             # контракт + pytest + vitest
 Установщик для Windows (на Windows):
 
 ```powershell
-npm run dist:win
+npm run dist                     # всё с нуля: рантайм, движок, ffmpeg, модели, установщики
+npm run dist -- --skip-stage     # быстрее, если менялся только код приложения
 ```
 
-`scripts/stage-runtime.mjs` готовит Python 3.11, код движка, ffmpeg и модели. Затем electron-builder собирает NSIS и ZIP в `release/`. Стандартная сборка скачивает архивы Python и FFmpeg с проверкой SHA-256. Следующий вариант переиспользует локальные Python, FFmpeg и модели, но pip по умолчанию загружает зависимости:
+`scripts/stage-runtime.mjs` готовит Python 3.11 (с библиотеками Visual C++ рядом с `python.exe`), код движка, ffmpeg и модели, затем проверяет, что каждой DLL хватает библиотек из сборки (`scripts/check_runtime_dlls.py`). Затем electron-builder собирает в `release/` установщик `StreamCut-Setup-<версия>.exe`, `StreamCut-Portable-<версия>.exe` и ZIP. Отправлять пользователям нужно установщик или portable-файл, а не `StreamCut.exe` из `release/win-unpacked`. Стандартная сборка скачивает архивы Python и FFmpeg с проверкой SHA-256. Следующий вариант переиспользует локальные Python, FFmpeg и модели, но pip по умолчанию загружает зависимости:
 
 ```powershell
 $env:FFMPEG_SOURCE_URL = "https://github.com/GyanD/codexffmpeg/releases/tag/9.1"
-node scripts/stage-runtime.mjs --python-dir "C:\Path\To\Python311" --ffmpeg-dir "C:\Path\To\ffmpeg\bin" --models-dir "$env:APPDATA\StreamCut\models"
-npm run build
-npm exec --workspace app -- electron-builder --win --x64 --publish never
+npm run dist -- --python-dir "C:\Path\To\Python311" --ffmpeg-dir "C:\Path\To\ffmpeg\bin" --models-dir "$env:APPDATA\StreamCut\models"
 ```
+
+`--models-dir` должна содержать модели `sentiment`, `yamnet` и `yunet`: только они идут в установщик. Подпись кода не настроена; как её включить, описано в комментарии `win:` в `app/electron-builder.yml`.
+
+## Выпуск новой версии и автообновление
+
+Установленное приложение под Windows обновляется само через GitHub Releases (electron-updater):
+- проверка при запуске;
+- плашка «Доступна новая версия» с кнопками «Обновить и перезапустить» и «Позже»;
+- принудительных обновлений нет;
+- скачиваются только изменившиеся блоки (`.blockmap`).
+
+Portable-версия не обновляется. Если репозиторий не настроен, всё собирается как обычно, просто без автообновления.
+
+**Один раз: репозиторий для релизов.**
+
+1. На github.com → «New repository». Например, `streamcut-releases`; публичный, чтобы приложение могло скачивать обновления без токена. Исходники класть туда не обязательно.
+2. Впишите его в `engine/config/app.yaml`: `release_repo: "ваш-логин/streamcut-releases"`.
+3. Создайте токен: github.com → Settings → Developer settings → Personal access tokens → Fine-grained. Доступ к этому репозиторию: Contents — Read and write.
+
+**Каждый выпуск.**
+
+```powershell
+npm run set-version -- 2.0.0-beta.3   # версия во всех package.json, движке и контракте API
+$env:GH_TOKEN = "github_pat_..."
+npm run release
+```
+
+`npm run release` собирает всё, как `npm run dist`, и загружает в GitHub черновик релиза `v<версия>`: `StreamCut-Setup-<версия>.exe`, `.blockmap` и файл канала. У стабильных версий (`2.0.0`) это `latest.yml`, у бета-версий (`2.0.0-beta.3`) — `beta.yml`. Откройте черновик на GitHub, допишите, что нового, и нажмите «Publish release». Для бета-версий поставьте галочку «Set as a pre-release». После публикации у пользователей появится плашка обновления.
+
+Загрузить вручную тоже можно: после `npm run dist` создайте релиз с тегом `v<версия>` и приложите из `release/` три файла: `StreamCut-Setup-<версия>.exe`, `StreamCut-Setup-<версия>.exe.blockmap` и `latest.yml` или `beta.yml`. Portable-exe и ZIP можно положить рядом для тех, кому не подходит установщик.
+
+**Ссылка для пользователей.** Прямая ссылка на установщик: `https://github.com/<логин>/streamcut-releases/releases/download/v<версия>/StreamCut-Setup-<версия>.exe`. Страница всегда свежей стабильной версии: `https://github.com/<логин>/streamcut-releases/releases/latest`. Для бета-версий, отмеченных как pre-release, она не подходит, давайте прямую ссылку.
+
+**Приватный репозиторий.** Приложение скачивает обновления без входа в GitHub, поэтому релизы должны лежать в **публичном** репозитории. Для приватного пришлось бы вшить токен в каждую копию программы, и любой смог бы его достать. Лучший вариант: код держать в приватном репозитории, а установщики выкладывать в отдельный публичный `streamcut-releases`, где кроме релизов ничего нет.
+
+**Длина пути установки.** Пути внутри программы не длиннее 135 символов (это проверяет `npm run dist`), поэтому папка установки может быть длиной до ~124 символов. Папка по умолчанию `%LOCALAPPDATA%\Programs\StreamCut` — около 50.
 
 Матрица GitHub Actions нацелена на macOS arm64 и x64. Для каждого раннера задайте переменные `FFMPEG_URL_mac_<arch>`, `FFMPEG_SHA256_mac_<arch>` и `FFMPEG_SOURCE_URL_mac_<arch>`. Архив соответствующей архитектуры должен содержать оба исполняемых файла, ffmpeg и ffprobe. Ручной запуск workflow собирает артефакты для проверки. Тег `v*` запускает также публикацию релиза.
 

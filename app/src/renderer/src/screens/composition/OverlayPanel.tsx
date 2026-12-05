@@ -6,11 +6,13 @@ import {
   AlignVerticalJustifyCenter,
   AlignVerticalJustifyEnd,
   AlignVerticalJustifyStart,
+  ImagePlus,
+  Trash2,
   TriangleAlert,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Card, CardTitle, cn } from '../../components/ui'
-import { align, boxToPx, fromMargin, margins, moveBox, zonesHit, type Align, type Margins, type OverlayName } from '../../lib/composition'
+import { Button, Card, CardTitle, cn } from '../../components/ui'
+import { align, bannerAssetOf, boxToPx, fromMargin, margins, moveBox, zonesHit, type Align, type Margins, type OverlayName } from '../../lib/composition'
 import { useCompositionStore } from '../../store/composition'
 
 const ALIGNS: Array<[Align, ReactNode]> = [
@@ -22,12 +24,12 @@ const ALIGNS: Array<[Align, ReactNode]> = [
   ['bottom', <AlignVerticalJustifyEnd key="b" className="size-4" aria-hidden />],
 ]
 
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ label, checked, onChange, disabled = false, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; hint?: string }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 text-sm">
+    <label className={cn('flex items-center justify-between gap-3 text-sm', disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer')} title={hint}>
       <span className="text-muted">{label}</span>
-      <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-        className={cn('relative h-5 w-9 rounded-full transition', checked ? 'bg-accent' : 'bg-surface-3')}>
+      <button type="button" role="switch" aria-checked={checked && !disabled} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
+        className={cn('relative h-5 w-9 rounded-full transition', checked && !disabled ? 'bg-accent' : 'bg-surface-3')}>
         <span className={cn('absolute top-0.5 size-4 rounded-full bg-white transition', checked ? 'left-[18px]' : 'left-0.5')} />
       </button>
     </label>
@@ -46,7 +48,7 @@ function NumField({ label, value, onChange }: { label: string; value: number; on
 
 export function OverlayPanel({ bannerAspect }: { bannerAspect: number | null }) {
   const { t } = useTranslation()
-  const { view, overlay, setOverlay, setOverlayBox, updateBatch } = useCompositionStore()
+  const { view, overlay, setOverlay, setOverlayBox, updateBatch, setBannerConfirm, uploadBanner } = useCompositionStore()
   if (!view) return null
   const W = view.frame.width
   const H = view.frame.height
@@ -56,7 +58,7 @@ export function OverlayPanel({ bannerAspect }: { bannerAspect: number | null }) 
   const rect = box ? boxToPx(box, W, H, aspect) : null
   const place = (x: number, y: number) => box && setOverlayBox(overlay, moveBox(box, x, y, W, H))
   const m = rect ? margins(rect, W, H) : null
-  const hasBanner = Boolean(view.clip.banner_asset ?? view.batch.banner_asset)
+  const hasBanner = Boolean(bannerAssetOf(view))
 
   const warnFor = (name: OverlayName) => {
     const b = view.clip[name]
@@ -72,7 +74,8 @@ export function OverlayPanel({ bannerAspect }: { bannerAspect: number | null }) 
       <Card className="flex flex-col gap-3 p-4">
         <CardTitle>{k('overlays.title')}</CardTitle>
         <Toggle label={k('overlay.subtitles')} checked={view.batch.subtitles_enabled} onChange={(v) => updateBatch({ subtitles_enabled: v })} />
-        <Toggle label={k('overlay.banner')} checked={view.batch.banner_enabled} onChange={(v) => updateBatch({ banner_enabled: v })} />
+        <Toggle label={k('overlay.banner')} checked={view.batch.banner_enabled} onChange={(v) => updateBatch({ banner_enabled: v })}
+          disabled={!hasBanner} hint={hasBanner ? undefined : k('bannerRemove.empty')} />
         <Toggle label={k('overlays.safeZones')} checked={view.batch.show_safe_zones} onChange={(v) => updateBatch({ show_safe_zones: v })} />
       </Card>
 
@@ -85,7 +88,20 @@ export function OverlayPanel({ bannerAspect }: { bannerAspect: number | null }) 
             </button>
           ))}
         </div>
-        {rect && m ? (
+        {overlay === 'banner' && !hasBanner ? (
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-3 py-6 text-center" data-testid="banner-empty">
+            <ImagePlus className="size-6 text-subtle" aria-hidden />
+            <p className="text-xs text-muted">{k('bannerRemove.empty')}</p>
+            <Button size="sm" variant="secondary"
+              onClick={() => void window.streamcut?.pickAssetFile('banner').then((path) => {
+                // the batch banner was removed only from this clip: add one just for it; otherwise for all clips
+                if (path) void uploadBanner(path, Boolean(view.batch.banner_asset))
+              })}>
+              <ImagePlus className="size-3.5" aria-hidden />
+              {k('bannerRemove.add')}
+            </Button>
+          </div>
+        ) : rect && m ? (
           <>
             <div className="grid grid-cols-2 gap-2">
               <NumField label="X, px" value={rect.x} onChange={(x) => place(x, rect.y)} />
@@ -116,6 +132,13 @@ export function OverlayPanel({ bannerAspect }: { bannerAspect: number | null }) 
               {k('overlays.width', { pct: Math.round(box!.w) })}
               <input type="range" min={10} max={100} value={box!.w} onChange={(e) => box && setOverlayBox(overlay, { ...box, w: Number(e.target.value) })} />
             </label>
+            {overlay === 'banner' && (
+              <Button size="sm" variant="ghost" className="text-danger" data-testid="banner-delete" title={k('bannerRemove.hint')}
+                onClick={() => setBannerConfirm(true)}>
+                <Trash2 className="size-3.5" aria-hidden />
+                {k('bannerRemove.button')}
+              </Button>
+            )}
           </>
         ) : (
           <p className="text-xs text-subtle">—</p>

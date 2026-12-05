@@ -8,6 +8,9 @@ import {
   type AnalysisStatus,
   type Background,
   type BannerInfo,
+  type BannerRemoval,
+  type BannerSnapshot,
+  type LibraryBanner,
   type BatchComposition,
   type ClipComposition,
   type ClipCompositionView,
@@ -82,10 +85,23 @@ export interface EngineClient {
   putClipComposition(id: string, momentId: string, clip: ClipComposition): Promise<ClipCompositionView>
   autocropClip(id: string, momentId: string): Promise<ClipCompositionView>
   clipPreviewUrl(id: string, momentId: string, t: number, version: string): string
+  /** The original frame at clip time t (display proportions) for the crop / webcam rectangle. */
+  clipSourceFrameUrl(id: string, momentId: string, t: number): string
+  /** Copy this clip's layout / crop / fit / PiP / webcam settings to every selected clip. */
+  applyClipCompositionToAll(id: string, momentId: string): Promise<ClipCompositionView>
   listBackgrounds(): Promise<Background[]>
   addBackground(path: string, category: string, name?: string): Promise<Background>
   backgroundThumbUrl(backgroundId: string): string
   uploadBanner(id: string, path: string, momentId?: string): Promise<BannerInfo>
+  /** Remove the banner from this clip or from every clip; returns the snapshot that undoes it. */
+  removeClipBanner(id: string, momentId: string, scope: 'clip' | 'all'): Promise<BannerRemoval>
+  restoreClipBanner(id: string, momentId: string, snapshot: BannerSnapshot): Promise<ClipCompositionView>
+  /** The project's banner library (files in <project>/assets) with how often each is used. */
+  listBanners(id: string): Promise<LibraryBanner[]>
+  /** Delete a banner file (refused with banner_in_use while referenced). */
+  deleteLibraryBanner(id: string, name: string): Promise<LibraryBanner[]>
+  /** Use a library banner again: for one clip (momentId) or the whole batch. */
+  useLibraryBanner(id: string, name: string, momentId?: string): Promise<BannerInfo>
   assetUrl(id: string, name: string): string
   getSafeZones(): Promise<SafeZonesConfig>
   // stage 5: clip editor
@@ -181,11 +197,20 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     autocropClip: (id, mid) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/autocrop`),
     clipPreviewUrl: (id, mid, t, version) =>
       `${baseUrl}${project(id)}/clips/${encodeURIComponent(mid)}/preview?t=${t.toFixed(1)}&v=${encodeURIComponent(version)}&token=${encodeURIComponent(token)}`,
+    clipSourceFrameUrl: (id, mid, t) =>
+      `${baseUrl}${project(id)}/clips/${encodeURIComponent(mid)}/source-frame?t=${t.toFixed(1)}&token=${encodeURIComponent(token)}`,
+    applyClipCompositionToAll: (id, mid) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/composition/apply-all`),
     listBackgrounds: () => request('GET', '/backgrounds'),
     addBackground: (path, category, name) => request('POST', '/backgrounds', { path, category, ...(name ? { name } : {}) }),
     backgroundThumbUrl: (bid) => `${baseUrl}/backgrounds/${encodeURIComponent(bid)}/thumb?token=${encodeURIComponent(token)}`,
     uploadBanner: (id, path, mid) =>
       request('POST', `${project(id)}/banner${mid ? `?moment_id=${encodeURIComponent(mid)}` : ''}`, { path }),
+    removeClipBanner: (id, mid, scope) => request('DELETE', `${project(id)}/clips/${encodeURIComponent(mid)}/banner?scope=${scope}`),
+    restoreClipBanner: (id, mid, snapshot) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/banner/restore`, snapshot),
+    listBanners: (id) => request('GET', `${project(id)}/banners`),
+    deleteLibraryBanner: (id, name) => request('DELETE', `${project(id)}/banners/${encodeURIComponent(name)}`),
+    useLibraryBanner: (id, name, mid) =>
+      request('POST', `${project(id)}/banners/${encodeURIComponent(name)}/use${mid ? `?moment_id=${encodeURIComponent(mid)}` : ''}`),
     assetUrl: (id, name) => `${baseUrl}${project(id)}/assets/${encodeURIComponent(name)}?token=${encodeURIComponent(token)}`,
     getSafeZones: () => request('GET', '/safezones'),
     getClipEdit: (id, mid) => request('GET', `${project(id)}/clips/${encodeURIComponent(mid)}/edit`),
