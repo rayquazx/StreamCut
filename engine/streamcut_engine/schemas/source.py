@@ -167,6 +167,34 @@ class MomentEdit(BaseModel):
     category: MomentCategory | None = Field(default=None, description="User override of the detected category")
 
 
+class ManualMoment(BaseModel):
+    """A moment the engine missed, marked by the editor (a label for evaluation and a real clip)."""
+
+    id: str
+    start: float
+    end: float
+    category: MomentCategory
+    title: str = ""
+
+
+class ManualMomentCreate(BaseModel):
+    start: float = Field(ge=0)
+    end: float = Field(gt=0)
+    category: MomentCategory
+    title: str | None = Field(default=None, max_length=120, description="Default: a phrase from the transcript")
+
+
+class LabelsExportRequest(BaseModel):
+    reviewed_until: float | None = Field(default=None, ge=0, description="Watched up to (s); default: the whole VOD")
+
+
+class LabelsExportResult(BaseModel):
+    path: str
+    positives: int = Field(description="Confirmed, relabeled, selected and missed moments")
+    rejected: int
+    reviewed_until: float
+
+
 class Project(BaseModel):
     schema_version: int = 1
     id: str = Field(description="Project folder name")
@@ -183,6 +211,7 @@ class Project(BaseModel):
     auto_analyze: bool = Field(default=False, description="Queue the analysis as soon as the source is ready")
     analysis: ProjectAnalysis | None = None
     moment_edits: dict[str, MomentEdit] = Field(default_factory=dict, description="By moment id")
+    manual_moments: list[ManualMoment] = Field(default_factory=list, description="Missed moments marked by hand")
     scoring_overrides: dict[str, dict[str, float]] = Field(
         default_factory=dict, description="category -> signal -> points, merged over scoring.yaml"
     )
@@ -220,7 +249,7 @@ class Moment(BaseModel):
     confidence: float = Field(default=0.0, ge=0, le=1, description="How sure the classifier is (0..1)")
     needs_review: bool = Field(default=False, description="Low confidence or a sanity flag: check by hand")
     flags: list[str] = Field(default_factory=list, description="sanity_downgrade | no_laughter")
-    source: Literal["rules", "llm"] = Field(default="rules", description="Who decided the category")
+    source: Literal["rules", "llm", "manual"] = Field(default="rules", description="Who decided the category")
     reasoning: str | None = Field(default=None, description="The AI's short explanation")
     virality: int | None = Field(default=None, ge=0, le=100, description="The AI's virality estimate")
 

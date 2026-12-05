@@ -1,6 +1,6 @@
 // Moments of the current project: list, filters, sorting, selection, edits.
 import { create } from 'zustand'
-import type { Moment, MomentCategory, MomentPatch, WhisperModelName } from '@streamcut/shared'
+import type { LabelsExportResult, ManualMomentCreate, Moment, MomentCategory, MomentPatch, WhisperModelName } from '@streamcut/shared'
 import { toUiError, type UiError } from '../lib/errors'
 import { useEngineStore } from './engine'
 import { useProjectStore } from './project'
@@ -35,6 +35,9 @@ interface MomentsStore {
   vote(id: string, value: -1 | 1): Promise<void>
   setCategory(id: string, category: MomentCategory): Promise<void>
   rescore(): Promise<void>
+  addManual(body: ManualMomentCreate): Promise<boolean>
+  deleteManual(id: string): Promise<void>
+  exportLabels(reviewedUntil?: number): Promise<LabelsExportResult | null>
   startAnalysis(model?: WhisperModelName, reclassify?: boolean): Promise<void>
 }
 
@@ -142,6 +145,46 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
       set({ error: toUiError(err) })
     } finally {
       set({ busy: false })
+    }
+  },
+
+  addManual: async (body) => {
+    const c = client()
+    const id = get().projectId
+    if (!c || !id) return false
+    try {
+      const m = await c.addManualMoment(id, body)
+      if (get().projectId !== id) return false
+      set((s) => ({ moments: [...s.moments, m], activeId: m.id, filter: 'all', error: null }))
+      return true
+    } catch (err) {
+      set({ error: toUiError(err) })
+      return false
+    }
+  },
+
+  deleteManual: async (momentId) => {
+    const c = client()
+    const id = get().projectId
+    if (!c || !id) return
+    try {
+      const res = await c.deleteManualMoment(id, momentId)
+      if (get().projectId !== id) return
+      set({ moments: res.moments, activeId: res.moments[0]?.id ?? null, error: null })
+    } catch (err) {
+      set({ error: toUiError(err) })
+    }
+  },
+
+  exportLabels: async (reviewedUntil) => {
+    const c = client()
+    const id = get().projectId
+    if (!c || !id) return null
+    try {
+      return await c.exportLabels(id, reviewedUntil)
+    } catch (err) {
+      set({ error: toUiError(err) })
+      return null
     }
   },
 

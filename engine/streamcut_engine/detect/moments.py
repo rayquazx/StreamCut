@@ -19,19 +19,21 @@ from ..cache import project_cache
 from ..errors import EngineError
 from ..media import ffmpeg
 from ..projects import ProjectStore
-from ..schemas import Moment, MomentEdit, MomentPatch, MomentReason, MomentsResponse, Project
+from ..schemas import (LabelsExportResult, ManualMoment, ManualMomentCreate, Moment, MomentEdit, MomentPatch,
+                       MomentReason, MomentsResponse, Project)
 from ..tasks import run_in_thread
-from ..analysis.cache import StepStore, file_sig, fingerprint
+from ..analysis.cache import StepStore, file_sig, fingerprint, write_json_atomic
 from ..analysis.config import load_yaml, stable_hash
 from .base import get_detector
 from .llm_detector import annotate_rules, build_llm_moments
-from .scoring import Draft, merge_weights, overlap
+from .scoring import Draft, make_title, merge_weights, overlap
 
 log = logging.getLogger(__name__)
 
 SCORING_VERSION = 2
 MIGRATE_MIN_OVERLAP = 0.5
 THUMB_DIR = "thumbs"
+MANUAL_PREFIX = "manual-"
 
 
 E = TypeVar("E")
@@ -56,6 +58,15 @@ def scoring_fingerprint(p: Project, cache: StepStore) -> str:
 
 def run_scoring(p: Project, cache: StepStore) -> dict[str, Any]:
     """Blocking: build moments from cached analysis and save analysis/scoring.json."""
+    data = compute_moments(p, cache)
+    cache.save("scoring", scoring_fingerprint(p, cache), data)
+    return data
+
+
+def compute_moments(p: Project, cache: StepStore, mode: str = "auto",
+                    classified: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Moments from cached analysis, nothing saved. mode: auto (AI verdicts if classify.json has them,
+    else rules) | rules (ignore the AI) | given (use `classified`, e.g. a fresh evaluation run)."""
     for step in ("timeline", "transcribe", "chat"):
         if not cache.path(step).is_file():
             raise EngineError("analysis_not_ready", "Run the analysis first", 409)
@@ -63,7 +74,10 @@ def run_scoring(p: Project, cache: StepStore) -> dict[str, Any]:
     has_chat = bool(cache.load("chat").get("has_chat"))
     timeline, transcript = cache.load("timeline"), cache.load("transcribe")
     sanity_cfg = load_yaml("candidates.yaml").get("sanity")
-    classified = cache.load("classify") if cache.path("classify").is_file() else None
+    if mode == "auto":
+        classified = cache.load("classify") if cache.path("classify").is_file() else None
+    elif mode == "rules":
+        classified = None
     if classified and classified.get("candidates"):  # the AI looked at the candidates
         drafts = build_llm_moments(timeline, transcript, has_chat, cfg, classified, sanity_cfg)
     else:
@@ -81,15 +95,23 @@ def run_scoring(p: Project, cache: StepStore) -> dict[str, Any]:
             for d in drafts
         ],
     }
-    cache.save("scoring", scoring_fingerprint(p, cache), data)
     return data
+
+
+def manual_raw(m: ManualMoment) -> dict[str, Any]:
+    """A hand-marked moment in the scoring.json moment shape."""
+    return {"id": m.id, "category": m.category.value, "secondary": None, "peak": round((m.start + m.end) / 2, 2),
+            "start": m.start, "end": m.end, "score": 0, "scores": {}, "reasons": [], "tags": [], "title": m.title,
+            "hook": False, "confidence": 1.0, "needs_review": False, "flags": [], "source": "manual",
+            "reasoning": None, "virality": None}
 
 
 def migrate_edits(old: list[dict[str, Any]], new: list[dict[str, Any]], edits: dict[str, E]) -> dict[str, E]:
     """Carry per-moment user data over to the re-scored moment with the largest overlap."""
     new_ids = {m["id"] for m in new}
     by_id_old = {m["id"]: m for m in old}
-    result = {mid: e for mid, e in edits.items() if mid in new_ids}
+    # hand-marked moments are not re-scored: their edits stay as they are
+    result = {mid: e for mid, e in edits.items() if mid in new_ids or mid.startswith(MANUAL_PREFIX)}
     for mid, edit in edits.items():
         if mid in new_ids or mid not in by_id_old:
             continue
@@ -121,6 +143,10 @@ class MomentService:
         return cache.load("scoring")
 
     @staticmethod
+    def _all(p: Project, raw: dict[str, Any] | None) -> list[dict[str, Any]]:
+        return list((raw or {}).get("moments", [])) + [manual_raw(m) for m in p.manual_moments]
+
+    @staticmethod
     def _merge(m: dict[str, Any], edit: MomentEdit | None) -> Moment:
         start = edit.start if edit and edit.start is not None else m["start"]
         end = edit.end if edit and edit.end is not None else m["end"]
@@ -141,7 +167,7 @@ class MomentService:
         raw = self._raw(p)
         if raw is None:
             return MomentsResponse(project_id=p.id, ready=False, moments=[])
-        moments = [self._merge(m, p.moment_edits.get(m["id"])) for m in raw["moments"]]
+        moments = [self._merge(m, p.moment_edits.get(m["id"])) for m in self._all(p, raw)]
         return MomentsResponse(project_id=p.id, ready=True, has_chat=raw.get("has_chat", False),
                                classifier=raw.get("classifier"), moments=moments)
 
@@ -150,7 +176,7 @@ class MomentService:
         with self._lock:  # read-modify-write of project.json
             p = self.store.load(project_id)
             raw = self._raw(p)
-            m = next((x for x in (raw or {}).get("moments", []) if x["id"] == moment_id_), None)
+            m = next((x for x in self._all(p, raw) if x["id"] == moment_id_), None)
             if m is None:
                 raise EngineError("moment_not_found", f"Moment {moment_id_} not found", 404)
             edit = p.moment_edits.get(moment_id_, MomentEdit()).model_copy()
@@ -189,6 +215,71 @@ class MomentService:
         except Exception:  # the edit itself is saved; losing one example must not fail it
             log.warning("feedback for %s/%s not recorded", p.id, m["id"], exc_info=True)
 
+    # --- missed moments and labels --------------------------------------------
+    def add_manual(self, project_id: str, body: ManualMomentCreate) -> Moment:
+        with self._lock:
+            p = self.store.load(project_id)
+            if self._raw(p) is None:
+                raise EngineError("analysis_not_ready", "Run the analysis first", 409)
+            duration = p.metadata.duration_s or float("inf")
+            if not (body.start < body.end <= duration + 0.5) or body.end - body.start < 1.0:
+                raise EngineError("invalid_bounds", "Start must be before end (min 1 s, inside the video)", 400)
+            start, end = round(body.start, 2), round(body.end, 2)
+            title = (body.title or "").strip()
+            if not title:
+                transcript = StepStore(Path(p.dir)).load("transcribe")
+                title = make_title(transcript, start, end, (start + end) / 2, 60)
+            taken = {m.id for m in p.manual_moments}
+            mid, k = f"{MANUAL_PREFIX}{int(start)}", 2
+            while mid in taken:
+                mid, k = f"{MANUAL_PREFIX}{int(start)}-{k}", k + 1
+            mm = ManualMoment(id=mid, start=start, end=end, category=body.category, title=title)
+            p.manual_moments.append(mm)
+            self.store.save(p)
+            return self._merge(manual_raw(mm), None)
+
+    def delete_manual(self, project_id: str, moment_id_: str) -> None:
+        with self._lock:
+            p = self.store.load(project_id)
+            if not any(m.id == moment_id_ for m in p.manual_moments):
+                raise EngineError("moment_not_found", f"Moment {moment_id_} not found", 404)
+            p.manual_moments = [m for m in p.manual_moments if m.id != moment_id_]
+            for edits in (p.moment_edits, p.clip_compositions, p.clip_edits):
+                edits.pop(moment_id_, None)
+            self.store.save(p)
+
+    def export_labels(self, project_id: str, reviewed_until: float | None) -> LabelsExportResult:
+        """<project>/labels.json: what the editor confirmed, fixed, added and rejected (for `streamcut_engine.eval`).
+
+        Labeling rule: inside the reviewed range every good moment is 👍, re-categorised, selected or added by
+        hand; whatever is left unmarked counts as "not a clip"."""
+        listing = self.list(project_id)
+        p = self.store.load(project_id)
+        until = float(reviewed_until if reviewed_until is not None else (p.metadata.duration_s or 0.0))
+        if not until:
+            until = max((m.end for m in listing.moments), default=0.0)
+        positives, rejected = [], []
+        for m in listing.moments:
+            if m.start >= until:
+                continue
+            item = {"id": m.id, "start": m.start, "end": m.end, "category": m.category.value,
+                    "detected": m.auto_category.value, "title": m.title}
+            if m.vote == -1:
+                rejected.append(item)
+            elif m.source == "manual":
+                positives.append({**item, "kind": "missed", "detected": None})
+            elif m.category != m.auto_category:
+                positives.append({**item, "kind": "relabeled"})
+            elif m.vote == 1 or m.selected:
+                positives.append({**item, "kind": "confirmed"})
+        data = {"v": 1, "project_id": p.id, "title": p.name, "duration_s": p.metadata.duration_s,
+                "reviewed_until": round(until, 2), "classifier": listing.classifier,
+                "labels": positives, "rejected": rejected}
+        path = Path(p.dir) / "labels.json"
+        write_json_atomic(path, data)
+        return LabelsExportResult(path=str(path), positives=len(positives), rejected=len(rejected),
+                                  reviewed_until=round(until, 2))
+
     # --- rescoring -----------------------------------------------------------
     def rescore_sync(self, project_id: str, weights: dict[str, dict[str, float]] | None, reset: bool) -> MomentsResponse:
         with self._lock:
@@ -223,10 +314,12 @@ class MomentService:
     async def thumbnail(self, project_id: str, moment_id_: str) -> Path:
         p = self.store.load(project_id)
         raw = self._raw(p)
-        m = next((x for x in (raw or {}).get("moments", []) if x["id"] == moment_id_), None)
+        m = next((x for x in self._all(p, raw) if x["id"] == moment_id_), None)
         if m is None:
             raise EngineError("moment_not_found", f"Moment {moment_id_} not found", 404)
-        dst = project_cache(p, THUMB_DIR) / f"{moment_id_}.jpg"
+        # a hand-marked id can come back with other bounds after delete + add: key by its peak too
+        name = f"{moment_id_}-{int(m['peak'] * 10)}" if m.get("source") == "manual" else moment_id_
+        dst = project_cache(p, THUMB_DIR) / f"{name}.jpg"
         if dst.is_file():
             return dst
         video = self.store.resolve(p, p.paths.video)

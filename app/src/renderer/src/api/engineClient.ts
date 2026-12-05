@@ -39,6 +39,8 @@ import {
   type MomentPatch,
   type MomentsResponse,
   type StreamerProfile,
+  type ManualMomentCreate,
+  type LabelsExportResult,
   type StreamerProfileUpdate,
   type RescoreRequest,
   type WhisperModelName,
@@ -85,6 +87,9 @@ export interface EngineClient {
   rescoreMoments(id: string, req?: Partial<RescoreRequest>): Promise<MomentsResponse>
   momentThumbUrl(id: string, momentId: string): string
   getStreamerProfile(id: string): Promise<StreamerProfile>
+  addManualMoment(id: string, body: ManualMomentCreate): Promise<Moment>
+  deleteManualMoment(id: string, momentId: string): Promise<MomentsResponse>
+  exportLabels(id: string, reviewedUntil?: number): Promise<LabelsExportResult>
   updateStreamerProfile(id: string, body: StreamerProfileUpdate): Promise<StreamerProfile>
   listModels(): Promise<ModelInfo[]>
   downloadModel(modelId: string): Promise<TaskInfo>
@@ -205,6 +210,10 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     momentThumbUrl: (id, momentId) =>
       `${baseUrl}${project(id)}/moments/${encodeURIComponent(momentId)}/thumb?token=${encodeURIComponent(token)}`,
     getStreamerProfile: (id) => request('GET', `${project(id)}/profile`),
+    addManualMoment: (id, body) => request('POST', `${project(id)}/moments/manual`, body),
+    deleteManualMoment: (id, momentId) => request('DELETE', `${project(id)}/moments/manual/${encodeURIComponent(momentId)}`),
+    exportLabels: (id, reviewedUntil) =>
+      request('POST', `${project(id)}/labels`, reviewedUntil != null ? { reviewed_until: reviewedUntil } : {}),
     updateStreamerProfile: (id, body) => request('PUT', `${project(id)}/profile`, body),
     listModels: () => request('GET', '/models'),
     downloadModel: (modelId) => request('POST', `/models/${encodeURIComponent(modelId)}/download`),

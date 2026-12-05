@@ -24,6 +24,9 @@ from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
     AiDeviceStatus,
+    LabelsExportRequest,
+    LabelsExportResult,
+    ManualMomentCreate,
     StreamerProfile,
     StreamerProfileUpdate,
     LlmCheckResult,
@@ -256,6 +259,27 @@ async def list_moments(project_id: str, request: Request) -> MomentsResponse:
 async def update_moment(project_id: str, moment_id: str, body: MomentPatch, request: Request) -> Moment:
     """Select for the batch, vote, or trim start/end by hand."""
     return _moments(request).patch(project_id, moment_id, body)
+
+
+@router.post("/projects/{project_id}/moments/manual", response_model=Moment, operation_id="addManualMoment")
+async def add_manual_moment(project_id: str, body: ManualMomentCreate, request: Request) -> Moment:
+    """A moment the engine missed: a label for evaluation and a real clip for composition / export."""
+    service = _moments(request)
+    return await run_in_thread(lambda _: service.add_manual(project_id, body))
+
+
+@router.delete("/projects/{project_id}/moments/manual/{moment_id}", response_model=MomentsResponse,
+               operation_id="deleteManualMoment")
+async def delete_manual_moment(project_id: str, moment_id: str, request: Request) -> MomentsResponse:
+    service = _moments(request)
+    service.delete_manual(project_id, moment_id)
+    return service.list(project_id)
+
+
+@router.post("/projects/{project_id}/labels", response_model=LabelsExportResult, operation_id="exportLabels")
+async def export_labels(project_id: str, body: LabelsExportRequest, request: Request) -> LabelsExportResult:
+    """Write <project>/labels.json for `python -m streamcut_engine.eval` (npm run eval)."""
+    return _moments(request).export_labels(project_id, body.reviewed_until)
 
 
 @router.post("/projects/{project_id}/moments/rescore", response_model=MomentsResponse, operation_id="rescoreMoments")

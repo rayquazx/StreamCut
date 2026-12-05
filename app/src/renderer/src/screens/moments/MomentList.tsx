@@ -106,9 +106,9 @@ function MomentRow({ moment: m, active }: { moment: Moment; active: boolean }) {
       {m.selected && <span className="absolute inset-y-0 left-0 w-1 bg-accent-gradient" aria-hidden />}
       <div
         className={cn('num grid size-11 shrink-0 place-items-center rounded-full text-sm font-semibold text-bg', CATEGORY_BAR[m.category])}
-        title={t('moments.scoreTitle')}
+        title={m.source === 'manual' ? t('moments.why.manual') : t('moments.scoreTitle')}
       >
-        {m.score}
+        {m.source === 'manual' ? '✋' : m.score}
       </div>
       <div className="relative aspect-video w-28 shrink-0 overflow-hidden rounded-lg bg-surface-3">
         {client && projectId && !thumbFailed && (

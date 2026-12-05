@@ -40,3 +40,12 @@ export function timecode(seconds: number): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`
 }
+
+/** "1:02:03", "4:05", "95" or "4:05.5" -> seconds; null when it is not a timecode. */
+export function parseTimecode(text: string): number | null {
+  const parts = text.trim().replace(',', '.').split(':')
+  if (!parts[0] || parts.length > 3 || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return null
+  const nums = parts.map(Number)
+  if (nums.slice(1).some((n) => n >= 60)) return null
+  return nums.reduce((acc, n) => acc * 60 + n, 0)
+}

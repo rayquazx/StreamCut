@@ -16,6 +16,7 @@
     "contract:check": "node scripts/contract.mjs --check",
     "test": "npm run contract:check && npm run test:engine && npm run test:app",
     "test:engine": "node scripts/test-engine.mjs",
+    "eval": "node scripts/eval.mjs",
     "test:app": "npm run test -w app",
     "notices": "node scripts/notices.mjs",
     "stage:win": "node scripts/stage-runtime.mjs --platform win --arch x64",

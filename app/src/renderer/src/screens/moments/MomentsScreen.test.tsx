@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Moment } from '@streamcut/shared'
 import type { EngineClient } from '../../api/engineClient'
-import { stepStates } from '../../lib/analysis'
+import { parseTimecode, stepStates } from '../../lib/analysis'
 import { useEngineStore } from '../../store/engine'
 import { categoryCounts, filterAndSort, selectionSummary, useMomentsStore } from '../../store/moments'
 import { useNavigation } from '../../store/navigation'
@@ -42,6 +42,15 @@ describe('moment selectors', () => {
     expect(categoryCounts(unsure).review).toBe(1)
   })
 
+  it('parses timecodes', () => {
+    expect(parseTimecode('1:02:03')).toBe(3723)
+    expect(parseTimecode(' 4:05.5 ')).toBe(245.5)
+    expect(parseTimecode('95')).toBe(95)
+    expect(parseTimecode('4:75')).toBeNull()
+    expect(parseTimecode('abc')).toBeNull()
+    expect(parseTimecode('')).toBeNull()
+  })
+
   it('summarises the selection', () => {
     const picked = MOMENTS.map((m) => ({ ...m, selected: m.id !== 'rage-300' }))
     expect(selectionSummary(picked)).toEqual({ count: 2, totalS: 50, avgS: 25, left: 1 })
@@ -63,11 +72,16 @@ describe('MomentsScreen', () => {
   const project = makeProject({ status: 'ready', analysis: { status: 'done', model: 'small', timings: {} } })
   let updateMoment: ReturnType<typeof vi.fn>
   let startAnalysis: ReturnType<typeof vi.fn>
+  let addManualMoment: ReturnType<typeof vi.fn>
+  let exportLabels: ReturnType<typeof vi.fn>
   let updateStreamerProfile: ReturnType<typeof vi.fn>
   const PROFILE = { id: 'twitch-buster', name: 'buster', custom_emotes: {}, baseline_lufs: -22.5, baseline_chat_rate: 2, vods: 3, feedback: 2 }
 
   beforeEach(() => {
     startAnalysis = vi.fn(async () => makeTask({ kind: 'analysis' }))
+    addManualMoment = vi.fn(async (_id: string, b: { start: number; end: number; category: Moment['category'] }) =>
+      moment({ id: 'manual-750', ...b, peak: (b.start + b.end) / 2, score: 0, source: 'manual', title: '«вот это да»' }))
+    exportLabels = vi.fn(async () => ({ path: 'C:/p/labels.json', positives: 2, rejected: 1, reviewed_until: 600 }))
     updateStreamerProfile = vi.fn(async (_id: string, body: { custom_emotes: Record<string, string[]> }) => ({ ...PROFILE, ...body }))
     updateMoment = vi.fn(async (_id: string, mid: string, patch: Partial<Moment>) => ({ ...MOMENTS.find((m) => m.id === mid)!, ...patch }))
     useProjectStore.setState({ current: project })
@@ -77,6 +91,7 @@ describe('MomentsScreen', () => {
       client: {
         updateMoment, startAnalysis, updateStreamerProfile, momentThumbUrl: () => 'http://x/thumb', cancelTask: vi.fn(),
         getStreamerProfile: vi.fn(async () => PROFILE),
+        addManualMoment, exportLabels,
       } as unknown as EngineClient,
     })
     useMomentsStore.setState({
@@ -156,6 +171,31 @@ describe('MomentsScreen', () => {
       fireEvent.click(within(panel).getByRole('button', { name: /Переклассифицировать/ }))
     })
     expect(startAnalysis).toHaveBeenCalledWith(project.id, undefined, true)
+  })
+
+  it('adds a missed moment by timecode and exports the labels', async () => {
+    render(<MomentsScreen />)
+    const panel = screen.getByTestId('labeling-panel')
+    fireEvent.change(within(panel).getByLabelText('Начало, 1:23:45'), { target: { value: '12:30' } })
+    fireEvent.change(within(panel).getByLabelText('Конец'), { target: { value: '12:00' } })
+    fireEvent.click(within(panel).getByRole('button', { name: /Добавить пропущенный/ }))
+    expect(addManualMoment).not.toHaveBeenCalled()
+    expect(panel.textContent).toContain('не короче 1 с')
+    fireEvent.change(within(panel).getByLabelText('Конец'), { target: { value: '12:55' } })
+    fireEvent.change(within(panel).getByLabelText('Категория'), { target: { value: 'hype' } })
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: /Добавить пропущенный/ }))
+    })
+    expect(addManualMoment).toHaveBeenCalledWith(project.id, { start: 750, end: 775, category: 'hype' })
+    expect(screen.getAllByTestId('moment-row')).toHaveLength(4)
+    expect(screen.getByTestId('verdict').textContent).toContain('Отмечен вручную')
+
+    fireEvent.change(within(panel).getByLabelText('Просмотрено до'), { target: { value: '10:00' } })
+    await act(async () => {
+      fireEvent.click(within(panel).getByRole('button', { name: /Экспорт разметки/ }))
+    })
+    expect(exportLabels).toHaveBeenCalledWith(project.id, 600)
+    expect(screen.getByTestId('labels-saved').textContent).toContain('2 меток, 1 отклонённых, до 10:00')
   })
 
   it('explains the active moment and summarises the selection', () => {

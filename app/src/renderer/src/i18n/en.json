@@ -492,6 +492,18 @@
       "reclassifyHint": "The AI reviews the moments again, learning from your 👍/👎 and fixed categories.",
       "reclassifyNoAi": "Needs AI: turn on local Ollama in Settings."
     },
+    "labeling": {
+      "title": "Labeling",
+      "hint": "For the quality report: in the watched part, 👍 or fix the category of every good moment, add the missed ones, 👎 the bad ones. Anything unmarked counts as \"not a clip\".",
+      "start": "Start, 1:23:45",
+      "end": "End",
+      "add": "Add a missed moment",
+      "until": "Watched up to",
+      "export": "Export labels",
+      "badRange": "Enter start and end like 12:34 or 1:02:03 (at least 1 s).",
+      "badUntil": "\"Watched up to\" is a timecode like 1:02:03, or empty (the whole VOD).",
+      "saved": "Saved: {{positives}} labels, {{rejected}} rejected, up to {{until}}."
+    },
     "why": {
       "title": "Why it is listed",
       "none": "No notable signals.",
@@ -500,6 +512,8 @@
       "ai": "AI opinion ({{model}})",
       "aiNoModel": "AI opinion",
       "rules": "Scored by rules, no AI",
+      "manual": "Marked by hand",
+      "deleteManual": "Delete",
       "flag": {
         "sanity_downgrade": "The AI called it funny, but nobody laughs and chat spams F / RIP, so it was moved to Sad.",
         "no_laughter": "No laughter on stream or in chat, so confidence was lowered."

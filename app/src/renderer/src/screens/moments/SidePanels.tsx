@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowRight, Sparkles } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Hand, Sparkles, Trash2 } from 'lucide-react'
 import type { Moment } from '@streamcut/shared'
 import { Badge, Button, Card, CardTitle, cn } from '../../components/ui'
 import { CATEGORY_EMOJI, CATEGORY_TONE } from '../../lib/analysis'
@@ -44,9 +44,21 @@ function CategoryPicker({ moment: m }: { moment: Moment }) {
 function Verdict({ moment: m }: { moment: Moment }) {
   const { t } = useTranslation()
   const classifier = useMomentsStore((s) => s.classifier)
+  const deleteManual = useMomentsStore((s) => s.deleteManual)
   return (
     <div className="flex flex-col gap-2" data-testid="verdict">
-      {m.source === 'llm' ? (
+      {m.source === 'manual' ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-subtle">
+          <span className="flex items-center gap-1.5">
+            <Hand className="size-3.5" aria-hidden />
+            {t('moments.why.manual')}
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => void deleteManual(m.id)}>
+            <Trash2 className="size-3.5" aria-hidden />
+            {t('moments.why.deleteManual')}
+          </Button>
+        </div>
+      ) : m.source === 'llm' ? (
         <div className="rounded-xl bg-surface-2 px-3 py-2">
           <div className="flex items-center gap-1.5 text-xs text-subtle">
             <Sparkles className="size-3.5" aria-hidden />
