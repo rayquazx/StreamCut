@@ -84,7 +84,7 @@ describe('SourceScreen', () => {
       expect(createProjectFromFile).not.toHaveBeenCalled()
       fireEvent.drop(dropzone, event)
       await waitFor(() => expect(useProjectStore.getState().current).toEqual(project))
-      expect(createProjectFromFile).toHaveBeenCalledWith('C:/test/clip.MP4')
+      expect(createProjectFromFile).toHaveBeenCalledWith('C:/test/clip.MP4', true)
     } finally {
       vi.unstubAllGlobals()
     }

@@ -34,6 +34,7 @@ export function makeTask(patch: Partial<TaskInfo> = {}): TaskInfo {
     created_at: 1,
     paused: false,
     items: null,
+    queue_position: null,
     ...patch,
   }
 }

@@ -24,3 +24,10 @@ export function platformOfUrl(raw: string): Platform | null {
 export function looksLikeLink(raw: string): boolean {
   return platformOfUrl(raw) !== null
 }
+
+/** Every supported link in pasted text: one per line, separated by spaces, or glued together
+ * (an <input type="url"> drops line breaks: "https://a…https://b…"). Duplicates are removed. */
+export function extractLinks(text: string): string[] {
+  const parts = text.split(/\s+/).flatMap((chunk) => chunk.split(/(?=https?:\/\/)/i))
+  return [...new Set(parts.map((p) => p.trim()).filter(looksLikeLink))]
+}

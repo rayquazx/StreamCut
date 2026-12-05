@@ -29,9 +29,18 @@
     }
   },
   "batch": {
-    "title": "Batch progress",
+    "title": "Job queue",
     "idle": "No active tasks",
-    "running": "Running tasks: {{count}}"
+    "running": "Running tasks: {{count}}",
+    "queued": "Queued · #{{position}}",
+    "moveUp": "Move up in the queue",
+    "cancel": "Cancel job",
+    "kind": {
+      "download": "Download",
+      "import": "Import",
+      "analysis": "Analysis",
+      "export": "Export"
+    }
   },
   "engine": {
     "label": "Engine",
@@ -95,6 +104,13 @@
       "title": "Source",
       "subtitle": "Paste a VOD link or pick a file from disk",
       "hint": "Metadata first: you see the length, quality and size and can change your mind before downloading.",
+      "autoAnalyze": "Find moments right after the download",
+      "batch": {
+        "found": "Links found: {{count}}",
+        "hint": "Each link becomes its own project: up to 1080p, downloads and moment search run through the queue.",
+        "add": "Add to queue: {{count}}",
+        "done": "All added to the queue"
+      },
       "link": {
         "title": "VOD link",
         "placeholder": "https://www.twitch.tv/videos/… or youtube.com/watch?v=…",
@@ -788,6 +804,9 @@
       "ramValue": "{{gb}} GB",
       "ramHint": "New heavy tasks wait until enough memory is free.",
       "parallel": "Clips at once",
+      "parallelDownloads": "Downloads at once",
+      "parallelAnalyses": "Analyses at once",
+      "queueHint": "Other jobs wait in the queue. Run two analyses at once only with spare memory and GPU.",
       "coresValue": "{{used}} of {{cores}} cores",
       "lowPriority": "Do not disturb other apps",
       "lowPriorityHint": "Low processing priority: games and the browser stay responsive",

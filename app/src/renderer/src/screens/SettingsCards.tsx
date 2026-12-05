@@ -100,6 +100,17 @@ export function LimitsCard() {
         <Segmented label={k('parallel')} value={s.parallel_exports} options={[[1, '1'], [2, '2'], [3, '3']]}
           onChange={(parallel_exports) => update({ parallel_exports })} />
       </div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted">{k('parallelDownloads')}</span>
+        <Segmented label={k('parallelDownloads')} value={s.max_parallel_downloads} options={[[1, '1'], [2, '2'], [3, '3']]}
+          onChange={(max_parallel_downloads) => update({ max_parallel_downloads })} />
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted">{k('parallelAnalyses')}</span>
+        <Segmented label={k('parallelAnalyses')} value={s.max_parallel_analyses} options={[[1, '1'], [2, '2']]}
+          onChange={(max_parallel_analyses) => update({ max_parallel_analyses })} />
+      </div>
+      <span className="text-[11px] text-subtle">{k('queueHint')}</span>
     </Card>
   )
 }

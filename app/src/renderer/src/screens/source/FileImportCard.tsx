@@ -9,6 +9,7 @@ import { useProjectStore } from '../../store/project'
 import { useSourceStore } from '../../store/source'
 import { ProjectTaskPanel } from './ProjectTaskPanel'
 import { logWarn } from '../../lib/notify'
+import { AutoAnalyzeToggle } from './BatchLinks'
 
 export function FileImportCard() {
   const { t, i18n } = useTranslation()
@@ -85,6 +86,7 @@ export function FileImportCard() {
         </div>
       </div>
       <p className="text-xs text-subtle">{t('screens.source.file.inPlace')}</p>
+      <AutoAnalyzeToggle />
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {showPanel && <ProjectTaskPanel />}
     </Card>

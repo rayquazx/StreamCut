@@ -8,7 +8,7 @@ import { useMomentsStore } from '../../store/moments'
 import { STEPS, stepOf, useNavigation, type Screen } from '../../store/navigation'
 import { isProjectReady, useProjectStore } from '../../store/project'
 import { cn } from '../ui'
-import { BatchProgress } from './BatchProgress'
+import { QueuePanel } from './QueuePanel'
 import { EngineStatusPanel } from './EngineStatusPanel'
 
 export function Sidebar() {
@@ -114,7 +114,7 @@ export function Sidebar() {
         </ol>
       </nav>
 
-      <BatchProgress />
+      <QueuePanel />
 
       <div className="mt-auto flex flex-col gap-1">
         <NavItem screen="history" icon={<Clock className="size-4" aria-hidden />} />

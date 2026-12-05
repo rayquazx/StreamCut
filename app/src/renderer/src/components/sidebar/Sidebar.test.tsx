@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { useEngineStore } from '../../store/engine'
 import { useNavigation } from '../../store/navigation'
 import { useProjectStore } from '../../store/project'
 import { useSourceStore } from '../../store/source'
 import { makeProject, makeTask } from '../../test/fixtures'
+import type { EngineClient } from '../../api/engineClient'
+import { QueuePanel } from './QueuePanel'
 import { Sidebar } from './Sidebar'
 
 describe('Sidebar', () => {
@@ -72,10 +74,38 @@ describe('Sidebar', () => {
   it('shows batch progress for active tasks', () => {
     useEngineStore.setState({
       tasks: {
-        a: { id: 'a', kind: 'demo', status: 'running', progress: 0.5, message: '', error: null, error_code: null, stage: null, transfer: null, eta_s: null, ref: null, created_at: 1, paused: false, items: null },
+        a: { id: 'a', kind: 'demo', status: 'running', progress: 0.5, message: '', error: null, error_code: null, stage: null, transfer: null, eta_s: null, ref: null, created_at: 1, paused: false, items: null, queue_position: null },
       },
     })
     render(<Sidebar />)
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50')
+  })
+})
+
+describe('queue panel', () => {
+  it('lists jobs: running first, then waiting by place, with move up and cancel', () => {
+    const promoteTask = vi.fn(async () => makeTask())
+    const cancelTask = vi.fn(async () => makeTask())
+    useEngineStore.setState({
+      client: { promoteTask, cancelTask } as unknown as EngineClient,
+      tasks: {
+        q2: makeTask({ id: 'q2', kind: 'analysis', status: 'queued', queue_position: 2, ref: 'C' }),
+        r: makeTask({ id: 'r', kind: 'analysis', status: 'running', progress: 0.4, eta_s: 120, ref: 'A' }),
+        q1: makeTask({ id: 'q1', kind: 'analysis', status: 'queued', queue_position: 1, ref: 'B' }),
+        p: makeTask({ id: 'p', kind: 'proxy', status: 'running', ref: 'A' }),
+      },
+    })
+    render(<QueuePanel />)
+    const rows = screen.getAllByTestId('queue-row')
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining('Анализ · A40% · осталось ~2 мин'),
+      expect.stringContaining('В очереди · №1'),
+      expect.stringContaining('В очереди · №2'),
+    ]) // the proxy is counted but not listed
+    expect(within(rows[1]).queryByRole('button', { name: 'Поднять в очереди' })).toBeNull() // already first
+    fireEvent.click(within(rows[2]).getByRole('button', { name: 'Поднять в очереди' }))
+    expect(promoteTask).toHaveBeenCalledWith('q2')
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Отменить задачу' }))
+    expect(cancelTask).toHaveBeenCalledWith('r')
   })
 })

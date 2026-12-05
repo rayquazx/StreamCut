@@ -9,6 +9,7 @@ import { PLATFORMS, looksLikeLink, platformOfUrl } from '../../lib/platform'
 import { useEngineStore } from '../../store/engine'
 import { useProjectStore } from '../../store/project'
 import { useSourceStore } from '../../store/source'
+import { AutoAnalyzeToggle, BatchLinks } from './BatchLinks'
 import { ProjectTaskPanel } from './ProjectTaskPanel'
 
 export function sizeText(q: QualityOption | undefined, lang: string, approx: string): string | null {
@@ -20,7 +21,8 @@ export function LinkCard() {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const { url, probe, probing, probeError, qualityId, starting, startError } = useSourceStore()
-  const { setUrl, check, selectQuality, startDownload, clear } = useSourceStore()
+  const { setUrl, check, selectQuality, startDownload, clear, takeBatch } = useSourceStore()
+  const batch = useSourceStore((s) => s.batch)
   const client = useEngineStore((s) => s.client)
   const project = useProjectStore((s) => s.current)
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -34,8 +36,9 @@ export function LinkCard() {
   const showDownload = probe && (!showProjectPanel || probe.url !== project.source.url)
 
   function onChange(value: string) {
-    setUrl(value)
     stopDebounce()
+    if (takeBatch(value)) return // several links: one project each, through the queue
+    setUrl(value)
     const trimmed = value.trim()
     if (looksLikeLink(trimmed)) {
       debounce.current = setTimeout(() => {
@@ -53,6 +56,7 @@ export function LinkCard() {
     const text = (await window.streamcut?.readClipboardText().catch(() => '')) ?? ''
     if (!text.trim()) return
     stopDebounce()
+    if (takeBatch(text)) return
     void check(text.trim())
   }
 
@@ -157,6 +161,8 @@ export function LinkCard() {
         </>
       )}
 
+      {batch.length > 0 && <BatchLinks />}
+
       {startError && <p className="text-sm text-danger">{errorText(t, startError, lang)}</p>}
 
       {showProjectPanel && <ProjectTaskPanel />}
@@ -166,6 +172,7 @@ export function LinkCard() {
           {t('screens.source.link.download', { quality: quality?.label ?? '' })}
         </Button>
       )}
+      {showDownload && <AutoAnalyzeToggle />}
     </Card>
   )
 }

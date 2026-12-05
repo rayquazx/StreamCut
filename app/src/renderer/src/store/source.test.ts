@@ -4,6 +4,7 @@ import { EngineApiError, type EngineClient } from '../api/engineClient'
 import { makeProbe, makeProject, makeTask } from '../test/fixtures'
 import { useEngineStore } from './engine'
 import { useProjectStore } from './project'
+import { extractLinks } from '../lib/platform'
 import { useSourceStore } from './source'
 
 const mockClient = (overrides: Partial<EngineClient>) => overrides as EngineClient
@@ -67,7 +68,7 @@ describe('source store', () => {
     const { startDownload } = useSourceStore.getState()
     await Promise.all([startDownload(), startDownload()])
     expect(createProjectFromUrl).toHaveBeenCalledTimes(1)
-    expect(createProjectFromUrl).toHaveBeenCalledWith({ url: URL, quality_id: 'q2' })
+    expect(createProjectFromUrl).toHaveBeenCalledWith({ url: URL, quality_id: 'q2', auto_analyze: true })
     expect(useProjectStore.getState().current?.id).toBe(project.id)
     expect(useEngineStore.getState().tasks.t1.status).toBe('queued')
   })
@@ -87,5 +88,43 @@ describe('source store', () => {
     await useSourceStore.getState().startDownload()
     expect(useSourceStore.getState().startError).toEqual({ code: 'disk_full', params: { need_bytes: 2e9, free_bytes: 1e9 } })
     expect(useProjectStore.getState().current).toBeNull()
+  })
+})
+
+describe('several links at once', () => {
+  beforeEach(() => {
+    useSourceStore.getState().clear()
+    useProjectStore.setState({ current: null, recent: [] })
+    useEngineStore.setState({ tasks: {}, client: null })
+    ;(window as unknown as { streamcut: unknown }).streamcut = { log: vi.fn() }
+  })
+
+  it('extracts links from lines, spaces and glued text', () => {
+    expect(extractLinks('https://youtu.be/a1\nhttps://www.twitch.tv/videos/2  kick.com/x/videos/3')).toEqual([
+      'https://youtu.be/a1', 'https://www.twitch.tv/videos/2', 'kick.com/x/videos/3',
+    ])
+    expect(extractLinks('https://youtu.be/a1https://youtu.be/b2https://youtu.be/a1')).toEqual(['https://youtu.be/a1', 'https://youtu.be/b2'])
+    expect(extractLinks('https://vimeo.com/1 hello')).toEqual([])
+  })
+
+  it('queues each link as its own analysed project; a failing link does not stop the rest', async () => {
+    const probeLink = vi.fn(async (url: string) => {
+      if (url.includes('bad')) throw new EngineApiError('vod_private', 'private', 400)
+      return makeProbe({ url })
+    })
+    const createProjectFromUrl = vi.fn(async () => ({ project: makeProject(), task: makeTask({ status: 'queued' }) }))
+    useEngineStore.setState({ client: mockClient({ probeLink, createProjectFromUrl, listProjects: vi.fn(async () => []) }) })
+    expect(useSourceStore.getState().takeBatch('https://youtu.be/one1111111\nhttps://youtu.be/bad1111111\nhttps://youtu.be/two2222222')).toBe(true)
+    await useSourceStore.getState().queueBatch()
+    expect(useSourceStore.getState().batch.map((b) => b.state)).toEqual(['added', 'failed', 'added'])
+    expect(createProjectFromUrl).toHaveBeenCalledTimes(2)
+    expect(createProjectFromUrl).toHaveBeenCalledWith(expect.objectContaining({ auto_analyze: true, quality_id: 'q1' }))
+    await useSourceStore.getState().queueBatch() // retry: only the failed one is tried again
+    expect(probeLink).toHaveBeenCalledTimes(4)
+  })
+
+  it('one link is not a batch', () => {
+    expect(useSourceStore.getState().takeBatch('https://youtu.be/one1111111')).toBe(false)
+    expect(useSourceStore.getState().batch).toEqual([])
   })
 })
