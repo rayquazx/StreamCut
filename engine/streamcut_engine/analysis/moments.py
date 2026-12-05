@@ -1,4 +1,4 @@
-"""Moments: scoring step output + user edits (selection, votes, manual bounds).
+"""Moments: scoring step output + user edits (selection, votes, manual bounds, category).
 
 Detected moments live in analysis/scoring.json (recomputable). User edits live
 in project.json (moment_edits, by moment id) and survive re-scoring: when ids
@@ -109,7 +109,8 @@ class MomentService:
         end = edit.end if edit and edit.end is not None else m["end"]
         return Moment(
             id=m["id"], start=start, end=end, peak=m["peak"], auto_start=m["start"], auto_end=m["end"],
-            score=m["score"], category=m["category"], secondary=m.get("secondary"), scores=m["scores"],
+            score=m["score"], category=(edit.category if edit and edit.category else m["category"]),
+            auto_category=m["category"], secondary=m.get("secondary"), scores=m["scores"],
             reasons=[MomentReason(**r) for r in m["reasons"]], tags=m["tags"], title=m["title"],
             hook=m.get("hook", False), selected=bool(edit and edit.selected), vote=edit.vote if edit else 0,
             edited=bool(edit and (edit.start is not None or edit.end is not None)),
@@ -136,6 +137,8 @@ class MomentService:
                 edit.selected = body.selected
             if body.vote is not None:
                 edit.vote = body.vote
+            if body.category is not None:  # choosing the detected category again clears the override
+                edit.category = None if body.category.value == m["category"] else body.category
             if body.reset_bounds:
                 edit.start = edit.end = None
             if body.start is not None or body.end is not None:

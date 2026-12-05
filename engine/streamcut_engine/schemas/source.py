@@ -161,6 +161,7 @@ class MomentEdit(BaseModel):
     vote: int = Field(default=0, ge=-1, le=1, description="-1 / 0 / +1")
     start: float | None = None
     end: float | None = None
+    category: MomentCategory | None = Field(default=None, description="User override of the detected category")
 
 
 class Project(BaseModel):
@@ -201,7 +202,8 @@ class Moment(BaseModel):
     auto_start: float = Field(description="Detected bounds (start/end may be edited by the user)")
     auto_end: float
     score: int = Field(ge=0, le=100)
-    category: MomentCategory
+    category: MomentCategory = Field(description="Effective category (the user's override, if any)")
+    auto_category: MomentCategory = Field(description="Category detected by the engine")
     secondary: MomentCategory | None = None
     scores: dict[str, int]
     reasons: list[MomentReason]
@@ -226,6 +228,7 @@ class MomentPatch(BaseModel):
     start: float | None = Field(default=None, ge=0)
     end: float | None = Field(default=None, ge=0)
     reset_bounds: bool = False
+    category: MomentCategory | None = Field(default=None, description="Override; the detected category clears it")
 
 
 class RescoreRequest(BaseModel):

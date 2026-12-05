@@ -1,11 +1,45 @@
 import { useTranslation } from 'react-i18next'
 import { ArrowRight } from 'lucide-react'
-import type { Moment } from '@streamcut/shared'
-import { Badge, Button, Card, CardTitle } from '../../components/ui'
+import type { Moment, MomentCategory } from '@streamcut/shared'
+import { Badge, Button, Card, CardTitle, cn } from '../../components/ui'
 import { CATEGORY_EMOJI, CATEGORY_TONE } from '../../lib/analysis'
 import { formatDuration } from '../../lib/format'
 import { selectionSummary, useMomentsStore } from '../../store/moments'
 import { useNavigation } from '../../store/navigation'
+
+const CATEGORIES: MomentCategory[] = ['funny', 'rage', 'sad']
+
+/** Lets the user correct a wrong category; choosing the detected one again clears the override. */
+function CategoryPicker({ moment: m }: { moment: Moment }) {
+  const { t } = useTranslation()
+  const setCategory = useMomentsStore((s) => s.setCategory)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('moments.why.category')}>
+        {CATEGORIES.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={m.category === c}
+            onClick={() => void setCategory(m.id, c)}
+            className={cn(
+              'rounded-full border px-3 py-1 text-xs font-medium transition',
+              m.category === c ? 'border-transparent bg-accent-gradient text-white' : 'border-border text-muted hover:text-fg',
+            )}
+          >
+            {CATEGORY_EMOJI[c]} {t(`moments.category.${c}`)}
+          </button>
+        ))}
+      </div>
+      {m.category !== m.auto_category && (
+        <p className="text-xs text-subtle" data-testid="category-overridden">
+          {t('moments.why.detected', { category: t(`moments.category.${m.auto_category}`) })}
+        </p>
+      )}
+    </div>
+  )
+}
 
 /** «Почему он в списке»: score /100 and the reasons as bars. */
 export function WhyPanel({ moment: m }: { moment: Moment }) {
@@ -24,6 +58,7 @@ export function WhyPanel({ moment: m }: { moment: Moment }) {
           {m.secondary && <Badge tone="neutral">{t(`moments.category.${m.secondary}`)}</Badge>}
         </div>
       </div>
+      <CategoryPicker moment={m} />
       <ul className="flex flex-col gap-2.5">
         {m.reasons.map((r) => (
           <li key={r.signal}>

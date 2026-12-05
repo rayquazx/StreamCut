@@ -20,6 +20,7 @@ function moment(patch: Partial<Moment>): Moment {
     ],
     tags: ['chat_burst', 'laugh'], title: '«ну ты даёшь!»', hook: true, selected: false, vote: 0, edited: false,
     ...patch,
+    auto_category: patch.auto_category ?? patch.category ?? 'funny',
   }
 }
 
@@ -109,6 +110,18 @@ describe('MomentsScreen', () => {
     expect(updateMoment).toHaveBeenCalledWith(project.id, 'funny-100', { selected: true })
     fireEvent.click(within(row).getByRole('button', { name: 'Хороший момент' }))
     expect(updateMoment).toHaveBeenLastCalledWith(project.id, 'funny-100', { vote: 1 })
+  })
+
+  it('corrects the category from the why panel and shows the detected one', async () => {
+    render(<MomentsScreen />)
+    const why = screen.getByTestId('why-panel')
+    expect(within(why).getByRole('radio', { name: /Смешное/ }).getAttribute('aria-checked')).toBe('true')
+    await act(async () => {
+      fireEvent.click(within(why).getByRole('radio', { name: /Рейдж/ }))
+    })
+    expect(updateMoment).toHaveBeenLastCalledWith(project.id, 'funny-100', { category: 'rage' })
+    expect(within(why).getByRole('radio', { name: /Рейдж/ }).getAttribute('aria-checked')).toBe('true')
+    expect(within(why).getByTestId('category-overridden').textContent).toContain('Смешное')
   })
 
   it('rolls back a failed selection without undoing a saved selection on another row', async () => {

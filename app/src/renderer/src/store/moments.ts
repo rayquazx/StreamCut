@@ -31,6 +31,7 @@ interface MomentsStore {
   patch(id: string, patch: Partial<MomentPatch>): Promise<void>
   toggleSelected(id: string): Promise<void>
   vote(id: string, value: -1 | 1): Promise<void>
+  setCategory(id: string, category: MomentCategory): Promise<void>
   rescore(): Promise<void>
   startAnalysis(model?: WhisperModelName): Promise<void>
 }
@@ -91,6 +92,7 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
               ...m,
               ...(patch.selected != null ? { selected: patch.selected } : {}),
               ...(patch.vote != null ? { vote: patch.vote } : {}),
+              ...(patch.category != null ? { category: patch.category } : {}),
               ...(patch.start != null ? { start: patch.start, edited: true } : {}),
               ...(patch.end != null ? { end: patch.end, edited: true } : {}),
             }
@@ -118,6 +120,11 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
   vote: async (momentId, value) => {
     const m = get().moments.find((x) => x.id === momentId)
     if (m) await get().patch(momentId, { vote: m.vote === value ? 0 : value })
+  },
+
+  setCategory: async (momentId, category) => {
+    const m = get().moments.find((x) => x.id === momentId)
+    if (m && m.category !== category) await get().patch(momentId, { category })
   },
 
   rescore: async () => {

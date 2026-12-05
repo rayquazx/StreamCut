@@ -426,7 +426,9 @@
     },
     "why": {
       "title": "Why it is listed",
-      "none": "No notable signals."
+      "none": "No notable signals.",
+      "category": "Category",
+      "detected": "Detected: {{category}}. Pick it again to restore."
     },
     "selection": {
       "title": "Selection",

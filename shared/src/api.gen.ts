@@ -2048,6 +2048,8 @@ export interface components {
         };
         /** Moment */
         Moment: {
+            /** @description Category detected by the engine */
+            auto_category: components["schemas"]["MomentCategory"];
             /** Auto End */
             auto_end: number;
             /**
@@ -2055,6 +2057,7 @@ export interface components {
              * @description Detected bounds (start/end may be edited by the user)
              */
             auto_start: number;
+            /** @description Effective category (the user's override, if any) */
             category: components["schemas"]["MomentCategory"];
             /**
              * Edited
@@ -2108,6 +2111,8 @@ export interface components {
          * @description User changes to a detected moment (kept across re-scoring).
          */
         MomentEdit: {
+            /** @description User override of the detected category */
+            category?: components["schemas"]["MomentCategory"] | null;
             /** End */
             end?: number | null;
             /**
@@ -2126,6 +2131,8 @@ export interface components {
         };
         /** MomentPatch */
         MomentPatch: {
+            /** @description Override; the detected category clears it */
+            category?: components["schemas"]["MomentCategory"] | null;
             /** End */
             end?: number | null;
             /**

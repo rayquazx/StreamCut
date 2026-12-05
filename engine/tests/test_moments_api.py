@@ -88,6 +88,22 @@ def test_rescore_without_retranscribing_keeps_edits(analysed):
     assert c.post(f"/projects/{pid}/moments/rescore", json={"weights": {"epic": {"x": 1}}}).json()["code"] == "invalid_weights"
 
 
+def test_category_override_persists_and_survives_rescore(analysed):
+    c, pid, _ = analysed
+    m = c.get(f"/projects/{pid}/moments").json()["moments"][0]
+    other = next(cat for cat in ("funny", "rage", "sad") if cat != m["category"])
+    r = c.patch(f"/projects/{pid}/moments/{m['id']}", json={"category": other}).json()
+    assert r["category"] == other and r["auto_category"] == m["category"]
+    c.post(f"/projects/{pid}/moments/rescore", json={"weights": {"funny": {"laugh": 50}}})
+    moved = next(x for x in c.get(f"/projects/{pid}/moments").json()["moments"] if x["auto_category"] == m["category"]
+                 and x["category"] == other)
+    assert moved  # the override followed the moment
+    back = c.patch(f"/projects/{pid}/moments/{moved['id']}", json={"category": m["category"]}).json()
+    assert back["category"] == m["category"]
+    saved = c.get(f"/projects/{pid}").json()["moment_edits"][moved["id"]]
+    assert saved["category"] is None  # picking the detected category clears the override
+
+
 def test_moment_thumbnail(analysed, projects_dir):
     c, pid, _ = analysed
     m = c.get(f"/projects/{pid}/moments").json()["moments"][0]

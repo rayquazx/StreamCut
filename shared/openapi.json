@@ -2009,6 +2009,10 @@
       },
       "Moment": {
         "properties": {
+          "auto_category": {
+            "$ref": "#/components/schemas/MomentCategory",
+            "description": "Category detected by the engine"
+          },
           "auto_end": {
             "title": "Auto End",
             "type": "number"
@@ -2019,7 +2023,8 @@
             "type": "number"
           },
           "category": {
-            "$ref": "#/components/schemas/MomentCategory"
+            "$ref": "#/components/schemas/MomentCategory",
+            "description": "Effective category (the user's override, if any)"
           },
           "edited": {
             "default": false,
@@ -2108,6 +2113,7 @@
           "auto_end",
           "score",
           "category",
+          "auto_category",
           "scores",
           "reasons",
           "tags",
@@ -2128,6 +2134,17 @@
       "MomentEdit": {
         "description": "User changes to a detected moment (kept across re-scoring).",
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MomentCategory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User override of the detected category"
+          },
           "end": {
             "anyOf": [
               {
@@ -2169,6 +2186,17 @@
       },
       "MomentPatch": {
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MomentCategory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Override; the detected category clears it"
+          },
           "end": {
             "anyOf": [
               {
