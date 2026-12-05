@@ -393,6 +393,7 @@
         "text": "Keywords and tone",
         "chat": "Chat bursts and emotes",
         "timeline": "Combining signals",
+        "classify": "AI reviews the moments",
         "scoring": "Scoring moments"
       }
     },
@@ -402,7 +403,8 @@
       "rage": "Rage",
       "sad": "Sad",
       "hype": "Hype",
-      "wholesome": "Wholesome"
+      "wholesome": "Wholesome",
+      "review": "Needs review"
     },
     "category": {
       "funny": "Funny",
@@ -424,6 +426,9 @@
     "emptyFilter": "No moments in this category.",
     "scoreTitle": "Score /100",
     "edited": "edited",
+    "confidence": "Confidence {{value}}%",
+    "needsReview": "Review",
+    "needsReviewHint": "The engine is unsure about the category — take a look",
     "toComposition": "To composition",
     "inComposition": "In composition",
     "voteUp": "Good moment",
@@ -477,7 +482,14 @@
       "title": "Why it is listed",
       "none": "No notable signals.",
       "category": "Category",
-      "detected": "Detected: {{category}}. Pick it again to restore."
+      "detected": "Detected: {{category}}. Pick it again to restore.",
+      "ai": "AI opinion ({{model}})",
+      "aiNoModel": "AI opinion",
+      "rules": "Scored by rules, no AI",
+      "flag": {
+        "sanity_downgrade": "The AI called it funny, but nobody laughs and chat spams F / RIP, so it was moved to Sad.",
+        "no_laughter": "No laughter on stream or in chat, so confidence was lowered."
+      }
     },
     "selection": {
       "title": "Selection",

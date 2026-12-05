@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -216,12 +217,19 @@ class Moment(BaseModel):
     selected: bool = False
     vote: int = 0
     edited: bool = False
+    confidence: float = Field(default=0.0, ge=0, le=1, description="How sure the classifier is (0..1)")
+    needs_review: bool = Field(default=False, description="Low confidence or a sanity flag: check by hand")
+    flags: list[str] = Field(default_factory=list, description="sanity_downgrade | no_laughter")
+    source: Literal["rules", "llm"] = Field(default="rules", description="Who decided the category")
+    reasoning: str | None = Field(default=None, description="The AI's short explanation")
+    virality: int | None = Field(default=None, ge=0, le=100, description="The AI's virality estimate")
 
 
 class MomentsResponse(BaseModel):
     project_id: str
     ready: bool = Field(description="Scoring has been run")
     has_chat: bool = False
+    classifier: str | None = Field(default=None, description="AI model that classified the moments, None = rules")
     moments: list[Moment]
 
 

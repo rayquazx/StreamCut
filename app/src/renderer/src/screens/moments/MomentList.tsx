@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Plus, RefreshCw, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { AlertTriangle, Check, Plus, RefreshCw, ThumbsDown, ThumbsUp } from 'lucide-react'
 import type { Moment } from '@streamcut/shared'
 import { Badge, Button, Card, cn } from '../../components/ui'
 import { CATEGORY_BAR, CATEGORY_EMOJI, CATEGORY_TONE, timecode } from '../../lib/analysis'
@@ -15,7 +15,8 @@ export function MomentList({ list, activeId }: { list: Moment[]; activeId?: stri
   const { t } = useTranslation()
   const { moments, filter, sort, visible, setFilter, setSort, showMore, rescore, busy } = useMomentsStore()
   const counts = categoryCounts(moments)
-  const filters: CategoryFilter[] = ['all', ...CATEGORIES]
+  // The review chip appears only when there is something to review (or it is the active filter).
+  const filters: CategoryFilter[] = ['all', ...CATEGORIES, ...(counts.review || filter === 'review' ? (['review'] as const) : [])]
 
   return (
     <Card className="flex min-w-0 flex-col gap-4 p-4">
@@ -33,7 +34,7 @@ export function MomentList({ list, activeId }: { list: Moment[]; activeId?: stri
                 filter === f ? 'border-transparent bg-accent-gradient text-white' : 'border-border text-muted hover:text-fg',
               )}
             >
-              {f !== 'all' && `${CATEGORY_EMOJI[f]} `}
+              {f === 'review' ? <AlertTriangle className="mr-1 inline size-3 align-[-1px]" aria-hidden /> : f !== 'all' && `${CATEGORY_EMOJI[f]} `}
               {t(`moments.filter.${f}`)} <span className="num opacity-70">{counts[f]}</span>
             </button>
           ))}
@@ -125,11 +126,18 @@ function MomentRow({ moment: m, active }: { moment: Moment; active: boolean }) {
           </Badge>
           {m.secondary && <span className="truncate whitespace-nowrap text-xs text-subtle">+ {t(`moments.category.${m.secondary}`)}</span>}
           {m.edited && <span className="text-[10px] uppercase text-subtle">{t('moments.edited')}</span>}
+          {m.needs_review && (
+            <span className="flex shrink-0 items-center gap-1 text-[11px] text-warning" title={t('moments.needsReviewHint')} data-testid="needs-review">
+              <AlertTriangle className="size-3" aria-hidden />
+              {t('moments.needsReview')}
+            </span>
+          )}
         </div>
         <div className="mt-1 truncate text-sm font-medium" title={m.title}>
           {m.title}
         </div>
-        <div className="mt-1.5 flex flex-wrap gap-1">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+          <ConfidenceBar value={m.confidence} />
           {m.tags.map((tag) => (
             <span key={tag} className="rounded-md bg-surface-3 px-1.5 py-0.5 text-[11px] text-muted">
               {t(`moments.signal.${tag}`, { defaultValue: tag })}
@@ -167,5 +175,23 @@ function MomentRow({ moment: m, active }: { moment: Moment; active: boolean }) {
         </Button>
       </div>
     </li>
+  )
+}
+
+/** How sure the engine (AI or rules) is about the category, 0..1. */
+export function ConfidenceBar({ value }: { value: number }) {
+  const { t } = useTranslation()
+  const pct = Math.round(value * 100)
+  const label = t('moments.confidence', { value: pct })
+  return (
+    <span className="mr-1 flex items-center gap-1.5" title={label} aria-label={label} data-testid="confidence">
+      <span className="h-1 w-10 overflow-hidden rounded-full bg-surface-3">
+        <span
+          className={cn('block h-full rounded-full', pct < 60 ? 'bg-warning' : 'bg-accent-gradient')}
+          style={{ width: `${pct}%` }}
+        />
+      </span>
+      <span className="num text-[10px] text-subtle">{pct}%</span>
+    </span>
   )
 }

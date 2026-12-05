@@ -32,3 +32,11 @@ package:
   top_tokens: 10
   sample_messages: 8
   event_threshold: 0.5  # signal level (0..1, see scoring.yaml) that counts as an audio event
+
+# Checks after classification (detect/sanity.py), for the AI and the rules alike.
+sanity:
+  review_threshold: 0.6   # confidence below this -> "Нужна проверка"
+  sad_chat_share: 0.5     # "funny" without laughter while F / RIP / Sadge are >= half of the chat -> sad
+  min_chat_msgs: 5
+  downgrade_factor: 0.7
+  no_laughter_factor: 0.5

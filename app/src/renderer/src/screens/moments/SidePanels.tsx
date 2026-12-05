@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import { ArrowRight } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Sparkles } from 'lucide-react'
 import type { Moment } from '@streamcut/shared'
 import { Badge, Button, Card, CardTitle, cn } from '../../components/ui'
 import { CATEGORY_EMOJI, CATEGORY_TONE } from '../../lib/analysis'
 import { formatDuration } from '../../lib/format'
 import { CATEGORIES, selectionSummary, useMomentsStore } from '../../store/moments'
 import { useNavigation } from '../../store/navigation'
-
+import { ConfidenceBar } from './MomentList'
 
 /** Lets the user correct a wrong category; choosing the detected one again clears the override. */
 function CategoryPicker({ moment: m }: { moment: Moment }) {
@@ -40,6 +40,33 @@ function CategoryPicker({ moment: m }: { moment: Moment }) {
   )
 }
 
+/** Who decided (AI model or rules), the AI's explanation and what the sanity checks changed. */
+function Verdict({ moment: m }: { moment: Moment }) {
+  const { t } = useTranslation()
+  const classifier = useMomentsStore((s) => s.classifier)
+  return (
+    <div className="flex flex-col gap-2" data-testid="verdict">
+      {m.source === 'llm' ? (
+        <div className="rounded-xl bg-surface-2 px-3 py-2">
+          <div className="flex items-center gap-1.5 text-xs text-subtle">
+            <Sparkles className="size-3.5" aria-hidden />
+            {classifier ? t('moments.why.ai', { model: classifier }) : t('moments.why.aiNoModel')}
+          </div>
+          {m.reasoning && <p className="mt-1 text-sm text-muted" data-testid="ai-reasoning">{m.reasoning}</p>}
+        </div>
+      ) : (
+        <p className="text-xs text-subtle">{t('moments.why.rules')}</p>
+      )}
+      {(m.flags ?? []).map((f) => (
+        <p key={f} className="flex gap-1.5 text-xs text-warning">
+          <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
+          {t(`moments.why.flag.${f}`, { defaultValue: f })}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 /** «Почему он в списке»: score /100 and the reasons as bars. */
 export function WhyPanel({ moment: m }: { moment: Moment }) {
   const { t } = useTranslation()
@@ -57,7 +84,9 @@ export function WhyPanel({ moment: m }: { moment: Moment }) {
           {m.secondary && <Badge tone="neutral">{t(`moments.category.${m.secondary}`)}</Badge>}
         </div>
       </div>
+      <ConfidenceBar value={m.confidence} />
       <CategoryPicker moment={m} />
+      <Verdict moment={m} />
       <ul className="flex flex-col gap-2.5">
         {m.reasons.map((r) => (
           <li key={r.signal}>

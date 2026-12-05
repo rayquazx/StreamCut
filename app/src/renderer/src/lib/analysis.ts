@@ -2,13 +2,13 @@
 import type { MomentCategory, TaskInfo } from '@streamcut/shared'
 import type { BadgeTone } from '../components/ui'
 
-export const ENGINE_STAGES = ['models', 'transcribe', 'audio', 'text', 'chat', 'timeline', 'scoring'] as const
+export const ENGINE_STAGES = ['models', 'transcribe', 'audio', 'text', 'chat', 'timeline', 'classify', 'scoring'] as const
 
 export const UI_STEPS = [
   { key: 'transcribe', stages: ['models', 'transcribe'] },
   { key: 'audio', stages: ['audio'] },
   { key: 'chat', stages: ['text', 'chat'] },
-  { key: 'scoring', stages: ['timeline', 'scoring'] },
+  { key: 'scoring', stages: ['timeline', 'classify', 'scoring'] },
 ] as const
 
 export type UiStepKey = (typeof UI_STEPS)[number]['key']

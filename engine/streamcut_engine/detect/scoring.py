@@ -43,6 +43,13 @@ class Draft:
     tags: list[str] = field(default_factory=list)
     title: str = ""
     hook: bool = False
+    # Phase 2: who decided and how sure (sanity.py); the AI path fills reasoning / virality
+    confidence: float = 0.0
+    reasoning: str | None = None
+    virality: int | None = None
+    needs_review: bool = False
+    flags: list[str] = field(default_factory=list)
+    source: str = "rules"
 
 
 def merge_weights(cfg: dict[str, Any], overrides: dict[str, dict[str, float]] | None) -> dict[str, Any]:
@@ -255,6 +262,20 @@ def score_window(
     return totals, parts
 
 
+def make_reasons(parts: dict[str, float], cols: Cols, signals: dict[str, np.ndarray], a: int, b: int,
+                 cfg: dict[str, Any], hook_bonus: float = 0.0) -> list[dict[str, Any]]:
+    """«Чат ×4 к среднему» +25, … for one category's per-signal points inside [a, b)."""
+    reasons_cfg = cfg.get("reasons", {})
+    out = [
+        {"signal": name, "label": _reason_label(reasons_cfg.get(name, name), name, cols, signals[name], a, b),
+         "points": int(round(pts))}
+        for name, pts in sorted(parts.items(), key=lambda kv: kv[1], reverse=True) if pts >= 1.0 and name in signals
+    ]
+    if hook_bonus:
+        out.append({"signal": "hook", "label": reasons_cfg.get("hook", "hook"), "points": int(hook_bonus)})
+    return out
+
+
 def _intensity(signals: dict[str, np.ndarray], weights: dict[str, float], a: int, b: int) -> float:
     return max((float(np.max(signals[n][a:b])) for n in weights if n in signals and b > a), default=0.0)
 
@@ -340,15 +361,7 @@ def build_moments(
         sc = cfg.get("secondary", {})
         if sec and scores[sec[0]] >= float(sc.get("min_score", 25)) and scores[sec[0]] >= float(sc.get("min_ratio", 0.6)) * d.score:
             d.secondary = sec[0]
-        reasons_cfg = cfg.get("reasons", {})
-        contribs = sorted(parts[primary].items(), key=lambda kv: kv[1], reverse=True)
-        d.reasons = [
-            {"signal": name, "label": _reason_label(reasons_cfg.get(name, name), name, cols, signals[name], a, b),
-             "points": int(round(pts))}
-            for name, pts in contribs if pts >= 1.0
-        ]
-        if has_hook and bonus:
-            d.reasons.append({"signal": "hook", "label": reasons_cfg.get("hook", "hook"), "points": int(bonus)})
+        d.reasons = make_reasons(parts[primary], cols, signals, a, b, cfg, bonus if has_hook else 0.0)
         d.tags = [r["signal"] for r in d.reasons[:4]]
         drafts.append(d)
 

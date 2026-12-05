@@ -2329,6 +2329,12 @@ export interface components {
             /** @description Effective category (the user's override, if any) */
             category: components["schemas"]["MomentCategory"];
             /**
+             * Confidence
+             * @description How sure the classifier is (0..1)
+             * @default 0
+             */
+            confidence: number;
+            /**
              * Edited
              * @default false
              */
@@ -2336,14 +2342,30 @@ export interface components {
             /** End */
             end: number;
             /**
+             * Flags
+             * @description sanity_downgrade | no_laughter
+             */
+            flags?: string[];
+            /**
              * Hook
              * @default false
              */
             hook: boolean;
             /** Id */
             id: string;
+            /**
+             * Needs Review
+             * @description Low confidence or a sanity flag: check by hand
+             * @default false
+             */
+            needs_review: boolean;
             /** Peak */
             peak: number;
+            /**
+             * Reasoning
+             * @description The AI's short explanation
+             */
+            reasoning?: string | null;
             /** Reasons */
             reasons: components["schemas"]["MomentReason"][];
             /** Score */
@@ -2358,12 +2380,24 @@ export interface components {
              * @default false
              */
             selected: boolean;
+            /**
+             * Source
+             * @description Who decided the category
+             * @default rules
+             * @enum {string}
+             */
+            source: "rules" | "llm";
             /** Start */
             start: number;
             /** Tags */
             tags: string[];
             /** Title */
             title: string;
+            /**
+             * Virality
+             * @description The AI's virality estimate
+             */
+            virality?: number | null;
             /**
              * Vote
              * @default 0
@@ -2430,6 +2464,11 @@ export interface components {
         };
         /** MomentsResponse */
         MomentsResponse: {
+            /**
+             * Classifier
+             * @description AI model that classified the moments, None = rules
+             */
+            classifier?: string | null;
             /**
              * Has Chat
              * @default false

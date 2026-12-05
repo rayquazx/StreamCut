@@ -171,8 +171,8 @@ def snap_clip(start: float, end: float, peak: float, sentences: Sentences, speec
 
 
 def _clock(t: float) -> str:
-    m, s = divmod(max(t, 0.0), 60)
-    return f"{int(m):02d}:{s:04.1f}"
+    """Seconds from the context start: plain numbers are easier for a small model than mm:ss."""
+    return f"{max(t, 0.0):.1f}s"
 
 
 def transcript_lines(transcript: dict[str, Any], a: float, b: float, max_chars: int) -> list[str]:

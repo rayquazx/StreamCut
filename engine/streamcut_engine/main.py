@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -106,6 +108,15 @@ def create_app(
     app.state.analysis = AnalysisService(app.state.projects, app.state.tasks, app.state.moments, analysis_engines)
     app.state.analysis.speech_language = lambda: app.state.settings.current.speech_language
     app.state.analysis.ai_device = lambda: app.state.settings.current.ai_device
+
+    def classifier():  # blocking probe; STREAMCUT_LLM=off (tests) keeps the rules
+        if os.environ.get("STREAMCUT_LLM") == "off":
+            return None
+        from . import llm
+
+        return llm.resolve(app.state.settings.current, app.state.llm_keys)[0]
+
+    app.state.analysis.classifier = classifier
     app.state.tasks.on_finished(lambda info: _chain_analysis(app, info))
 
     app.add_middleware(

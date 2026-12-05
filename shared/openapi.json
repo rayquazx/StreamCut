@@ -2267,6 +2267,14 @@
             "$ref": "#/components/schemas/MomentCategory",
             "description": "Effective category (the user's override, if any)"
           },
+          "confidence": {
+            "default": 0.0,
+            "description": "How sure the classifier is (0..1)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
           "edited": {
             "default": false,
             "title": "Edited",
@@ -2275,6 +2283,14 @@
           "end": {
             "title": "End",
             "type": "number"
+          },
+          "flags": {
+            "description": "sanity_downgrade | no_laughter",
+            "items": {
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
           },
           "hook": {
             "default": false,
@@ -2285,9 +2301,27 @@
             "title": "Id",
             "type": "string"
           },
+          "needs_review": {
+            "default": false,
+            "description": "Low confidence or a sanity flag: check by hand",
+            "title": "Needs Review",
+            "type": "boolean"
+          },
           "peak": {
             "title": "Peak",
             "type": "number"
+          },
+          "reasoning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The AI's short explanation",
+            "title": "Reasoning"
           },
           "reasons": {
             "items": {
@@ -2324,6 +2358,16 @@
             "title": "Selected",
             "type": "boolean"
           },
+          "source": {
+            "default": "rules",
+            "description": "Who decided the category",
+            "enum": [
+              "rules",
+              "llm"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
           "start": {
             "title": "Start",
             "type": "number"
@@ -2338,6 +2382,20 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "virality": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The AI's virality estimate",
+            "title": "Virality"
           },
           "vote": {
             "default": 0,
@@ -2523,6 +2581,18 @@
       },
       "MomentsResponse": {
         "properties": {
+          "classifier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI model that classified the moments, None = rules",
+            "title": "Classifier"
+          },
           "has_chat": {
             "default": false,
             "title": "Has Chat",

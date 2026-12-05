@@ -23,11 +23,12 @@ from ..tasks import run_in_thread
 from ..analysis.cache import StepStore, file_sig, fingerprint
 from ..analysis.config import load_yaml, stable_hash
 from .base import get_detector
+from .llm_detector import annotate_rules, build_llm_moments
 from .scoring import Draft, merge_weights, overlap
 
 log = logging.getLogger(__name__)
 
-SCORING_VERSION = 1
+SCORING_VERSION = 2
 MIGRATE_MIN_OVERLAP = 0.5
 THUMB_DIR = "thumbs"
 
@@ -47,6 +48,8 @@ def scoring_fingerprint(p: Project, cache: StepStore) -> str:
         timeline=file_sig(cache.path("timeline")),
         transcript=file_sig(cache.path("transcribe")),
         chat=file_sig(cache.path("chat")),
+        classify=file_sig(cache.path("classify")),
+        cand=stable_hash(load_yaml("candidates.yaml")),
     )
 
 
@@ -57,13 +60,23 @@ def run_scoring(p: Project, cache: StepStore) -> dict[str, Any]:
             raise EngineError("analysis_not_ready", "Run the analysis first", 409)
     cfg = merge_weights(load_yaml("scoring.yaml"), p.scoring_overrides)
     has_chat = bool(cache.load("chat").get("has_chat"))
-    drafts = get_detector(cfg.get("detector")).build(cache.load("timeline"), cache.load("transcribe"), has_chat, cfg)
+    timeline, transcript = cache.load("timeline"), cache.load("transcribe")
+    sanity_cfg = load_yaml("candidates.yaml").get("sanity")
+    classified = cache.load("classify") if cache.path("classify").is_file() else None
+    if classified and classified.get("candidates"):  # the AI looked at the candidates
+        drafts = build_llm_moments(timeline, transcript, has_chat, cfg, classified, sanity_cfg)
+    else:
+        drafts = get_detector(cfg.get("detector")).build(timeline, transcript, has_chat, cfg)
+        drafts = annotate_rules(drafts, timeline, cfg, sanity_cfg)
     data = {
         "has_chat": has_chat,
+        "classifier": (classified or {}).get("model"),
         "moments": [
             {"id": moment_id(d), "category": d.category, "secondary": d.secondary, "peak": d.peak,
              "start": d.start, "end": d.end, "score": d.score, "scores": d.scores, "reasons": d.reasons,
-             "tags": d.tags, "title": d.title, "hook": d.hook}
+             "tags": d.tags, "title": d.title, "hook": d.hook, "confidence": d.confidence,
+             "needs_review": d.needs_review, "flags": d.flags, "source": d.source, "reasoning": d.reasoning,
+             "virality": d.virality}
             for d in drafts
         ],
     }
@@ -115,6 +128,9 @@ class MomentService:
             reasons=[MomentReason(**r) for r in m["reasons"]], tags=m["tags"], title=m["title"],
             hook=m.get("hook", False), selected=bool(edit and edit.selected), vote=edit.vote if edit else 0,
             edited=bool(edit and (edit.start is not None or edit.end is not None)),
+            confidence=m.get("confidence", 0.0), needs_review=m.get("needs_review", False),
+            flags=m.get("flags", []), source=m.get("source", "rules"), reasoning=m.get("reasoning"),
+            virality=m.get("virality"),
         )
 
     def list(self, project_id: str) -> MomentsResponse:
@@ -123,7 +139,8 @@ class MomentService:
         if raw is None:
             return MomentsResponse(project_id=p.id, ready=False, moments=[])
         moments = [self._merge(m, p.moment_edits.get(m["id"])) for m in raw["moments"]]
-        return MomentsResponse(project_id=p.id, ready=True, has_chat=raw.get("has_chat", False), moments=moments)
+        return MomentsResponse(project_id=p.id, ready=True, has_chat=raw.get("has_chat", False),
+                               classifier=raw.get("classifier"), moments=moments)
 
     # --- edits ---------------------------------------------------------------
     def patch(self, project_id: str, moment_id_: str, body: MomentPatch) -> Moment:

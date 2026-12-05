@@ -19,6 +19,7 @@ function moment(patch: Partial<Moment>): Moment {
       { signal: 'laugh', label: 'Смех — 2 всплеск(а)', points: 18 },
     ],
     tags: ['burst_funny', 'laugh'], title: '«ну ты даёшь!»', hook: true, selected: false, vote: 0, edited: false,
+    confidence: 0.8, needs_review: false, flags: [], source: 'rules', reasoning: null, virality: null,
     ...patch,
     auto_category: patch.auto_category ?? patch.category ?? 'funny',
   }
@@ -35,7 +36,10 @@ describe('moment selectors', () => {
     expect(filterAndSort(MOMENTS, 'all', 'score').map((m) => m.id)).toEqual(['funny-100', 'rage-300', 'sad-500'])
     expect(filterAndSort(MOMENTS, 'all', 'duration').map((m) => m.id)).toEqual(['rage-300', 'funny-100', 'sad-500'])
     expect(filterAndSort(MOMENTS, 'rage', 'time').map((m) => m.id)).toEqual(['rage-300'])
-    expect(categoryCounts(MOMENTS)).toEqual({ all: 3, funny: 1, rage: 1, sad: 1, hype: 0, wholesome: 0 })
+    expect(categoryCounts(MOMENTS)).toEqual({ all: 3, review: 0, funny: 1, rage: 1, sad: 1, hype: 0, wholesome: 0 })
+    const unsure = [...MOMENTS, moment({ id: 'sad-700', category: 'sad', needs_review: true, confidence: 0.4 })]
+    expect(filterAndSort(unsure, 'review', 'score').map((m) => m.id)).toEqual(['sad-700'])
+    expect(categoryCounts(unsure).review).toBe(1)
   })
 
   it('summarises the selection', () => {
@@ -48,6 +52,9 @@ describe('moment selectors', () => {
       transcribe: 'done', audio: 'done', chat: 'active', scoring: 'pending',
     })
     expect(stepStates(makeTask({ kind: 'analysis', stage: 'models' })).transcribe).toBe('active')
+    expect(stepStates(makeTask({ kind: 'analysis', stage: 'classify' }))).toEqual({
+      transcribe: 'done', audio: 'done', chat: 'done', scoring: 'active',
+    })
     expect(Object.values(stepStates(makeTask({ status: 'done' })))).toEqual(['done', 'done', 'done', 'done'])
   })
 })
@@ -89,6 +96,31 @@ describe('MomentsScreen', () => {
     expect(screen.getByRole('tab', { name: /Все 3/ })).toBeTruthy()
     expect(screen.getByTestId('why-panel').textContent).toContain('55/100')
     expect(screen.getByRole('button', { name: /Собрать 1 клип$/ })).toBeTruthy()
+  })
+
+  it('shows the review chip only when the engine is unsure, with confidence on each row', () => {
+    render(<MomentsScreen />)
+    expect(screen.queryByRole('tab', { name: /Нужна проверка/ })).toBeNull()
+    expect(screen.getAllByTestId('confidence')[0].textContent).toBe('80%')
+    act(() => {
+      useMomentsStore.setState({ moments: [...MOMENTS, moment({ id: 'sad-700', category: 'sad', start: 700, end: 730, peak: 710, needs_review: true, confidence: 0.42 })] })
+    })
+    fireEvent.click(screen.getByRole('tab', { name: /Нужна проверка 1/ }))
+    const rows = screen.getAllByTestId('moment-row')
+    expect(rows).toHaveLength(1)
+    expect(within(rows[0]).getByTestId('needs-review')).toBeTruthy()
+  })
+
+  it('shows the AI opinion and the sanity-check note in the why panel', () => {
+    useMomentsStore.setState({
+      classifier: 'qwen2.5:7b-instruct',
+      moments: [moment({ category: 'sad', source: 'llm', reasoning: 'Чат пишет F, стример вздыхает', flags: ['sanity_downgrade'], needs_review: true })],
+    })
+    render(<MomentsScreen />)
+    const verdict = screen.getByTestId('verdict')
+    expect(verdict.textContent).toContain('Мнение ИИ (qwen2.5:7b-instruct)')
+    expect(screen.getByTestId('ai-reasoning').textContent).toBe('Чат пишет F, стример вздыхает')
+    expect(verdict.textContent).toContain('переведено в «Грустные»')
   })
 
   it('explains the active moment and summarises the selection', () => {

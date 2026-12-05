@@ -1,6 +1,6 @@
 """Analysis pipeline: cached, resumable steps run as one background task.
 
-    models -> transcribe -> audio -> text -> chat -> timeline (-> scoring, stage 3B)
+    models -> transcribe -> audio -> text -> chat -> timeline -> classify -> scoring
 
 Each step writes analysis/<step>.json with a fingerprint of everything it
 depends on; unchanged steps are skipped. Transcription additionally resumes
@@ -40,8 +40,12 @@ from . import wav
 from ..signals.audio import EventDetector, analyze_audio
 from .cache import StepStore, file_sig, fingerprint
 from ..signals.chat_signals import analyze_chat
+from ..detect.llm_detector import CLASSIFY_VERSION, run_classify
 from ..detect.moments import MomentService, read_scoring, run_scoring, scoring_fingerprint
-from .config import emotes_hash, lexicons_hash, load_contextual_emotes, load_emotes, load_yaml, merged_lexicons
+from ..detect.prompt import PROMPT_VERSION
+from ..detect.scoring import merge_weights
+from ..llm import JsonClient
+from .config import emotes_hash, lexicons_hash, load_contextual_emotes, load_emotes, load_yaml, merged_lexicons, stable_hash
 from ..signals.sentiment import SentimentModel
 from ..signals.text import analyze_text
 from .timeline import build_timeline
@@ -49,10 +53,14 @@ from ..transcribe import PARTIAL_FILE, Transcriber, run_transcription
 
 log = logging.getLogger(__name__)
 
-STEPS = ["transcribe", "audio", "text", "chat", "timeline", "scoring"]
-UPSTREAM = {"text": ["transcribe"], "timeline": ["audio", "text", "chat"], "scoring": ["timeline", "transcribe", "chat"]}
+STEPS = ["transcribe", "audio", "text", "chat", "timeline", "classify", "scoring"]
+UPSTREAM = {
+    "text": ["transcribe"], "timeline": ["audio", "text", "chat"], "classify": ["timeline", "transcribe", "chat"],
+    "scoring": ["timeline", "transcribe", "chat", "classify"],
+}
 WEIGHTS = {
-    "models": 0.08, "transcribe": 0.72, "audio": 0.08, "text": 0.05, "chat": 0.02, "timeline": 0.01, "scoring": 0.02,
+    "models": 0.08, "transcribe": 0.68, "audio": 0.08, "text": 0.05, "chat": 0.02, "timeline": 0.01, "classify": 0.06,
+    "scoring": 0.02,
 }
 VERSIONS = {"transcribe": 1, "audio": 1, "text": 1, "chat": 2, "timeline": 1}
 
@@ -145,6 +153,10 @@ class AnalysisService:
         # Settings -> speech language (auto = detect among the configured languages)
         self.speech_language: Callable[[], str] = lambda: "auto"
         self.ai_device: Callable[[], str | None] = lambda: None  # Settings; None = analysis.yaml
+        # The moment classifier (blocking probe, e.g. local Ollama); None = the rules decide
+        self.classifier: Callable[[], JsonClient | None] = lambda: None
+        # Few-shot corrections for a project's streamer (Step 6 of Phase 2)
+        self.examples: Callable[[Project], list[dict[str, Any]]] = lambda p: []
 
     def _cfg(self) -> dict[str, Any]:
         cfg = load_yaml("analysis.yaml")
@@ -175,6 +187,11 @@ class AnalysisService:
         )
         fps["timeline"] = fingerprint(
             v=VERSIONS["timeline"], parts=[file_sig(cache.path(s)) for s in UPSTREAM["timeline"]]
+        )
+        fps["classify"] = fingerprint(
+            v=CLASSIFY_VERSION, prompt=PROMPT_VERSION, cand=stable_hash(load_yaml("candidates.yaml")),
+            scoring=stable_hash(merge_weights(load_yaml("scoring.yaml"), p.scoring_overrides)),
+            parts=[file_sig(cache.path(s)) for s in UPSTREAM["classify"]],
         )
         fps["scoring"] = scoring_fingerprint(p, cache)
         return fps
@@ -265,6 +282,11 @@ class AnalysisService:
         cfg = self._cfg()
         cache = StepStore(folder)
         pending = self._pending(p, cfg, model, cache)
+        client = await run_in_thread(lambda _c: self.classifier())
+        if "classify" not in pending and client is not None and cache.path("classify").is_file():
+            done = cache.load("classify")
+            if done.get("model") != client.model or done.get("failures"):  # a new model, or retry the failed ones
+                pending = [s for s in STEPS if s in pending or s in ("classify", "scoring")]
 
         def fp(step: str) -> str:  # fresh: upstream files may have just been rewritten
             return self._fingerprints(p, cfg, model, cache)[step]
@@ -337,6 +359,26 @@ class AnalysisService:
                 cache.save("timeline", fp("timeline"), build_timeline(n_seconds, *parts))
 
             await timed("timeline", timeline)
+
+        if "classify" in pending:
+            def classify(cancel: threading.Event) -> None:
+                previous = cache.load("classify") if cache.path("classify").is_file() else None
+                raw = json.loads(chat_path.read_text(encoding="utf-8")) if chat_path and chat_path.is_file() else None
+                fresh = self.store.load(project_id)
+                scfg = merge_weights(load_yaml("scoring.yaml"), fresh.scoring_overrides)
+                key = fp("classify")
+                data = run_classify(
+                    cache.load("timeline"), transcript, raw, bool(cache.load("chat").get("has_chat")), scfg,
+                    load_yaml("candidates.yaml"), load_emotes(), client, self.examples(fresh), previous, cancel,
+                    lambda i, n: tracker.update(i / n if n else 1.0),
+                    lambda partial: cache.save("classify", "partial", partial),
+                )
+                cache.save("classify", key, data)
+                if data.get("failures"):
+                    log.warning("analysis %s: %d of %d candidates fell back to the rules",
+                                project_id, data["failures"], len(data.get("candidates", [])))
+
+            await timed("classify", classify)
 
         if "scoring" in pending:
             old = read_scoring(cache)

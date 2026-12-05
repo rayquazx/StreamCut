@@ -5,7 +5,8 @@ import { toUiError, type UiError } from '../lib/errors'
 import { useEngineStore } from './engine'
 import { useProjectStore } from './project'
 
-export type CategoryFilter = 'all' | MomentCategory
+/** 'review' = moments the engine is unsure about (low confidence or a sanity flag). */
+export type CategoryFilter = 'all' | 'review' | MomentCategory
 export type SortKey = 'score' | 'time' | 'duration'
 export const PAGE = 20
 export const CATEGORIES: MomentCategory[] = ['funny', 'rage', 'sad', 'hype', 'wholesome']
@@ -15,6 +16,7 @@ interface MomentsStore {
   moments: Moment[]
   ready: boolean
   hasChat: boolean
+  classifier: string | null
   loading: boolean
   error: UiError | null
   filter: CategoryFilter
@@ -44,6 +46,7 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
   moments: [],
   ready: false,
   hasChat: false,
+  classifier: null,
   loading: false,
   error: null,
   filter: 'all',
@@ -62,7 +65,7 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
       const res = await c.listMoments(id)
       if (currentId() !== id) return
       const activeId = get().activeId && res.moments.some((m) => m.id === get().activeId) ? get().activeId : (res.moments[0]?.id ?? null)
-      set({ moments: res.moments, ready: res.ready, hasChat: res.has_chat, error: null, activeId })
+      set({ moments: res.moments, ready: res.ready, hasChat: res.has_chat, classifier: res.classifier ?? null, error: null, activeId })
     } catch (err) {
       set({ error: toUiError(err) })
     } finally {
@@ -71,7 +74,7 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
   },
 
   reset: () =>
-    set({ projectId: null, moments: [], ready: false, hasChat: false, error: null, visible: PAGE, activeId: null, filter: 'all' }),
+    set({ projectId: null, moments: [], ready: false, hasChat: false, classifier: null, error: null, visible: PAGE, activeId: null, filter: 'all' }),
 
   setFilter: (filter) => set({ filter, visible: PAGE }),
   setSort: (sort) => set({ sort }),
@@ -134,7 +137,7 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
     set({ busy: true })
     try {
       const res = await c.rescoreMoments(id, {})
-      set({ moments: res.moments, ready: res.ready, hasChat: res.has_chat, error: null })
+      set({ moments: res.moments, ready: res.ready, hasChat: res.has_chat, classifier: res.classifier ?? null, error: null })
     } catch (err) {
       set({ error: toUiError(err) })
     } finally {
@@ -164,7 +167,8 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
 export const duration = (m: Moment) => Math.max(0, m.end - m.start)
 
 export function filterAndSort(moments: Moment[], filter: CategoryFilter, sort: SortKey): Moment[] {
-  const list = filter === 'all' ? moments : moments.filter((m) => m.category === filter)
+  const list =
+    filter === 'all' ? moments : moments.filter((m) => (filter === 'review' ? m.needs_review : m.category === filter))
   const by: Record<SortKey, (a: Moment, b: Moment) => number> = {
     score: (a, b) => b.score - a.score || a.start - b.start,
     time: (a, b) => a.start - b.start,
@@ -174,8 +178,11 @@ export function filterAndSort(moments: Moment[], filter: CategoryFilter, sort: S
 }
 
 export function categoryCounts(moments: Moment[]): Record<CategoryFilter, number> {
-  const counts: Record<CategoryFilter, number> = { all: moments.length, funny: 0, rage: 0, sad: 0, hype: 0, wholesome: 0 }
-  for (const m of moments) counts[m.category]++
+  const counts: Record<CategoryFilter, number> = { all: moments.length, review: 0, funny: 0, rage: 0, sad: 0, hype: 0, wholesome: 0 }
+  for (const m of moments) {
+    counts[m.category]++
+    if (m.needs_review) counts.review++
+  }
   return counts
 }
 

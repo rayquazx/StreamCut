@@ -122,9 +122,9 @@ def test_lexicon_change_reruns_only_text_and_timeline(projects_dir, cfg_dir):
             fh.write("смешно*\n")
         time.sleep(0.05)
         updates = wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
-        assert {u["stage"] for u in updates if u["stage"]} == {"text", "timeline", "scoring"}
+        assert {u["stage"] for u in updates if u["stage"]} == {"text", "timeline", "classify", "scoring"}
         changed = {p.name for p in folder.glob("*.json") if p.stat().st_mtime_ns != mtimes.get(p.name)}
-        assert changed == {"text.json", "timeline.json", "scoring.json"}
+        assert changed == {"text.json", "timeline.json", "classify.json", "scoring.json"}
         timeline = json.loads((folder / "timeline.json").read_text(encoding="utf-8"))
         assert max(timeline["columns"]["kw_funny"]) >= 1
 
@@ -197,9 +197,9 @@ def test_new_transcript_reruns_dependent_steps(projects_dir, cfg_dir):
         wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
         (projects_dir / pid / "analysis" / "transcribe.json").unlink()
         steps = {s["name"]: s["done"] for s in c.get(f"/projects/{pid}/analysis").json()["steps"]}
-        assert steps == {"transcribe": False, "audio": True, "text": False, "chat": True, "timeline": False, "scoring": False}
+        assert steps == {"transcribe": False, "audio": True, "text": False, "chat": True, "timeline": False, "classify": False, "scoring": False}
         updates = wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
-        assert {u["stage"] for u in updates if u["stage"]} == {"transcribe", "text", "timeline", "scoring"}
+        assert {u["stage"] for u in updates if u["stage"]} == {"transcribe", "text", "timeline", "classify", "scoring"}
 
 
 def test_auto_analyze_chains_import_into_the_analysis_queue(projects_dir, cfg_dir, sample_video):
