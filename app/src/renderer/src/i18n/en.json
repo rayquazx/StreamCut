@@ -775,7 +775,9 @@
       "create": "Create an error report",
       "show": "Show in folder",
       "saved": "Saved: {{path}}",
-      "failed": "Could not create the report. The logs are in %APPDATA%\\StreamCut\\logs."
+      "failed": "Could not create the report. The logs are in %APPDATA%\\StreamCut\\logs.",
+      "openLogs": "Open the logs folder",
+      "logsHint": "Every error is written to the logs: main.log (app) and engine.log (processing)."
     },
     "language": {
       "title": "Language and recognition",

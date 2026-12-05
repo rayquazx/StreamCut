@@ -284,6 +284,10 @@ export function ReportCard() {
           {state.busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <FileArchive className="size-3.5" aria-hidden />}
           {k('create')}
         </Button>
+        <Button size="sm" variant="ghost" onClick={() => void window.streamcut?.openLogs()}>
+          <FolderOpen className="size-3.5" aria-hidden />
+          {k('openLogs')}
+        </Button>
         {state.path && (
           <Button size="sm" variant="ghost" onClick={() => void window.streamcut?.showInFolder(state.path!)}>
             <FolderOpen className="size-3.5" aria-hidden />
@@ -293,6 +297,7 @@ export function ReportCard() {
       </div>
       {state.path && <p className="num break-all text-xs text-success" data-testid="report-path">{k('saved', { path: state.path })}</p>}
       {state.failed && <p className="text-xs text-danger">{k('failed')}</p>}
+      <span className="text-[11px] text-subtle">{k('logsHint')}</span>
     </Card>
   )
 }
