@@ -76,8 +76,36 @@ def _fit(x: np.ndarray, n: int) -> np.ndarray:
     return np.pad(x, (0, n - len(x)))
 
 
+def silence_after(cols: Cols, spec: dict[str, Any]) -> np.ndarray:
+    """1 over a loud spike (or scream) that is followed by `min_s` seconds of nobody talking.
+
+    A cue for shock / sadness: the streamer goes quiet right after something happened.
+    """
+    n = len(next(iter(cols.values()))) if cols else 0
+    if n == 0:
+        return np.zeros(0, dtype=np.float32)
+    loud = cols.get("loud_rel", np.zeros(n))
+    spike = (loud >= float(spec.get("spike_db", 10.0))) | (cols.get("scream", np.zeros(n)) >= 0.5)
+    silent = (cols.get("speech", np.zeros(n)) < 0.2).astype(np.float32)
+    k = max(1, int(spec.get("min_s", 4)))
+    # share of silent seconds in [t+1, t+k]
+    ahead = np.convolve(np.pad(silent, (0, k + 1)), np.ones(k), mode="valid")[1 : n + 1] / k
+    hit = spike & (ahead >= float(spec.get("min_share", 0.85)))
+    out = np.zeros(n, dtype=np.float32)
+    for t in np.flatnonzero(hit):
+        out[t : t + k + 1] = 1.0
+    return out
+
+
+DERIVED = {"silence_after": silence_after}
+
+
 def compute_signals(cols: Cols, cfg: dict[str, Any]) -> dict[str, np.ndarray]:
     n = len(next(iter(cols.values()))) if cols else 0
+    cols = dict(cols)
+    for name, spec in (cfg.get("derived") or {}).items():
+        if name in DERIVED and name not in cols:
+            cols[name] = DERIVED[name](cols, spec or {})
     speech = _rolling_max(cols.get("speech", np.zeros(n)), 1)
     out: dict[str, np.ndarray] = {}
     talking = cols.get("speech", np.zeros(n)) > 0.3
@@ -105,6 +133,8 @@ def compute_signals(cols: Cols, cfg: dict[str, Any]) -> dict[str, np.ndarray]:
             v = np.clip((x - lo) / (hi - lo), 0, 1)
         if spec.get("requires") == "speech":
             v = v * (speech > 0.3)
+        if "offspeech" in spec:  # game audio: events while the streamer is silent count less
+            v = v * np.where(speech > 0.3, 1.0, float(spec["offspeech"]))
         if spec.get("scale_by"):  # e.g. a chat burst credited by the category's share of the emotes
             v = v * np.clip(cols.get(spec["scale_by"], np.zeros(n)), 0, 1)
         out[name] = v.astype(np.float32)

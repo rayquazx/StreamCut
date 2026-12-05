@@ -23,10 +23,14 @@ signals:
   burst_hype:   {feature: chat_z, kind: linear, lo: 2.5, hi: 6.0, adaptive: [93, 99.5], window: 3, scale_by: chat_mix_hype}
   burst_wholesome: {feature: chat_z, kind: linear, lo: 2.5, hi: 6.0, adaptive: [93, 99.5], window: 3, scale_by: chat_mix_wholesome}
   caps_spam:    {feature: caps_share,   kind: linear, lo: 0.2,  hi: 0.5,  window: 3}
-  laugh:        {feature: laugh,        kind: linear, lo: 0.02, hi: 0.15, adaptive: [97, 99.8], window: 1}
-  scream:       {feature: scream,       kind: linear, lo: 0.03, hi: 0.25, adaptive: [97, 99.8], window: 1}
+  # offspeech: laughter / screams / crying while nobody is talking are often the game, not the streamer
+  laugh:        {feature: laugh,        kind: linear, lo: 0.02, hi: 0.15, adaptive: [97, 99.8], window: 1, offspeech: 0.5}
+  scream:       {feature: scream,       kind: linear, lo: 0.03, hi: 0.25, adaptive: [97, 99.8], window: 1, offspeech: 0.5}
   applause:     {feature: applause,     kind: linear, lo: 0.03, hi: 0.3,  adaptive: [98, 99.8], window: 1}
-  cry:          {feature: cry,          kind: linear, lo: 0.08, hi: 0.4,  adaptive: [98, 99.8], window: 2}
+  cheer:        {feature: cheer,        kind: linear, lo: 0.03, hi: 0.3,  adaptive: [98, 99.8], window: 1}
+  cry:          {feature: cry,          kind: linear, lo: 0.08, hi: 0.4,  adaptive: [98, 99.8], window: 2, offspeech: 0.5}
+  sigh:         {feature: sigh,         kind: linear, lo: 0.05, hi: 0.3,  adaptive: [97, 99.8], window: 2}
+  silence_after: {feature: silence_after, kind: linear, lo: 0.0, hi: 1.0, window: 2}
   loud_peak:    {feature: loud_rel,     kind: linear, lo: 8.0,  hi: 18.0, adaptive: [95, 99.5], window: 1}
   profanity:    {feature: kw_profanity, kind: linear, lo: 1.0,  hi: 5.0,  adaptive: [90, 99.5], window: 5, agg: sum}
   kw_funny:     {feature: kw_funny,     kind: linear, lo: 0.0,  hi: 1.5,  window: 3}
@@ -45,6 +49,10 @@ signals:
   emote_sad:    {feature: emote_sad,    kind: linear, lo: 0.04, hi: 0.25, adaptive: [95, 99.5], window: 4}
   emote_hype:   {feature: emote_hype,   kind: linear, lo: 0.04, hi: 0.25, adaptive: [95, 99.5], window: 3}
   emote_wholesome: {feature: emote_wholesome, kind: linear, lo: 0.04, hi: 0.25, adaptive: [95, 99.5], window: 4}
+
+# Features computed from the timeline at scoring time (detect/scoring.py DERIVED).
+derived:
+  silence_after: {spike_db: 10, min_s: 4, min_share: 0.85}   # loud spike, then >= 4 s of no speech
 
 # Points per category: score = sum(weight * strongest signal in the clip), capped at 100.
 # Without chat the chat weights are redistributed proportionally to the rest.
@@ -74,12 +82,15 @@ categories:
     cry: 20
     kw_sad: 20
     negative: 15
+    silence_after: 8
+    sigh: 6
     slow_speech: 5
     quiet: 5
   hype:
     burst_hype: 28
     emote_hype: 22
-    applause: 14
+    applause: 8
+    cheer: 10
     kw_hype: 14
     loud_peak: 10
     exclaim: 8
@@ -102,7 +113,7 @@ gates:
   funny: [burst_funny, emote_funny, laugh, kw_funny]   # positive tone alone is not a joke
   rage: [scream, profanity, kw_rage, emote_rage, burst_rage, caps_spam, negative]
   sad: [emote_sad, burst_sad, cry, kw_sad]   # negative alone is too common in casual speech
-  hype: [burst_hype, emote_hype, applause, kw_hype]
+  hype: [burst_hype, emote_hype, applause, cheer, kw_hype]
   wholesome: [emote_wholesome, burst_wholesome, kw_wholesome]
 
 # Human-readable reasons from the raw features inside the clip: {ratio}, {db}, {count};
@@ -121,7 +132,10 @@ reasons:
   emote_wholesome: "Тёплые эмоуты в чате"
   laugh:       "Смех — {count} {count:всплеск|всплеска|всплесков}"
   scream:      "Крик — {count} {count:всплеск|всплеска|всплесков}"
-  applause:    "Аплодисменты / овации"
+  applause:    "Аплодисменты"
+  cheer:       "Овации / крики радости"
+  sigh:        "Вздох / ахнул"
+  silence_after: "Тишина после всплеска"
   cry:         "Плач в голосе"
   loud_peak:   "Пик громкости +{db} дБ"
   profanity:   "Мат — {count} раз"

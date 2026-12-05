@@ -200,3 +200,27 @@ def test_death_with_f_spam_is_not_funny(cfg):
     assert m.category in ("sad", "rage"), (m.category, m.scores)
     assert m.scores["sad"] > m.scores["funny"]
     assert any(r["signal"] == "burst_sad" for r in m.reasons)
+
+
+def test_silence_after_a_spike():
+    from streamcut_engine.detect.scoring import silence_after
+
+    n = 60
+    cols = {"loud_rel": np.zeros(n), "speech": np.ones(n), "scream": np.zeros(n)}
+    cols["loud_rel"][20] = 15
+    cols["speech"][21:28] = 0  # nobody talks for 7 s after the spike
+    cols["loud_rel"][40] = 15  # a second spike, but the streamer keeps talking
+    out = silence_after(cols, {"spike_db": 10, "min_s": 4})
+    assert out[20] == 1 and out[24] == 1
+    assert out[40] == 0 and out[10] == 0
+
+
+def test_game_laughter_without_speech_counts_less(cfg):
+    from streamcut_engine.detect.scoring import compute_signals
+
+    n = 200
+    cols = {k: np.zeros(n, dtype=np.float32) for k in ("laugh", "speech")}
+    cols["laugh"][50] = cols["laugh"][150] = 0.9
+    cols["speech"][145:156] = 1.0  # only the second laugh happens while the streamer talks
+    sig = compute_signals(cols, cfg)["laugh"]
+    assert sig[150] == pytest.approx(1.0) and sig[50] == pytest.approx(0.5)

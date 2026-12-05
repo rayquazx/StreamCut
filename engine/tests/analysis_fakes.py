@@ -83,7 +83,8 @@ class FakeEvents:
     """Laughter score follows loudness: loud seconds 'laugh'."""
 
     labels = ["Laughter", "Giggle", "Belly laugh", "Chuckle, chortle", "Snicker", "Screaming", "Shout", "Yell",
-              "Applause", "Cheering", "Clapping", "Crying, sobbing", "Whimper", "Wail, moan"]
+              "Applause", "Cheering", "Clapping", "Crying, sobbing", "Whimper", "Wail, moan", "Crowd", "Sigh",
+              "Gasp", "Groan"]
 
     def class_indices(self, names):
         return [self.labels.index(n) for n in names]

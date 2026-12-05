@@ -33,8 +33,10 @@ audio:
   events:                 # YAMNet AudioSet classes per event (max score wins)
     laugh: [Laughter, Giggle, Belly laugh, "Chuckle, chortle", Snicker]
     scream: [Screaming, Shout, Yell]
-    applause: [Applause, Cheering, Clapping]
+    applause: [Applause, Clapping]
+    cheer: [Cheering, Crowd]
     cry: ["Crying, sobbing", Whimper, "Wail, moan"]
+    sigh: [Sigh, Gasp, Groan]   # shock / disappointment
 
 text:
   speech_rate_window_s: 5
