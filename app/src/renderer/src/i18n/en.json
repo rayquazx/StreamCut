@@ -240,6 +240,7 @@
     "network": "No connection to the engine.",
     "unknown": "Unknown error.",
     "internal": "Internal engine error. See the log for details.",
+    "invalid_config": "An engine config file (engine/config) is invalid. Details are in the log.",
     "invalid_url": "This is not a video link. A link to a VOD, clip or video is needed.",
     "unsupported_platform": "Twitch, YouTube and Kick links are supported.",
     "live_not_supported": "This is a live stream. Paste a link to the recording (VOD).",

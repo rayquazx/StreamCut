@@ -12,7 +12,7 @@ from typing import Any
 
 from ..composition.render import GRAPH_VERSION, RenderSpec, render_clip
 from ..composition.service import CompositionService
-from ..analysis.moments import MomentService
+from ..detect.moments import MomentService
 from ..cache import project_cache
 from ..errors import EngineError
 from ..media import ffmpeg

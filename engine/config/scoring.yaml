@@ -1,6 +1,9 @@
 # Moment scoring (stage 3B). Everything here can be tuned and re-applied with
 # "Пересчитать" (POST /projects/{id}/moments/rescore) without re-transcribing.
 
+# Which detector turns the timeline into moments (detect/base.py). Only "heuristic" for now.
+detector: heuristic
+
 # Raw per-second features are turned into 0..1 "signals" first.
 # kind: linear  -> clip((x - lo) / (hi - lo), 0, 1)
 #       inverse -> 1 - linear (e.g. slow speech)

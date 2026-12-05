@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 
 from streamcut_engine.analysis.config import load_yaml
-from streamcut_engine.analysis.scoring import Speech, build_moments, make_title, merge_weights, overlap
-from streamcut_engine.analysis.moments import migrate_edits
+from streamcut_engine.detect.scoring import Speech, build_moments, make_title, merge_weights, overlap
+from streamcut_engine.detect.moments import migrate_edits
 from streamcut_engine.schemas import MomentEdit
 
 N = 600
@@ -159,9 +159,20 @@ def test_migrate_edits_follow_overlap():
 
 
 def test_ru_plural():
-    from streamcut_engine.analysis.scoring import ru_plural
+    from streamcut_engine.detect.scoring import ru_plural
 
     forms = ["всплеск", "всплеска", "всплесков"]
     assert [ru_plural(n, forms) for n in (1, 2, 5, 11, 21, 22, 112)] == [
         "всплеск", "всплеска", "всплесков", "всплесков", "всплеск", "всплеска", "всплесков",
     ]
+
+
+def test_detector_registry():
+    from streamcut_engine.detect.base import HeuristicDetector, get_detector
+    from streamcut_engine.errors import EngineError
+
+    assert isinstance(get_detector("heuristic"), HeuristicDetector)
+    assert isinstance(get_detector(None), HeuristicDetector)  # older scoring.yaml without the key
+    with pytest.raises(EngineError) as exc:
+        get_detector("magic")
+    assert exc.value.code == "invalid_config"

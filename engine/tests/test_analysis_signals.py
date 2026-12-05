@@ -4,13 +4,13 @@ import numpy as np
 import pytest
 
 from streamcut_engine.analysis import wav
-from streamcut_engine.analysis.audio import analyze_audio, rolling_median
-from streamcut_engine.analysis.chat_signals import analyze_chat, message_categories
+from streamcut_engine.signals.audio import analyze_audio, rolling_median
+from streamcut_engine.signals.chat_signals import analyze_chat, message_categories
 from streamcut_engine.analysis.config import Lexicon, load_emotes, merged_lexicons, tokenize
-from streamcut_engine.analysis.text import analyze_text
+from streamcut_engine.signals.text import analyze_text
 from streamcut_engine.analysis.timeline import build_timeline
-from streamcut_engine.analysis.transcribe import majority_language, run_transcription
-from streamcut_engine.analysis.yamnet import log_mel, mel_matrix
+from streamcut_engine.transcribe import majority_language, run_transcription
+from streamcut_engine.signals.yamnet import log_mel, mel_matrix
 
 from .analysis_fakes import FakeEvents, FakeSentiment, FakeTranscriber, silence, speechy, tone, write_wav
 

@@ -13,7 +13,7 @@ from typing import Any
 
 from ..analysis.cache import file_sig, fingerprint, write_json_atomic
 from ..analysis.config import load_yaml
-from ..analysis.moments import MomentService
+from ..detect.moments import MomentService
 from ..cache import project_cache
 from ..errors import EngineError
 from ..media import ffmpeg

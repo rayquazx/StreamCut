@@ -13,7 +13,7 @@ pytestmark = pytest.mark.model
 
 
 def test_yamnet_download_and_classify():
-    from streamcut_engine.analysis.yamnet import YamNet
+    from streamcut_engine.signals.yamnet import YamNet
 
     folder = ensure_model("yamnet", threading.Event())
     assert is_installed("yamnet")
@@ -24,7 +24,7 @@ def test_yamnet_download_and_classify():
 
 
 def test_sentiment_ru_en():
-    from streamcut_engine.analysis.sentiment import OnnxSentiment
+    from streamcut_engine.signals.sentiment import OnnxSentiment
 
     model = OnnxSentiment(ensure_model("sentiment", threading.Event()))
     preds = model.predict([
@@ -40,7 +40,7 @@ def test_sentiment_ru_en():
 
 
 def test_whisper_small_loads_and_runs():
-    from streamcut_engine.analysis.transcribe import WhisperTranscriber
+    from streamcut_engine.transcribe import WhisperTranscriber
 
     ensure_model("whisper-small", threading.Event())
     tr = WhisperTranscriber(model_path("whisper-small"), {"device": "cpu", "compute_type": "int8", "cpu_threads": 4})

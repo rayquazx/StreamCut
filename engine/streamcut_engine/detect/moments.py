@@ -20,9 +20,10 @@ from ..media import ffmpeg
 from ..projects import ProjectStore
 from ..schemas import Moment, MomentEdit, MomentPatch, MomentReason, MomentsResponse, Project
 from ..tasks import run_in_thread
-from .cache import StepStore, file_sig, fingerprint
-from .config import load_yaml, stable_hash
-from .scoring import Draft, build_moments, merge_weights, overlap
+from ..analysis.cache import StepStore, file_sig, fingerprint
+from ..analysis.config import load_yaml, stable_hash
+from .base import get_detector
+from .scoring import Draft, merge_weights, overlap
 
 log = logging.getLogger(__name__)
 
@@ -56,7 +57,7 @@ def run_scoring(p: Project, cache: StepStore) -> dict[str, Any]:
             raise EngineError("analysis_not_ready", "Run the analysis first", 409)
     cfg = merge_weights(load_yaml("scoring.yaml"), p.scoring_overrides)
     has_chat = bool(cache.load("chat").get("has_chat"))
-    drafts = build_moments(cache.load("timeline"), cache.load("transcribe"), has_chat, cfg)
+    drafts = get_detector(cfg.get("detector")).build(cache.load("timeline"), cache.load("transcribe"), has_chat, cfg)
     data = {
         "has_chat": has_chat,
         "moments": [

@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 
 from ..media.ffmpeg import Cancelled
-from .config import Lexicon, tokenize
+from ..analysis.config import Lexicon, tokenize
 from .sentiment import SentimentModel
 
 

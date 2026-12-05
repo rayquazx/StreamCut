@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic.json_schema import models_json_schema
 
 from . import __version__
-from .analysis.moments import MomentService
+from .detect.moments import MomentService
 from .composition.faces import FaceDetector
 from .composition.service import CompositionService, default_detector
 from .editor.service import EditorService

@@ -23,7 +23,7 @@ import numpy as np
 from ..resources import governor
 
 from ..media.ffmpeg import Cancelled
-from . import wav
+from ..analysis import wav
 
 log = logging.getLogger(__name__)
 

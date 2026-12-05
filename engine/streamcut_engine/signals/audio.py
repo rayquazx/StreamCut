@@ -12,7 +12,7 @@ import numpy as np
 from ..resources import governor
 
 from ..media.ffmpeg import Cancelled
-from . import wav
+from ..analysis import wav
 
 SILENCE_DB = -70.0
 

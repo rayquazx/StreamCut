@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 
 from .. import __version__
 from ..errors import EngineError
-from ..analysis.moments import MomentService
+from ..detect.moments import MomentService
 from ..composition import assets as comp_assets
 from ..composition import safezones as comp_safezones
 from ..composition.service import CompositionService

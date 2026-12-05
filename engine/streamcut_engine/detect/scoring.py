@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-from .config import CATEGORIES, tokenize
+from ..analysis.config import CATEGORIES, tokenize
 
 Cols = dict[str, np.ndarray]
 

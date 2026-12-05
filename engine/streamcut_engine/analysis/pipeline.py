@@ -37,15 +37,15 @@ from ..schemas import (
 )
 from ..tasks import ProgressFn, TaskManager, ThreadProgress, run_in_thread
 from . import wav
-from .audio import EventDetector, analyze_audio
+from ..signals.audio import EventDetector, analyze_audio
 from .cache import StepStore, file_sig, fingerprint
-from .chat_signals import analyze_chat
-from .moments import MomentService, read_scoring, run_scoring, scoring_fingerprint
+from ..signals.chat_signals import analyze_chat
+from ..detect.moments import MomentService, read_scoring, run_scoring, scoring_fingerprint
 from .config import lexicons_hash, load_emotes, load_yaml, merged_lexicons, stable_hash
-from .sentiment import SentimentModel
-from .text import analyze_text
+from ..signals.sentiment import SentimentModel
+from ..signals.text import analyze_text
 from .timeline import build_timeline
-from .transcribe import PARTIAL_FILE, Transcriber, run_transcription
+from ..transcribe import PARTIAL_FILE, Transcriber, run_transcription
 
 log = logging.getLogger(__name__)
 
@@ -69,18 +69,18 @@ class AnalysisEngines:
 
 def default_engines() -> AnalysisEngines:
     def transcriber(model: str, cfg: dict[str, Any]) -> Transcriber:
-        from .transcribe import WhisperTranscriber
+        from ..transcribe import WhisperTranscriber
 
         return WhisperTranscriber(model_path(f"whisper-{model}"), cfg)
 
     def events() -> EventDetector:
-        from .yamnet import YamNet
+        from ..signals.yamnet import YamNet
 
         folder = model_path("yamnet")
         return YamNet(folder / "yamnet.onnx", folder / "labels.txt")
 
     def sentiment() -> SentimentModel:
-        from .sentiment import OnnxSentiment
+        from ..signals.sentiment import OnnxSentiment
 
         return OnnxSentiment(model_path("sentiment"))
 

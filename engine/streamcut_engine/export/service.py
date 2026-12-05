@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from ..analysis.cache import write_json_atomic
-from ..analysis.moments import MomentService
+from ..detect.moments import MomentService
 from ..composition.render import RenderSpec, part_path, run_clip
 from ..composition.service import CompositionService
 from ..editor.service import EditorService
