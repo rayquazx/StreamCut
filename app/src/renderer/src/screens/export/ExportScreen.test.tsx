@@ -19,7 +19,7 @@ const PRESETS: ExportPreset[] = [
 
 function state(patch: Partial<ExportState> = {}): ExportState {
   return {
-    project_id: 'Мой стрим', output_dir: 'C:/Videos/StreamCut/клипы/Мой_стрим', task_id: null, running: false, paused: false,
+    project_id: 'Мой стрим', output_dir: 'C:/Videos/StreamCut/клипы/Мой_стрим', task_id: null, running: false, paused: false, interrupted: false,
     settings: { preset: 'tiktok', container: 'mp4', codec: 'h264', resolution: '1080p', fps: 30, quality: 'high', loudnorm: true, name_template: '{номер}_{тема}', output_dir: null },
     jobs: [
       { moment_id: 'funny-1', index: 1, title: '«Бужи, бля, Let\'s go!»', duration: 16, status: 'queued', progress: 0, eta_s: null, file: null, size_bytes: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: false },
@@ -86,6 +86,17 @@ describe('ExportScreen', () => {
     await act(async () => void vi.advanceTimersByTime(SAVE_DELAY_MS + 10))
     await waitFor(() => expect(putExportSettings).toHaveBeenCalledTimes(1))
     expect(putExportSettings.mock.calls[0][1]).toMatchObject({ container: 'webm', preset: 'custom' })
+  })
+
+  it('an export cut off by closing the app offers to continue only the rest', async () => {
+    const resumeExport = vi.fn(async () => state({ task_id: 'e2', running: true }))
+    const done = { ...state().jobs[0], status: 'done' as const, file: 'C:/x/01_a.mp4', progress: 1 }
+    useEngineStore.setState({ client: { ...useEngineStore.getState().client!, resumeExport,
+      getExportState: vi.fn(async () => state({ interrupted: true, jobs: [done, state().jobs[1]] })) } as EngineClient })
+    render(<ExportScreen />)
+    const banner = await screen.findByTestId('export-interrupted')
+    fireEvent.click(within(banner).getByRole('button', { name: /Продолжить экспорт/ }))
+    await waitFor(() => expect(resumeExport).toHaveBeenCalledWith('Мой стрим'))
   })
 
   it('live progress, cancel per clip while running', async () => {

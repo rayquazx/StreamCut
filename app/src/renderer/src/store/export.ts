@@ -21,6 +21,8 @@ interface ExportStore {
   cancelAll(): Promise<void>
   cancel(momentId: string): Promise<void>
   retry(momentId: string): Promise<void>
+  /** Continue an export cut off by closing the app (only the unfinished clips). */
+  resume(): Promise<void>
   flush(): Promise<void>
 }
 
@@ -144,6 +146,7 @@ export const useExportStore = create<ExportStore>((set, get) => {
 
     cancel: (mid) => call((id) => client()!.cancelExportClip(id, mid)),
     retry: (mid) => call((id) => client()!.retryExportClip(id, mid)),
+    resume: () => call((id) => client()!.resumeExport(id)),
 
     flush: async () => {
       if (timer) clearTimeout(timer)

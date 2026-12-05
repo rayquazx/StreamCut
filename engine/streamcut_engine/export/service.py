@@ -39,6 +39,7 @@ from .naming import clean, render_name, unique_path
 log = logging.getLogger(__name__)
 
 STATE_FILE = "export.json"
+UNFINISHED = ("queued", "running")
 
 
 @dataclass
@@ -112,25 +113,41 @@ class ExportService:
         p = self.store.load(run.project_id)
         write_json_atomic(self._state_path(p), {"jobs": [j.model_dump(mode="json") for j in run.jobs.values()]})
 
+    def _saved_jobs(self, p: Project) -> dict[str, dict[str, Any]]:
+        saved = self._state_path(p)
+        if not saved.is_file():
+            return {}
+        try:
+            return {j["moment_id"]: j for j in json.loads(saved.read_text(encoding="utf-8")).get("jobs", [])}
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            log.warning("export state of %s unreadable: %s", p.id, exc)
+            return {}
+
+    @staticmethod
+    def _done_file(o: dict[str, Any] | None) -> bool:
+        return bool(o and o.get("status") == "done" and o.get("file") and Path(o["file"]).is_file())
+
     def state(self, project_id: str) -> ExportState:
         p = self.store.load(project_id)
         run = self._runs.get(project_id)
         task = self.tasks.get(run.task_id) if run and run.task_id else None
         active = bool(task and task.status in ("queued", "running"))
+        interrupted = False
         if run is not None and (active or run.jobs):
             jobs = sorted(run.jobs.values(), key=lambda j: j.index)
         else:
             jobs = list(self._fresh_jobs(project_id, p.export).values())
-            saved = self._state_path(p)
-            if saved.is_file():  # last results survive a restart (only files that still exist)
-                old = {j["moment_id"]: j for j in json.loads(saved.read_text(encoding="utf-8")).get("jobs", [])}
-                for j in jobs:
-                    o = old.get(j.moment_id)
-                    if o and o.get("status") == "done" and o.get("file") and Path(o["file"]).is_file():
-                        j.status, j.file, j.progress = "done", o["file"], 1.0
-                        j.encoder, j.loudness_lufs = o.get("encoder"), o.get("loudness_lufs")
+            old = self._saved_jobs(p)  # last results survive a restart (only files that still exist)
+            for j in jobs:
+                o = old.get(j.moment_id)
+                if self._done_file(o):
+                    j.status, j.file, j.progress = "done", o["file"], 1.0
+                    j.encoder, j.loudness_lufs = o.get("encoder"), o.get("loudness_lufs")
+                elif o and o.get("status") in UNFINISHED:
+                    interrupted = True  # written as queued/running, never finished: the app was closed
         return ExportState(project_id=project_id, settings=p.export, output_dir=str(self.output_dir(p)),
-                           task_id=run.task_id if run else None, running=active, paused=governor.paused, jobs=jobs)
+                           task_id=run.task_id if run else None, running=active, paused=governor.paused,
+                           interrupted=interrupted and not active, jobs=jobs)
 
     # --- control -------------------------------------------------------------------
     def start(self, project_id: str, moment_ids: list[str] | None = None) -> ExportState:
@@ -152,6 +169,35 @@ class ExportService:
         self._runs[project_id] = run
         info = self.tasks.submit("export", lambda progress: self._batch(run, progress), ref=project_id)
         run.task_id = info.id
+        self._persist(run)  # on disk from the start: a crash before the first clip is still resumable
+        return self.state(project_id)
+
+    def resume(self, project_id: str) -> ExportState:
+        """Continue an export cut off by closing the app: only the unfinished clips, same numbers in names."""
+        p = self.store.load(project_id)
+        saved = self._saved_jobs(p)
+        unfinished = [mid for mid, o in saved.items() if o.get("status") in UNFINISHED]
+        existing = {m.id for m in self._clips(project_id, unfinished)}  # clips deleted since are skipped
+        todo = [mid for mid in unfinished if mid in existing]
+        if not todo:
+            raise EngineError("no_clips", "Nothing left to export", 400)
+        out = self.output_dir(p)
+        for ext in ("mp4", "mov", "webm"):  # half-written clips of the killed run
+            for part in out.glob(f"*.part.{ext}"):
+                try:
+                    part.unlink()
+                except OSError as exc:
+                    log.warning("cannot remove %s: %s", part, exc)
+        self.start(project_id, todo)
+        run = self._runs[project_id]
+        for mid, job in run.jobs.items():
+            if isinstance(saved[mid].get("index"), int):
+                job.index = saved[mid]["index"]
+        for mid, o in saved.items():
+            if mid not in run.jobs and self._done_file(o):
+                run.jobs[mid] = ExportJob.model_validate(o)
+        self._persist(run)
+        log.info("resumed export of %s: %d clip(s) left", project_id, len(todo))
         return self.state(project_id)
 
     def cancel_job(self, project_id: str, moment_id: str) -> ExportState:

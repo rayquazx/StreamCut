@@ -163,7 +163,7 @@ export function ExportScreen() {
   const go = useNavigation((s) => s.go)
   const projectId = useProjectStore((s) => s.current?.id)
   const client = useEngineStore((s) => s.client)
-  const { state, error, busy, load, refresh, start, cancelAll, flush } = useExportStore()
+  const { state, error, busy, load, refresh, start, resume, cancelAll, flush } = useExportStore()
   const task = useEngineStore((s) => (state?.task_id ? s.tasks[state.task_id] : undefined))
   const paused = useEngineStore((s) => s.system?.paused ?? false)
   const jobs = liveJobs(state, task)
@@ -235,6 +235,16 @@ export function ExportScreen() {
               {t('export.summary.files', { count: summary.done })} · {formatBytes(summary.bytes, i18n.language)}
               {summary.left > 0 && <> · {t('export.summary.left', { count: summary.left })}</>}
             </p>
+          )}
+          {state?.interrupted && !running && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-fg"
+              data-testid="export-interrupted">
+              <span className="flex items-center gap-2"><CircleAlert className="size-3.5 shrink-0 text-warning" aria-hidden />{t('export.interrupted')}</span>
+              <Button size="sm" variant="primary" disabled={busy} onClick={() => void resume()}>
+                <RotateCw className="size-3.5" aria-hidden />
+                {t('export.continue')}
+              </Button>
+            </div>
           )}
           {state && (
             <div className="flex items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">

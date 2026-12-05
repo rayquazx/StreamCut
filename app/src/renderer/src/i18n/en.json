@@ -752,6 +752,8 @@
       "showMac": "Show in Finder"
     },
     "diskFull": "Low disk space",
+    "interrupted": "The app closed during the export. Finished clips are kept — you can finish the rest.",
+    "continue": "Continue export",
     "folderAnytime": "You can open the folder at any time — finished clips appear there right away.",
     "summary": {
       "files_one": "{{count}} file done",

@@ -130,6 +130,7 @@ export interface EngineClient {
   startExport(id: string, momentIds?: string[]): Promise<ExportState>
   cancelExportClip(id: string, momentId: string): Promise<ExportState>
   retryExportClip(id: string, momentId: string): Promise<ExportState>
+  resumeExport(id: string): Promise<ExportState>
   // stage 7
   listGpus(): Promise<GpuView>
   getCache(): Promise<CacheInfo>
@@ -236,6 +237,7 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     startExport: (id, momentIds) => request('POST', `${project(id)}/export`, momentIds ? { moment_ids: momentIds } : {}),
     cancelExportClip: (id, mid) => request('POST', `${project(id)}/export/${encodeURIComponent(mid)}/cancel`),
     retryExportClip: (id, mid) => request('POST', `${project(id)}/export/${encodeURIComponent(mid)}/retry`),
+    resumeExport: (id) => request('POST', `${project(id)}/export/resume`),
     listGpus: () => request('GET', '/gpus'),
     getCache: () => request('GET', '/cache'),
     clearCache: () => request('POST', '/cache/clear'),

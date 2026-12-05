@@ -613,6 +613,12 @@ async def start_export(project_id: str, body: StartExportRequest, request: Reque
     return _export(request).start(project_id, body.moment_ids)
 
 
+@router.post("/projects/{project_id}/export/resume", response_model=ExportState, operation_id="resumeExport")
+async def resume_export(project_id: str, request: Request) -> ExportState:
+    """Continue an export interrupted by closing the app (only unfinished clips)."""
+    return _export(request).resume(project_id)
+
+
 @router.post("/projects/{project_id}/export/{moment_id}/cancel", response_model=ExportState, operation_id="cancelExportClip")
 async def cancel_export_clip(project_id: str, moment_id: str, request: Request) -> ExportState:
     return _export(request).cancel_job(project_id, moment_id)

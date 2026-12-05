@@ -60,6 +60,7 @@ class ExportState(BaseModel):
     task_id: str | None = None
     running: bool = False
     paused: bool = False
+    interrupted: bool = Field(default=False, description="The app closed during the last export: some clips are unfinished")
     jobs: list[ExportJob]
 
 

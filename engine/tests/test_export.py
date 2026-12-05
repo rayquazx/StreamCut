@@ -147,6 +147,34 @@ def test_cancel_one_clip_keeps_the_batch(exp):
     assert [j["index"] for j in s["jobs"]] == [1, 2]
 
 
+def test_export_cut_off_by_closing_the_app_resumes_unfinished_clips(exp):
+    c, pid, ids = exp
+    assert c.post(f"/projects/{pid}/export", json={}).status_code == 200
+    s = wait_export(c, pid)
+    first, second = (Path(j["file"]) for j in s["jobs"])
+    # simulate a kill during clip 2: still "running" on disk, no final file, a half-written .part left over
+    state_file = Path(c.get(f"/projects/{pid}").json()["dir"]) / "export.json"
+    saved = json.loads(state_file.read_text(encoding="utf-8"))
+    saved["jobs"][1].update(status="running", file=None)
+    state_file.write_text(json.dumps(saved), encoding="utf-8")
+    second.unlink()
+    part = second.with_name(second.stem + ".part.mp4")
+    part.write_bytes(b"half")
+    c.app.state.export._runs.clear()  # the engine restarted: no live batch in memory
+
+    s = c.get(f"/projects/{pid}/export").json()
+    assert s["interrupted"] is True and [j["status"] for j in s["jobs"]] == ["done", "queued"]
+    first_mtime = first.stat().st_mtime
+    r = c.post(f"/projects/{pid}/export/resume")
+    assert r.status_code == 200, r.text
+    s = wait_export(c, pid)
+    assert [j["status"] for j in s["jobs"]] == ["done", "done"] and not s["interrupted"]
+    assert [j["index"] for j in s["jobs"]] == [1, 2]
+    assert Path(s["jobs"][1]["file"]).name.startswith("02_") and not part.exists()
+    assert first.stat().st_mtime == first_mtime  # the finished clip was not rendered again
+    assert c.post(f"/projects/{pid}/export/resume").json()["code"] == "no_clips"
+
+
 def test_pause_holds_export_until_resume(exp):
     c, pid, ids = exp
     c.post("/system/pause")
