@@ -100,7 +100,7 @@ async function createReport(): Promise<string> {
       }
     }
   }
-  const out = writeReport({
+  const out = await writeReport({
     logDir,
     settingsFile: join(app.getPath('userData'), 'settings.json'),
     desktop: app.getPath('desktop'),

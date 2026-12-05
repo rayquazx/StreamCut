@@ -35,25 +35,25 @@ describe('redact', () => {
 })
 
 describe('tail', () => {
-  it('keeps the last bytes on whole lines', () => {
+  it('keeps the last bytes on whole lines', async () => {
     const f = join(tmp(), 'a.log')
     writeFileSync(f, Array.from({ length: 100 }, (_, i) => `line ${i}`).join('\n'))
-    const t = tail(f, 60)!
+    const t = (await tail(f, 60))!
     expect(t).toMatch(/^\[… first \d+ bytes skipped …\]\nline \d+/)
     expect(t.endsWith('line 99')).toBe(true)
-    expect(tail(join(tmp(), 'none.log'))).toBeNull()
+    expect(await tail(join(tmp(), 'none.log'))).toBeNull()
   })
 })
 
 describe('writeReport', () => {
-  it('writes a zip that Windows can open, with logs, settings and system info', () => {
+  it('writes a zip that Windows can open, with logs, settings and system info', async () => {
     const root = tmp()
     const logs = join(root, 'logs')
     mkdirSync(logs)
     writeFileSync(join(logs, 'main.log'), 'started from C:\\Users\\Bob\\AppData\\Local\\Programs\\StreamCut token=feedface\n')
     writeFileSync(join(logs, 'engine.log'), 'engine ok\n')
     writeFileSync(join(root, 'settings.json'), '{"projects_dir":"C:\\\\Users\\\\Bob\\\\Videos\\\\x"}')
-    const out = writeReport({
+    const out = await writeReport({
       logDir: logs, settingsFile: join(root, 'settings.json'), desktop: root, home: 'C:\\Users\\Bob', user: 'Bob',
       system: 'StreamCut 2.0.0\nGPU: Intel', engine: { '/health': { version: '2.0.0' } }, now: new Date(2026, 10, 29, 12, 5),
     })
@@ -69,7 +69,7 @@ describe('writeReport', () => {
     }
   })
 
-  it('zip of an empty list is still valid', () => {
-    expect(zip([]).readUInt32LE(0)).toBe(0x06054b50)
+  it('zip of an empty list is still valid', async () => {
+    expect((await zip([])).readUInt32LE(0)).toBe(0x06054b50)
   })
 })

@@ -1,8 +1,12 @@
 // «Собрать отчёт об ошибке»: logs + versions + Windows + GPU + settings in one zip on the Desktop,
 // with personal data removed (profile path, user name, tokens). The friend just sends the zip.
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+// Everything is async: building the report must not freeze the main process (and the window).
+import { open, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { crc32, deflateRawSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { crc32, deflateRaw } from 'node:zlib'
+
+const deflate = promisify(deflateRaw)
 
 const LOG_TAIL_BYTES = 4 * 1024 * 1024
 
@@ -25,18 +29,31 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** Last `max` bytes of a text file (whole lines), or null when absent. */
-export function tail(file: string, max = LOG_TAIL_BYTES): string | null {
-  if (!existsSync(file)) return null
-  const size = statSync(file).size
-  const buf = readFileSync(file)
+/** Last `max` bytes of a text file (whole lines), or null when absent. Reads only those bytes. */
+export async function tail(file: string, max = LOG_TAIL_BYTES): Promise<string | null> {
+  let fh
+  try {
+    fh = await open(file, 'r')
+  } catch {
+    return null // absent (or locked): the report just goes without this file
+  }
+  let buf: Buffer
+  let size: number
+  try {
+    size = (await fh.stat()).size
+    const length = Math.min(size, max)
+    buf = Buffer.alloc(length)
+    await fh.read(buf, 0, length, size - length)
+  } finally {
+    await fh.close()
+  }
   if (size <= max) return buf.toString('utf8')
-  const text = buf.subarray(size - max).toString('utf8')
+  const text = buf.toString('utf8')
   return `[… first ${size - max} bytes skipped …]\n` + text.slice(text.indexOf('\n') + 1)
 }
 
 /** Minimal zip writer (deflate, UTF-8 names): enough for a handful of text files, no dependency. */
-export function zip(files: Array<{ name: string; data: Buffer | string }>, date = new Date()): Buffer {
+export async function zip(files: Array<{ name: string; data: Buffer | string }>, date = new Date()): Promise<Buffer> {
   const dosTime = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1)
   const dosDate = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate()
   const locals: Buffer[] = []
@@ -44,7 +61,7 @@ export function zip(files: Array<{ name: string; data: Buffer | string }>, date 
   let offset = 0
   for (const f of files) {
     const raw = typeof f.data === 'string' ? Buffer.from(f.data, 'utf8') : f.data
-    const packed = deflateRawSync(raw)
+    const packed = await deflate(raw)
     const name = Buffer.from(f.name, 'utf8')
     const crc = crc32(raw)
     const local = Buffer.alloc(30)
@@ -99,16 +116,16 @@ export interface ReportInput {
 }
 
 /** Writes the report zip and returns its path. */
-export function writeReport(r: ReportInput): string {
+export async function writeReport(r: ReportInput): Promise<string> {
   const clean = (s: string) => redact(s, r.home, r.user)
   const files: Array<{ name: string; data: string }> = [
     { name: 'system.txt', data: clean(r.system) },
     { name: 'engine.json', data: clean(JSON.stringify(r.engine, null, 2)) },
   ]
-  const settings = tail(r.settingsFile)
+  const settings = await tail(r.settingsFile)
   if (settings) files.push({ name: 'settings.json', data: clean(settings) })
   for (const log of ['main.log', 'engine.log', 'main.old.log', 'engine.log.1']) {
-    const text = tail(join(r.logDir, log))
+    const text = await tail(join(r.logDir, log))
     if (text) files.push({ name: `logs/${basename(log)}`, data: clean(text) })
   }
   files.push({
@@ -118,6 +135,6 @@ export function writeReport(r: ReportInput): string {
   const now = r.now ?? new Date()
   const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`
   const out = join(r.desktop, `StreamCut-report-${stamp}.zip`)
-  writeFileSync(out, zip(files, now))
+  await writeFile(out, await zip(files, now))
   return out
 }
