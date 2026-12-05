@@ -105,6 +105,8 @@ def compute_signals(cols: Cols, cfg: dict[str, Any]) -> dict[str, np.ndarray]:
             v = np.clip((x - lo) / (hi - lo), 0, 1)
         if spec.get("requires") == "speech":
             v = v * (speech > 0.3)
+        if spec.get("scale_by"):  # e.g. a chat burst credited by the category's share of the emotes
+            v = v * np.clip(cols.get(spec["scale_by"], np.zeros(n)), 0, 1)
         out[name] = v.astype(np.float32)
     return out
 

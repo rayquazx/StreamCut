@@ -399,12 +399,16 @@
       "all": "All",
       "funny": "Funny",
       "rage": "Rage",
-      "sad": "Sad"
+      "sad": "Sad",
+      "hype": "Hype",
+      "wholesome": "Wholesome"
     },
     "category": {
       "funny": "Funny",
       "rage": "Rage",
-      "sad": "Sad"
+      "sad": "Sad",
+      "hype": "Hype",
+      "wholesome": "Wholesome"
     },
     "sort": {
       "label": "Sort",
@@ -425,9 +429,17 @@
     "voteDown": "Bad moment",
     "signal": {
       "chat_burst": "chat",
+      "burst_funny": "chat laughs",
+      "burst_rage": "chat rages",
+      "burst_sad": "chat: F",
+      "burst_hype": "chat: Pog",
+      "burst_wholesome": "chat: ❤️",
+      "caps_spam": "caps",
       "emote_funny": "KEKW",
       "emote_rage": "Madge",
       "emote_sad": "Sadge",
+      "emote_hype": "Pog",
+      "emote_wholesome": "❤️",
       "laugh": "laughter",
       "scream": "scream",
       "applause": "applause",
@@ -437,6 +449,8 @@
       "kw_funny": "jokes",
       "kw_rage": "anger",
       "kw_sad": "sadness",
+      "kw_hype": "hype",
+      "kw_wholesome": "warmth",
       "exclaim": "exclamations",
       "negative": "negative",
       "positive": "positive",

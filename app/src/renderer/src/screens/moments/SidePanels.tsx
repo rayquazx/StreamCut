@@ -1,13 +1,12 @@
 import { useTranslation } from 'react-i18next'
 import { ArrowRight } from 'lucide-react'
-import type { Moment, MomentCategory } from '@streamcut/shared'
+import type { Moment } from '@streamcut/shared'
 import { Badge, Button, Card, CardTitle, cn } from '../../components/ui'
 import { CATEGORY_EMOJI, CATEGORY_TONE } from '../../lib/analysis'
 import { formatDuration } from '../../lib/format'
-import { selectionSummary, useMomentsStore } from '../../store/moments'
+import { CATEGORIES, selectionSummary, useMomentsStore } from '../../store/moments'
 import { useNavigation } from '../../store/navigation'
 
-const CATEGORIES: MomentCategory[] = ['funny', 'rage', 'sad']
 
 /** Lets the user correct a wrong category; choosing the detected one again clears the override. */
 function CategoryPicker({ moment: m }: { moment: Moment }) {

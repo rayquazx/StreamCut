@@ -16,8 +16,8 @@ from typing import Any
 
 import yaml
 
-CATEGORIES = ("funny", "rage", "sad")
-LEXICON_KINDS = ("profanity", "funny", "rage", "sad")
+CATEGORIES = ("funny", "rage", "sad", "hype", "wholesome")
+LEXICON_KINDS = ("profanity", *CATEGORIES)
 _WORD = re.compile(r"[\w']+", re.UNICODE)
 
 
@@ -119,3 +119,14 @@ def lexicons_hash() -> str:
 def load_emotes() -> dict[str, set[str]]:
     data = load_yaml("emotes.yaml")
     return {cat: {str(e) for e in data.get(cat) or []} for cat in CATEGORIES}
+
+
+def load_contextual_emotes() -> dict[str, set[str]]:
+    """Emotes that count for a category only next to its other cues (💀 is funny only among KEKWs)."""
+    data = load_yaml("emotes.yaml").get("contextual") or {}
+    return {cat: {str(e) for e in data.get(cat) or []} for cat in CATEGORIES if data.get(cat)}
+
+
+def emotes_hash() -> str:
+    return stable_hash([sorted(map(sorted, load_emotes().values())),
+                        sorted((k, sorted(v)) for k, v in load_contextual_emotes().items())])

@@ -15,10 +15,10 @@ function moment(patch: Partial<Moment>): Moment {
     id: 'funny-100', start: 90, end: 120, peak: 100, auto_start: 90, auto_end: 120, score: 72,
     category: 'funny', secondary: null, scores: { funny: 72, rage: 10, sad: 5 },
     reasons: [
-      { signal: 'chat_burst', label: 'Чат ×4 к среднему', points: 25 },
+      { signal: 'burst_funny', label: 'Чат ×4 к среднему, смеются', points: 25 },
       { signal: 'laugh', label: 'Смех — 2 всплеск(а)', points: 18 },
     ],
-    tags: ['chat_burst', 'laugh'], title: '«ну ты даёшь!»', hook: true, selected: false, vote: 0, edited: false,
+    tags: ['burst_funny', 'laugh'], title: '«ну ты даёшь!»', hook: true, selected: false, vote: 0, edited: false,
     ...patch,
     auto_category: patch.auto_category ?? patch.category ?? 'funny',
   }
@@ -35,7 +35,7 @@ describe('moment selectors', () => {
     expect(filterAndSort(MOMENTS, 'all', 'score').map((m) => m.id)).toEqual(['funny-100', 'rage-300', 'sad-500'])
     expect(filterAndSort(MOMENTS, 'all', 'duration').map((m) => m.id)).toEqual(['rage-300', 'funny-100', 'sad-500'])
     expect(filterAndSort(MOMENTS, 'rage', 'time').map((m) => m.id)).toEqual(['rage-300'])
-    expect(categoryCounts(MOMENTS)).toEqual({ all: 3, funny: 1, rage: 1, sad: 1 })
+    expect(categoryCounts(MOMENTS)).toEqual({ all: 3, funny: 1, rage: 1, sad: 1, hype: 0, wholesome: 0 })
   })
 
   it('summarises the selection', () => {
@@ -95,7 +95,7 @@ describe('MomentsScreen', () => {
     render(<MomentsScreen />)
     const why = screen.getByTestId('why-panel')
     expect(why.textContent).toContain('72/100')
-    expect(why.textContent).toContain('Чат ×4 к среднему+25')
+    expect(why.textContent).toContain('Чат ×4 к среднему, смеются+25')
     const sel = screen.getByTestId('selection-panel')
     expect(sel.textContent).toContain('Клипов1')
     expect(sel.textContent).toContain('Не вошли2')

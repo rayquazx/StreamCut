@@ -399,12 +399,16 @@
       "all": "Все",
       "funny": "Смешные",
       "rage": "Рейдж",
-      "sad": "Грустные"
+      "sad": "Грустные",
+      "hype": "Хайп",
+      "wholesome": "Тёплые"
     },
     "category": {
       "funny": "Смешное",
       "rage": "Рейдж",
-      "sad": "Грустное"
+      "sad": "Грустное",
+      "hype": "Хайп",
+      "wholesome": "Тёплое"
     },
     "sort": {
       "label": "Сортировка",
@@ -425,9 +429,17 @@
     "voteDown": "Плохой момент",
     "signal": {
       "chat_burst": "чат",
+      "burst_funny": "чат смеётся",
+      "burst_rage": "чат злится",
+      "burst_sad": "чат: F",
+      "burst_hype": "чат: Pog",
+      "burst_wholesome": "чат: ❤️",
+      "caps_spam": "капс",
       "emote_funny": "KEKW",
       "emote_rage": "Madge",
       "emote_sad": "Sadge",
+      "emote_hype": "Pog",
+      "emote_wholesome": "❤️",
       "laugh": "смех",
       "scream": "крик",
       "applause": "овации",
@@ -437,6 +449,8 @@
       "kw_funny": "шутки",
       "kw_rage": "злость",
       "kw_sad": "грусть",
+      "kw_hype": "хайп",
+      "kw_wholesome": "тепло",
       "exclaim": "восклицания",
       "negative": "негатив",
       "positive": "позитив",

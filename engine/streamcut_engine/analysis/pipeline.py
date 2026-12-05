@@ -41,7 +41,7 @@ from ..signals.audio import EventDetector, analyze_audio
 from .cache import StepStore, file_sig, fingerprint
 from ..signals.chat_signals import analyze_chat
 from ..detect.moments import MomentService, read_scoring, run_scoring, scoring_fingerprint
-from .config import lexicons_hash, load_emotes, load_yaml, merged_lexicons, stable_hash
+from .config import emotes_hash, lexicons_hash, load_contextual_emotes, load_emotes, load_yaml, merged_lexicons
 from ..signals.sentiment import SentimentModel
 from ..signals.text import analyze_text
 from .timeline import build_timeline
@@ -54,7 +54,7 @@ UPSTREAM = {"text": ["transcribe"], "timeline": ["audio", "text", "chat"], "scor
 WEIGHTS = {
     "models": 0.08, "transcribe": 0.72, "audio": 0.08, "text": 0.05, "chat": 0.02, "timeline": 0.01, "scoring": 0.02,
 }
-VERSIONS = {"transcribe": 1, "audio": 1, "text": 1, "chat": 1, "timeline": 1}
+VERSIONS = {"transcribe": 1, "audio": 1, "text": 1, "chat": 2, "timeline": 1}
 
 
 @dataclass
@@ -166,7 +166,7 @@ class AnalysisService:
             "transcribe": fingerprint(v=VERSIONS["transcribe"], cfg=tcfg, model=model, wav=file_sig(audio)),
             "audio": fingerprint(v=VERSIONS["audio"], cfg=cfg.get("audio", {}), wav=file_sig(audio)),
             "chat": fingerprint(
-                v=VERSIONS["chat"], cfg=cfg.get("chat", {}), emotes=stable_hash(sorted(map(sorted, load_emotes().values()))),
+                v=VERSIONS["chat"], cfg=cfg.get("chat", {}), emotes=emotes_hash(),
                 chat=file_sig(chat), wav=file_sig(audio),
             ),
         }
@@ -326,7 +326,7 @@ class AnalysisService:
         if "chat" in pending:
             def chat(cancel: threading.Event) -> None:
                 raw = json.loads(chat_path.read_text(encoding="utf-8")) if chat_path and chat_path.is_file() else None
-                data = analyze_chat(raw, n_seconds, load_emotes(), cfg.get("chat", {}))
+                data = analyze_chat(raw, n_seconds, load_emotes(), cfg.get("chat", {}), load_contextual_emotes())
                 cache.save("chat", fp("chat"), {"has_chat": raw is not None, "columns": data})
 
             await timed("chat", chat)

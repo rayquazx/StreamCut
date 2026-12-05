@@ -2300,7 +2300,9 @@
         "enum": [
           "funny",
           "rage",
-          "sad"
+          "sad",
+          "hype",
+          "wholesome"
         ],
         "title": "MomentCategory",
         "type": "string"

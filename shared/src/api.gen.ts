@@ -2305,7 +2305,7 @@ export interface components {
          * MomentCategory
          * @enum {string}
          */
-        MomentCategory: "funny" | "rage" | "sad";
+        MomentCategory: "funny" | "rage" | "sad" | "hype" | "wholesome";
         /**
          * MomentEdit
          * @description User changes to a detected moment (kept across re-scoring).

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from './cn'
 
-export type BadgeTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'funny' | 'rage' | 'sad'
+export type BadgeTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'funny' | 'rage' | 'sad' | 'hype' | 'wholesome'
 
 const tones: Record<BadgeTone, string> = {
   neutral: 'bg-surface-3 text-muted',
@@ -12,6 +12,8 @@ const tones: Record<BadgeTone, string> = {
   funny: 'bg-funny/15 text-funny',
   rage: 'bg-rage/15 text-rage',
   sad: 'bg-sad/15 text-sad',
+  hype: 'bg-hype/15 text-hype',
+  wholesome: 'bg-wholesome/15 text-wholesome',
 }
 
 export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; children: ReactNode }) {

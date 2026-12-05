@@ -35,7 +35,8 @@ def synthetic_transcript(n: int = N) -> dict:
 def synthetic_timeline(with_chat: bool = True) -> dict:
     z = lambda: np.zeros(N)  # noqa: E731
     cols = {name: z() for name in [
-        "chat_ratio", "emote_funny", "emote_rage", "emote_sad", "laugh", "scream", "applause", "cry",
+        "chat_ratio", "chat_z", "caps_share", "emote_funny", "emote_rage", "emote_sad", "emote_hype", "emote_wholesome",
+        "chat_mix_funny", "chat_mix_rage", "chat_mix_sad", "chat_mix_hype", "chat_mix_wholesome", "laugh", "scream", "applause", "cry",
         "loud_rel", "kw_profanity", "kw_funny", "kw_rage", "kw_sad", "exclaim", "sent_neg", "sent_pos",
     ]}
     cols["speech"] = np.ones(N)
@@ -44,7 +45,9 @@ def synthetic_timeline(with_chat: bool = True) -> dict:
     # funny: chat x5 + KEKW + laughter
     if with_chat:
         cols["chat_ratio"][FUNNY_T - 3 : FUNNY_T + 10] = 5.0
+        cols["chat_z"][FUNNY_T - 3 : FUNNY_T + 10] = 8.0
         cols["emote_funny"][FUNNY_T - 2 : FUNNY_T + 10] = 1.0
+        cols["chat_mix_funny"][FUNNY_T - 3 : FUNNY_T + 10] = 1.0
     cols["laugh"][FUNNY_T : FUNNY_T + 3] = 0.9
     cols["laugh"][FUNNY_T + 6 : FUNNY_T + 8] = 0.9
     cols["exclaim"][FUNNY_T] = 1
@@ -81,7 +84,7 @@ def test_categories_and_scores(cfg):
     assert rage.score >= 50
     assert sad.score >= 45
     labels = [r["label"] for r in funny.reasons]
-    assert "Чат ×5 к среднему" in labels
+    assert "Чат ×5 к среднему, смеются" in labels
     assert "Смех — 2 всплеска" in labels  # two separate laughter bursts, plural form
     assert sum(r["points"] for r in funny.reasons) == pytest.approx(funny.score, abs=2)
     assert {r["signal"] for r in rage.reasons} >= {"scream", "profanity"}
@@ -176,3 +179,24 @@ def test_detector_registry():
     with pytest.raises(EngineError) as exc:
         get_detector("magic")
     assert exc.value.code == "invalid_config"
+
+
+def test_death_with_f_spam_is_not_funny(cfg):
+    """The Phase 0 bug end to end: a death with chat spamming F/RIP at 10x the usual rate."""
+    from streamcut_engine.analysis.config import load_contextual_emotes, load_emotes
+    from streamcut_engine.signals.chat_signals import analyze_chat
+
+    death = 300
+    comments = [{"t": t * 2 + 0.5, "user": "u", "text": "hi", "emotes": []} for t in range(N // 2)]
+    comments += [{"t": death + i * 0.1, "user": "u", "text": ["F", "RIP", "F", "Sadge"][i % 4], "emotes": []}
+                 for i in range(100)]
+    chat = analyze_chat({"comments": comments}, N, load_emotes(), {"window_s": 15, "baseline_window_s": 300},
+                        load_contextual_emotes())
+    tl = synthetic_timeline(with_chat=False)
+    tl["columns"].update(chat)
+    tl["columns"]["scream"] = [0.9 if death <= t < death + 2 else 0.0 for t in range(N)]  # "NOOO" on death
+    tl["columns"]["loud_rel"] = [16.0 if death <= t < death + 2 else 0.0 for t in range(N)]
+    m = next(m for m in build_moments(tl, synthetic_transcript(), True, cfg) if m.start <= death <= m.end)
+    assert m.category in ("sad", "rage"), (m.category, m.scores)
+    assert m.scores["sad"] > m.scores["funny"]
+    assert any(r["signal"] == "burst_sad" for r in m.reasons)

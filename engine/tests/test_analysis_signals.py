@@ -5,8 +5,8 @@ import pytest
 
 from streamcut_engine.analysis import wav
 from streamcut_engine.signals.audio import analyze_audio, rolling_median
-from streamcut_engine.signals.chat_signals import analyze_chat, message_categories
-from streamcut_engine.analysis.config import Lexicon, load_emotes, merged_lexicons, tokenize
+from streamcut_engine.signals.chat_signals import analyze_chat, is_caps, message_categories
+from streamcut_engine.analysis.config import Lexicon, load_contextual_emotes, load_emotes, merged_lexicons, tokenize
 from streamcut_engine.signals.text import analyze_text
 from streamcut_engine.analysis.timeline import build_timeline
 from streamcut_engine.transcribe import majority_language, run_transcription
@@ -165,3 +165,43 @@ def test_forced_language_skips_detection(tmp_path):
                             "fp", threading.Event(), lambda *_: None)
     assert {sp["language"] for sp in out["languages"]} == {"ru"}
     assert majority_language([], "en") == "en"
+
+
+def _chatter(n: int = 600, every: float = 2.0) -> list[dict]:
+    return [{"t": t * every + 0.5, "user": "u", "text": "hi chat", "emotes": []} for t in range(int(n / every))]
+
+
+def _burst(t0: float, texts: list[str], count: int = 80) -> list[dict]:
+    return [{"t": t0 + i * 0.1, "user": f"u{i}", "text": texts[i % len(texts)], "emotes": []} for i in range(count)]
+
+
+def test_f_spam_burst_is_sad_not_funny():
+    comments = _chatter() + _burst(300, ["F", "F", "RIP", "Sadge", "F в чат"])
+    out = analyze_chat({"comments": comments}, 600, load_emotes(), {"window_s": 15, "baseline_window_s": 300})
+    assert max(out["chat_z"][300:310]) > 5  # a real burst...
+    assert out["chat_mix_sad"][305] > 0.9 and out["chat_mix_funny"][305] == 0  # ...credited to sad only
+
+
+def test_skull_counts_as_laughter_only_next_to_laughter():
+    emotes, ctx = load_emotes(), load_contextual_emotes()
+    alone = analyze_chat({"comments": _chatter() + _burst(300, ["💀"])}, 600, emotes, {}, ctx)
+    assert max(alone["emote_funny"]) == 0
+    mixed = analyze_chat({"comments": _chatter() + _burst(300, ["KEKW", "💀", "💀"])}, 600, emotes, {}, ctx)
+    plain = analyze_chat({"comments": _chatter() + _burst(300, ["KEKW", "hi", "hi"])}, 600, emotes, {}, ctx)
+    assert mixed["emote_funny"][305] > plain["emote_funny"][305] * 2
+
+
+def test_caps_spam_ignores_emote_codes():
+    emotes = load_emotes()
+    assert is_caps({"text": "WHAT ARE YOU DOING"}, set().union(*emotes.values()))
+    assert not is_caps({"text": "KEKW KEKW OMEGALUL"}, set().union(*emotes.values()))
+    assert not is_caps({"text": "ok"}, set())
+    out = analyze_chat({"comments": _chatter() + _burst(300, ["КАК ТАК ВООБЩЕ", "NOOOO WAY"])}, 600, emotes, {})
+    assert out["caps_share"][305] > 0.5 and out["caps_share"][100] == 0
+
+
+def test_hype_and_wholesome_emotes():
+    emotes = load_emotes()
+    assert message_categories({"text": "POGGERS CLUTCH 🔥", "emotes": []}, emotes) == {"hype"}
+    assert message_categories({"text": "спасибо <3", "emotes": []}, emotes) == {"wholesome"}
+    assert message_categories({"text": "WTF bruh", "emotes": []}, emotes) == {"rage"}

@@ -152,6 +152,8 @@ class MomentCategory(str, Enum):
     funny = "funny"
     rage = "rage"
     sad = "sad"
+    hype = "hype"
+    wholesome = "wholesome"
 
 
 class MomentEdit(BaseModel):

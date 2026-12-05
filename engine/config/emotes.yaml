@@ -1,6 +1,9 @@
 # Chat emote dictionaries per moment category. Emote codes (Twitch/BTTV/7TV) match
 # case-sensitively, emoji anywhere in the message. A trailing * matches any token
 # starting with it, case-insensitively (ахах* -> Ахахаха). Add freely.
+# Each message counts once per category; a chat burst is credited to the categories
+# in proportion to their share of the emotes around it (chat_mix_*), so a burst of
+# "F F RIP Sadge" pushes toward sad, never toward funny.
 
 funny:
   - KEKW
@@ -39,6 +42,11 @@ rage:
   - SwiftRage
   - NotLikeThis
   - Kapp
+  - MALD
+  - "mald*"
+  - "bruh*"
+  - "wtf*"
+  - "тильт*"
   - "бесит"
   - "капец"
   - "😡"
@@ -55,6 +63,9 @@ sad:
   - peepoSad
   - o7
   - F
+  - RIP
+  - "rip"
+  - "помянем*"
   - ":("
   - "(("
   - "((("
@@ -63,3 +74,42 @@ sad:
   - "😢"
   - "😭"
   - "💔"
+
+hype:
+  - PogChamp
+  - Pog
+  - PogU
+  - POGGERS
+  - POGGIES
+  - Kreygasm
+  - GG
+  - gg
+  - W
+  - "clutch*"
+  - "еее*"
+  - "красав*"
+  - "🔥"
+  - "🐐"
+
+wholesome:
+  - "<3"
+  - peepoHappy
+  - widepeepoHappy
+  - peepoLove
+  - FeelsGoodMan
+  - VirtualHug
+  - "мило*"
+  - "обнял*"
+  - "спасибо*"
+  - "❤️"
+  - "❤"
+  - "🥰"
+  - "🤗"
+  - "💜"
+
+# Count for the category only when the same message or the same second already has
+# one of its regular cues: 💀 under a KEKW wave is laughter, 💀 alone may be a death.
+contextual:
+  funny:
+    - "💀"
+    - "☠️"

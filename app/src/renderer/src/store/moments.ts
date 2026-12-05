@@ -8,7 +8,7 @@ import { useProjectStore } from './project'
 export type CategoryFilter = 'all' | MomentCategory
 export type SortKey = 'score' | 'time' | 'duration'
 export const PAGE = 20
-export const CATEGORIES: MomentCategory[] = ['funny', 'rage', 'sad']
+export const CATEGORIES: MomentCategory[] = ['funny', 'rage', 'sad', 'hype', 'wholesome']
 
 interface MomentsStore {
   projectId: string | null
@@ -174,7 +174,7 @@ export function filterAndSort(moments: Moment[], filter: CategoryFilter, sort: S
 }
 
 export function categoryCounts(moments: Moment[]): Record<CategoryFilter, number> {
-  const counts: Record<CategoryFilter, number> = { all: moments.length, funny: 0, rage: 0, sad: 0 }
+  const counts: Record<CategoryFilter, number> = { all: moments.length, funny: 0, rage: 0, sad: 0, hype: 0, wholesome: 0 }
   for (const m of moments) counts[m.category]++
   return counts
 }

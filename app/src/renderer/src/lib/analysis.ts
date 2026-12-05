@@ -28,9 +28,9 @@ export function stepStates(task: TaskInfo | undefined): Record<UiStepKey, StepSt
   return out
 }
 
-export const CATEGORY_EMOJI: Record<MomentCategory, string> = { funny: '😂', rage: '😡', sad: '😢' }
-export const CATEGORY_TONE: Record<MomentCategory, BadgeTone> = { funny: 'funny', rage: 'rage', sad: 'sad' }
-export const CATEGORY_BAR: Record<MomentCategory, string> = { funny: 'bg-funny', rage: 'bg-rage', sad: 'bg-sad' }
+export const CATEGORY_EMOJI: Record<MomentCategory, string> = { funny: '😂', rage: '😡', sad: '😢', hype: '🔥', wholesome: '🥰' }
+export const CATEGORY_TONE: Record<MomentCategory, BadgeTone> = { funny: 'funny', rage: 'rage', sad: 'sad', hype: 'hype', wholesome: 'wholesome' }
+export const CATEGORY_BAR: Record<MomentCategory, string> = { funny: 'bg-funny', rage: 'bg-rage', sad: 'bg-sad', hype: 'bg-hype', wholesome: 'bg-wholesome' }
 
 /** "1:02:03" / "4:05" for timecodes. */
 export function timecode(seconds: number): string {
