@@ -3,6 +3,8 @@ import { IPC, type EngineStatus, type StreamcutBridge, type UpdateState } from '
 
 const bridge: StreamcutBridge = {
   platform: process.platform,
+  log: (entry) => ipcRenderer.send(IPC.logWrite, entry),
+  openLogs: () => ipcRenderer.invoke(IPC.logsOpen),
   updates: {
     get: () => ipcRenderer.invoke(IPC.updateGet),
     install: () => ipcRenderer.invoke(IPC.updateInstall),

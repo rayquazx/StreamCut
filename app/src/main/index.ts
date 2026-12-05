@@ -10,7 +10,7 @@ import { crashMessage, engineFailedMessage, preflight } from './startup'
 import { startUpdater, updaterDisabledReason } from './updater'
 import { writeReport } from './report'
 import { MEDIA_SCHEME, handleMediaRequest } from './media'
-import { IPC } from '../preload/api'
+import { IPC, type LogEntry } from '../preload/api'
 
 const isDev = !app.isPackaged
 
@@ -68,6 +68,16 @@ const engine = new EngineProcess({
     mainWindow?.webContents.send(IPC.engineStatus, status)
   },
 })
+
+/** A renderer log line (window.streamcut.log): validated, length-capped, into main.log. */
+function writeRendererLog(entry: unknown): void {
+  if (!entry || typeof entry !== 'object') return
+  const { level, scope, message, detail } = entry as Partial<LogEntry>
+  const write = level === 'error' ? log.error : level === 'warn' ? log.warn : log.info
+  const cap = (v: unknown, n: number) => String(v ?? '').slice(0, n)
+  const extra = detail ? `\n${cap(detail, 8000)}` : ''
+  write(`[renderer:${cap(scope, 60)}] ${cap(message, 2000)}${extra}`)
+}
 
 /** «Собрать отчёт об ошибке»: zip on the Desktop (see report.ts). */
 async function createReport(): Promise<string> {
@@ -330,6 +340,8 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   ipcMain.handle(IPC.createReport, () => createReport())
+  ipcMain.on(IPC.logWrite, (_e, entry: unknown) => writeRendererLog(entry))
+  ipcMain.handle(IPC.logsOpen, () => shell.openPath(logDir))
   ipcMain.handle(IPC.updateGet, () => updater?.get() ?? { state: 'idle' })
   ipcMain.handle(IPC.updateInstall, () => updater?.install())
   ipcMain.handle(IPC.updateDismiss, () => updater?.dismiss())

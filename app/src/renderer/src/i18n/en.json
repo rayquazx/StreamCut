@@ -81,6 +81,15 @@
     "cancel": "Cancel",
     "retry": "Retry"
   },
+  "notifications": {
+    "details": "Details",
+    "close": "Close",
+    "dialogTitle": "Something went wrong",
+    "logsHint": "The same details are in the log. If it keeps happening, send a report from Settings.",
+    "openLogs": "Open logs folder",
+    "copy": "Copy details",
+    "copied": "Copied"
+  },
   "screens": {
     "source": {
       "title": "Source",

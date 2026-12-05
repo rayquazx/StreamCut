@@ -1,10 +1,12 @@
 import { useEffect, type ComponentType } from 'react'
 import { Header } from './components/header/Header'
+import { Notifications } from './components/Notifications'
 import { Sidebar } from './components/sidebar/Sidebar'
 import { UpdateBanner } from './components/UpdateBanner'
 import { useEngineConnection } from './hooks/useEngineConnection'
 import { useMomentsSync } from './hooks/useMomentsSync'
 import { useProjectSync } from './hooks/useProjectSync'
+import { useTaskFailureToasts } from './hooks/useTaskFailureToasts'
 import { useNavigation, type Screen } from './store/navigation'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { HistoryScreen } from './screens/stubs'
@@ -33,6 +35,7 @@ export function App() {
   useSettingsSync()
   useProjectSync()
   useMomentsSync()
+  useTaskFailureToasts()
   useFirstSetupCheck()
   const screen = useNavigation((s) => s.screen)
   const setup = useSetupStore((s) => (s.phase === 'needed' || s.phase === 'downloading' || s.phase === 'failed') && !s.skipped)
@@ -48,6 +51,7 @@ export function App() {
           <Current />
         </main>
       </div>
+      <Notifications />
     </div>
   )
 }

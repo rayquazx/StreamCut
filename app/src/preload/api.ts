@@ -23,8 +23,22 @@ export type UpdateState =
   | { state: 'installing'; version: string }
   | { state: 'error'; version: string | null; message: string }
 
+export type LogLevel = 'info' | 'warn' | 'error'
+
+/** One renderer log line for main.log (scope = where it happened, detail = stack / engine message). */
+export interface LogEntry {
+  level: LogLevel
+  scope: string
+  message: string
+  detail?: string
+}
+
 export interface StreamcutBridge {
   platform: string
+  /** Write to main.log (fire-and-forget: never blocks the UI). */
+  log(entry: LogEntry): void
+  /** Open the logs folder in Explorer / Finder. */
+  openLogs(): Promise<void>
   updates: {
     get(): Promise<UpdateState>
     /** Download the new version, then quit, install and start it again. */
@@ -69,6 +83,8 @@ export const IPC = {
   readClipboard: 'clipboard:read-text',
   showInFolder: 'shell:show-in-folder',
   createReport: 'report:create',
+  logWrite: 'log:write',
+  logsOpen: 'logs:open',
   updateGet: 'update:get',
   updateInstall: 'update:install',
   updateDismiss: 'update:dismiss',
