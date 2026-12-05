@@ -1,0 +1,34 @@
+# Candidate moments for the context classifier (Phase 2, detect/candidates.py).
+# One "interest" curve = weighted families of features, each feature turned into a robust
+# z-score against this VOD (median / MAD), clipped to 0..z_cap and scaled to 0..1.
+# A family is the strongest of its features; without chat its weight goes to the others.
+
+families:
+  chat:   {weight: 0.45, features: [chat_z, caps_share]}
+  audio:  {weight: 0.35, features: [loud_rel, laugh, scream, cheer, applause, cry, sigh]}
+  speech: {weight: 0.20, features: [exclaim, kw_profanity, kw_funny, kw_rage, kw_sad, kw_hype, kw_wholesome, speech_rate]}
+  # The rule-based category curves (scoring.yaml): quiet sad moments have no loud spike or chat rush.
+  rules:  {weight: 0.30}
+
+z_cap: 6.0            # z-scores above this count as the same "very unusual"
+smooth_s: 5           # moving average before peak search
+min_interest: 0.12    # ignore weaker peaks (0..1)
+merge_s: 25           # peaks closer than this are one moment
+per_hour: 12          # keep the best N candidates per hour of VOD...
+min_total: 12         # ...but at least this many (short VODs)...
+max_total: 120        # ...and never more than this
+
+# Context sent to the classifier (seconds around the peak).
+context_before_s: 45  # 30-60: the setup
+context_after_s: 20   # 15-30: the reaction
+
+# Initial clip window before snapping to sentences: start before the setup, end after the reaction.
+clip_before_s: 20
+clip_after_s: 12
+sentence_search_s: 8  # look this far for a sentence boundary before falling back to word pauses
+
+package:
+  max_transcript_chars: 2500
+  top_tokens: 10
+  sample_messages: 8
+  event_threshold: 0.5  # signal level (0..1, see scoring.yaml) that counts as an audio event
