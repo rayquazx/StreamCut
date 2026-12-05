@@ -6,6 +6,7 @@ import type { OverlayName } from '../lib/composition'
 import { useEngineStore } from './engine'
 import { useMomentsStore } from './moments'
 import { useProjectStore } from './project'
+import { notifyError } from '../lib/notify'
 
 export const SAVE_DELAY_MS = 300
 
@@ -95,8 +96,9 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
     try {
       const ass = await c.getClipSubtitles(projectId, momentId)
       if (get().momentId === momentId) set({ ass, assBox: view.clip.subtitles ?? null })
-    } catch {
+    } catch (err) {
       set({ ass: null })
+      notifyError(err, 'composition.subtitles', { once: 'composition.subtitles' })
     }
   }
 
@@ -277,8 +279,9 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
       if (!c || !projectId) return
       try {
         set({ library: await c.listBanners(projectId) })
-      } catch {
+      } catch (err) {
         set({ library: [] })
+        notifyError(err, 'composition.banners')
       }
     },
 

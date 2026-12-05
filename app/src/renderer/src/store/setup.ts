@@ -4,6 +4,7 @@
 import { create } from 'zustand'
 import type { ModelInfo, TaskInfo, WhisperModelName } from '@streamcut/shared'
 import { isActive, useEngineStore } from './engine'
+import { logWarn, notifyError } from '../lib/notify'
 
 /** Models the analysis needs: the chosen Whisper plus the small ones (bundled in the installer). */
 export function requiredModels(whisper: WhisperModelName): string[] {
@@ -74,8 +75,9 @@ export const useSetupStore = create<SetupStore>((set, get) => {
       useEngineStore.getState().addTask(task)
       set({ taskId: task.id })
       watch(task.id)
-    } catch {
+    } catch (err) {
       set({ phase: 'failed', error: { code: 'model_download_failed', model: model.id } })
+      notifyError(err, 'setup.download', { silent: true }) // the setup screen shows the failure
     }
   }
 
@@ -93,8 +95,9 @@ export const useSetupStore = create<SetupStore>((set, get) => {
       let models: ModelInfo[]
       try {
         models = await client.listModels()
-      } catch {
-        return // the engine reports its own problems; do not block the app on this
+      } catch (err) {
+        logWarn('setup.check', 'cannot list models', err) // the engine reports its own problems; do not block the app
+        return
       }
       const need = requiredModels(whisper)
       const queue = need.map((id) => models.find((m) => m.id === id)).filter((m): m is ModelInfo => !!m && !m.installed)

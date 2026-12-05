@@ -1,5 +1,6 @@
 // WebSocket event stream from the engine with automatic reconnect.
 import type { WsServerMessage } from '@streamcut/shared'
+import { logWarn } from '../lib/notify'
 
 export interface EngineEventHandlers {
   onMessage(msg: WsServerMessage): void
@@ -31,8 +32,8 @@ export class EngineEvents {
     ws.onmessage = (e) => {
       try {
         this.handlers.onMessage(JSON.parse(String(e.data)) as WsServerMessage)
-      } catch {
-        // ignore malformed frames
+      } catch (err) {
+        logWarn('ws', 'malformed WebSocket frame ignored', err)
       }
     }
     ws.onclose = () => {

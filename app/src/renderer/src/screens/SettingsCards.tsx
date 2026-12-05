@@ -7,6 +7,7 @@ import { formatBytes } from '../lib/format'
 import { isActive, useEngineStore } from '../store/engine'
 import { useSettingsStore } from '../store/settings'
 import { ModelCard } from './ModelCard'
+import { notifyError } from '../lib/notify'
 
 declare const __APP_VERSION__: string
 declare const __APP_BUILD__: string
@@ -258,8 +259,9 @@ export function ReportCard() {
     try {
       const path = (await window.streamcut?.createReport()) ?? null
       setState({ busy: false, path, failed: !path })
-    } catch {
+    } catch (err) {
       setState({ busy: false, path: null, failed: true })
+      notifyError(err, 'settings.report', { silent: true }) // the card shows the failure
     }
   }
   return (

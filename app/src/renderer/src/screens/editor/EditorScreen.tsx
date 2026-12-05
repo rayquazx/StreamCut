@@ -98,7 +98,7 @@ export function EditorScreen() {
 
   const togglePlay = useCallback(() => {
     if (!video) return
-    if (video.paused) void video.play().catch(() => undefined)
+    if (video.paused) void video.play().catch(() => undefined) // interrupted by pause/seek: expected
     else video.pause()
   }, [video])
 

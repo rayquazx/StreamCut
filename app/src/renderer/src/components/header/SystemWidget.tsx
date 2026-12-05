@@ -6,6 +6,7 @@ import type { SystemSnapshot } from '@streamcut/shared'
 import { formatBytes } from '../../lib/format'
 import { useEngineStore } from '../../store/engine'
 import { cn } from '../ui'
+import { notifyError } from '../../lib/notify'
 
 type Metric = 'cpu' | 'ram' | 'gpu' | 'disk'
 
@@ -67,8 +68,9 @@ export function SystemWidget() {
     setPending(next)
     try {
       await (next ? client.pauseProcessing() : client.resumeProcessing())
-    } catch {
+    } catch (err) {
       setPending(null)
+      notifyError(err, next ? 'system.pause' : 'system.resume')
     }
   }
 

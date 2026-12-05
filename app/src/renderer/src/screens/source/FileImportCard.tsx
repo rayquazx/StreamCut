@@ -8,6 +8,7 @@ import { useEngineStore } from '../../store/engine'
 import { useProjectStore } from '../../store/project'
 import { useSourceStore } from '../../store/source'
 import { ProjectTaskPanel } from './ProjectTaskPanel'
+import { logWarn } from '../../lib/notify'
 
 export function FileImportCard() {
   const { t, i18n } = useTranslation()
@@ -44,7 +45,8 @@ export function FileImportCard() {
       const path = window.streamcut?.getPathForFile(file)
       if (path) accept(path)
       else showFileError()
-    } catch {
+    } catch (err) {
+      logWarn('source.drop', 'cannot resolve the dropped file path', err)
       showFileError()
     }
   }

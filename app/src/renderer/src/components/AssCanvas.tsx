@@ -6,6 +6,7 @@ import type JASSUBType from 'jassub'
 // our worker entry: the stock JASSUB worker with non-desynchronized canvases (black layer on Windows otherwise)
 import jassubWorkerUrl from '../lib/jassubWorker?worker&url'
 import { useEngineStore } from '../store/engine'
+import { notifyError } from '../lib/notify'
 
 interface Props {
   ass: string | null
@@ -50,7 +51,7 @@ export function AssCanvas({ ass, frameW, frameH, time = 0, video, offset, classN
     const { frameW: width, frameH: height } = state.current
     void ready.current
       .then(() => i.manualRender({ mediaTime: t, width, height, expectedDisplayTime: performance.now() }, repaint))
-      .catch(() => undefined)
+      .catch((err: unknown) => notifyError(err, 'subtitles.render', { once: 'subtitles.render' }))
   }
 
   // create once per mount (a canvas can be transferred to the worker only once)
@@ -81,7 +82,7 @@ export function AssCanvas({ ass, frameW, frameH, time = 0, video, offset, classN
       const i = inst.current
       inst.current = null
       ready.current = null
-      if (i) void i.destroy().catch(() => undefined)
+      if (i) void i.destroy().catch(() => undefined) // unmounting: a failed worker teardown has no consequences
       canvas.remove()
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -95,7 +96,7 @@ export function AssCanvas({ ass, frameW, frameH, time = 0, video, offset, classN
         await i.renderer.setTrack(ass || EMPTY_ASS)
         draw(state.current.video ? state.current.video.currentTime : state.current.time)
       })
-      .catch(() => undefined)
+      .catch((err: unknown) => notifyError(err, 'subtitles.track', { once: 'subtitles.track' }))
   }, [ass]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // still frame time / frame size

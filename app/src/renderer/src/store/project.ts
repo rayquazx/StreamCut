@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import type { Project, TaskInfo } from '@streamcut/shared'
 import { EngineApiError } from '../api/engineClient'
 import { useEngineStore } from './engine'
+import { notifyError } from '../lib/notify'
 
 const LAST_PROJECT_KEY = 'streamcut.lastProjectId'
 
@@ -72,8 +73,9 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     if (!c) return
     try {
       set({ recent: await c.listProjects() })
-    } catch {
+    } catch (err) {
       set({ recent: [] })
+      notifyError(err, 'project.recent')
     }
   },
 }))
