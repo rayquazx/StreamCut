@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
+import contextvars
 import logging
 import logging.handlers
 import re
 from pathlib import Path
 
 _TOKEN_RE = re.compile(r"(token=)[^&\s\"']+")
+
+# "<kind>:<task id>" of the background job a log line comes from ("-" outside jobs). Set by TaskManager;
+# worker threads inherit it (run_in_thread copies the context), so one job can be followed across the log.
+log_job: contextvars.ContextVar[str] = contextvars.ContextVar("log_job", default="-")
+
+
+class JobFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.job = log_job.get()
+        return True
 
 
 class RedactTokenFilter(logging.Filter):
@@ -22,7 +33,7 @@ class RedactTokenFilter(logging.Filter):
 
 
 def setup_logging(log_dir: Path | None, level: int = logging.INFO) -> Path | None:
-    fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s")
+    fmt = logging.Formatter("%(asctime)s %(levelname)-7s [%(job)s] %(name)s: %(message)s")
     root = logging.getLogger()
     root.setLevel(level)
     for handler in list(root.handlers):
@@ -30,10 +41,12 @@ def setup_logging(log_dir: Path | None, level: int = logging.INFO) -> Path | Non
         handler.close()
 
     redact = RedactTokenFilter()
+    job = JobFilter()
 
     stream = logging.StreamHandler()
     stream.setFormatter(fmt)
     stream.addFilter(redact)
+    stream.addFilter(job)
     root.addHandler(stream)
 
     if log_dir is None:
@@ -45,5 +58,6 @@ def setup_logging(log_dir: Path | None, level: int = logging.INFO) -> Path | Non
     )
     file_handler.setFormatter(fmt)
     file_handler.addFilter(redact)
+    file_handler.addFilter(job)
     root.addHandler(file_handler)
     return log_file

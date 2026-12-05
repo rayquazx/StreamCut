@@ -18,6 +18,7 @@ from collections.abc import Awaitable, Callable
 from typing import Protocol, TypeVar
 
 from ..errors import EngineError
+from ..logging_setup import log_job
 from ..resources import governor, task_label
 from ..schemas import TaskInfo, TaskStatus, TaskTransfer
 from ..schemas.export import TaskItem
@@ -159,6 +160,7 @@ class TaskManager:
             self._publish(info)
 
         task_label.set(info.kind)  # ffmpeg / threads started by this job report what they do
+        log_job.set(f"{info.kind}:{info.id}")  # every log line of this job carries its id
         info.status = TaskStatus.running
         self._publish(info)
         try:
