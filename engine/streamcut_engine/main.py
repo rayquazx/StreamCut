@@ -48,6 +48,13 @@ def create_app(
             stale = app.state.projects.mark_interrupted()
             if stale:
                 log.info("marked %d interrupted project(s)", stale)
+            # the app was closed during a download/import: continue it (yt-dlp keeps the partial files)
+            for pid in app.state.projects.interrupted_sources:
+                try:
+                    await app.state.source.retry(pid)
+                    log.info("resumed interrupted download/import of %s", pid)
+                except Exception as exc:  # noqa: BLE001 - e.g. file gone, disk full: stays interrupted, retry by hand
+                    log.warning("cannot resume download/import of %s: %s", pid, exc)
             # the app was closed during an analysis: continue it from the saved chunks
             for pid in app.state.projects.interrupted_analyses:
                 try:

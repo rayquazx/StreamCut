@@ -136,7 +136,10 @@ def test_tools_status(client, projects_dir):
     assert Path(body["ffmpeg"]["path"]).is_file()
 
 
-def test_interrupted_projects_marked_on_start(projects_dir):
+def test_interrupted_sources_resume_on_start(projects_dir, sample_video, tmp_path):
+    """Closed mid-import: restarted by itself; a source that cannot resume stays interrupted for a manual retry."""
+    import time
+
     from fastapi.testclient import TestClient
 
     from streamcut_engine.main import create_app
@@ -144,8 +147,14 @@ def test_interrupted_projects_marked_on_start(projects_dir):
     from streamcut_engine.schemas import ProjectMetadata, ProjectSource, ProjectStatus, SourceKind
 
     store = ProjectStore(projects_dir)
-    p = store.create("X", ProjectSource(kind=SourceKind.url), ProjectMetadata(title="X"))
-    p.status = ProjectStatus.downloading
-    store.save(p)
+    for name, path in (("Gone", tmp_path / "missing.mp4"), ("Here", sample_video)):
+        p = store.create(name, ProjectSource(kind=SourceKind.file, file_path=str(path)), ProjectMetadata(title=name))
+        p.paths.video = str(path)
+        p.status = ProjectStatus.processing
+        store.save(p)
     with TestClient(create_app(token=TOKEN, projects_dir=projects_dir), headers={"X-Engine-Token": TOKEN}) as c:
-        assert c.get("/projects/X").json()["status"] == "interrupted"
+        assert c.get("/projects/Gone").json()["status"] == "interrupted"
+        deadline = time.time() + 60
+        while c.get("/projects/Here").json()["status"] != "ready":
+            assert time.time() < deadline, c.get("/projects/Here").json()
+            time.sleep(0.2)

@@ -71,6 +71,19 @@ def test_mark_interrupted(tmp_path):
     loaded = store.load(p.id)
     assert loaded.status == ProjectStatus.interrupted
     assert loaded.task_id is None
+    assert store.interrupted_sources == [p.id]
+
+
+def test_mark_interrupted_lists_work_oldest_first(tmp_path):
+    from streamcut_engine.schemas import AnalysisState, ProjectAnalysis
+
+    store = ProjectStore(tmp_path)
+    for name, started in (("B", 200.0), ("A", 100.0), ("C", 300.0)):
+        p = _create(store, name)
+        p.analysis = ProjectAnalysis(status=AnalysisState.running, started_at=started)
+        store.save(p)
+    assert store.mark_interrupted() == 3
+    assert store.interrupted_analyses == ["A", "B", "C"]
 
 
 @pytest.mark.parametrize("bad", ["..", ".", "", "a/b", "a\\b", "../etc"])

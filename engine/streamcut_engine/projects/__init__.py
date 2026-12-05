@@ -40,6 +40,7 @@ class ProjectStore:
     def __init__(self, root: Path) -> None:
         self.root = root
         self.interrupted_analyses: list[str] = []
+        self.interrupted_sources: list[str] = []
 
     # --- paths -------------------------------------------------------------
     def project_dir(self, project_id: str) -> Path:
@@ -123,20 +124,26 @@ class ProjectStore:
         return projects
 
     def mark_interrupted(self) -> int:
-        """On engine start no task is running, so 'downloading' means it was cut off."""
-        count, self.interrupted_analyses = 0, []
+        """On engine start no task is running, so 'downloading' means it was cut off.
+
+        Fills `interrupted_sources` / `interrupted_analyses` oldest first, so the job queue resumes them
+        in the order they were started."""
+        count, sources, analyses = 0, [], []
         for project in self.list():
             changed = False
             if project.status in ACTIVE_STATUSES:
+                sources.append((project.updated_at, project.id))  # updated when the download was started
                 project.status = ProjectStatus.interrupted
                 project.task_id = None
                 changed = True
             if project.analysis is not None and project.analysis.status == AnalysisState.running:
-                self.interrupted_analyses.append(project.id)  # closed mid-analysis: resumed on start
+                analyses.append((project.analysis.started_at or 0.0, project.id))  # closed mid-analysis: resumed on start
                 project.analysis.status = AnalysisState.interrupted
                 project.analysis.task_id = None
                 changed = True
             if changed:
                 self.save(project, touch=False)
                 count += 1
+        self.interrupted_sources = [pid for _, pid in sorted(sources)]
+        self.interrupted_analyses = [pid for _, pid in sorted(analyses)]
         return count
