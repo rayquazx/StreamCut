@@ -9,6 +9,8 @@ transcribe:
   chunk_s: 600            # long streams are transcribed in ~10 min chunks (resumable)
   chunk_search_s: 20      # cut each chunk at the quietest point of its last N seconds
   languages: [ru, en]     # auto-detect, restricted to these
+  # language_min_prob: 0.6  # language is detected per chunk; a guess below this keeps the previous chunk's
+  #                          # (left commented: adding a key here re-transcribes every cached project)
   beam_size: 1            # greedy: ~2x faster, fine for moment search
   vad_min_silence_ms: 500
   vad_fallback_ratio: 0.15  # VAD kept < 15% of non-silent audio as speech -> redo chunk without VAD

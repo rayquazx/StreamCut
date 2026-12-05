@@ -9,9 +9,10 @@ from streamcut_engine.analysis.chat_signals import analyze_chat, message_categor
 from streamcut_engine.analysis.config import Lexicon, load_emotes, merged_lexicons, tokenize
 from streamcut_engine.analysis.text import analyze_text
 from streamcut_engine.analysis.timeline import build_timeline
+from streamcut_engine.analysis.transcribe import majority_language, run_transcription
 from streamcut_engine.analysis.yamnet import log_mel, mel_matrix
 
-from .analysis_fakes import FakeEvents, FakeSentiment, silence, speechy, tone, write_wav
+from .analysis_fakes import FakeEvents, FakeSentiment, FakeTranscriber, silence, speechy, tone, write_wav
 
 AUDIO_CFG = {"block_s": 30, "baseline_window_s": 60, "events": {"laugh": ["Laughter", "Giggle"], "scream": ["Screaming"]}}
 
@@ -132,3 +133,35 @@ def test_yamnet_frontend_shapes():
     mel = log_mel(tone(1.0))
     assert mel.shape == (98, 64)
     assert np.isfinite(mel).all()
+
+
+class _LangByChunk(FakeTranscriber):
+    """Chunk 1 is Russian, then English; the third detection is unsure (music); English after that."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.detections = iter([("ru", 0.95), ("en", 0.9), ("ru", 0.3)])
+
+    def detect_language(self, audio, languages):
+        return next(self.detections, ("en", 0.9))
+
+
+def test_language_is_detected_per_chunk(tmp_path):
+    path = write_wav(tmp_path / "a.wav", speechy(80))
+    tr = _LangByChunk()
+    cfg = {"chunk_s": 20, "chunk_search_s": 4, "languages": ["ru", "en"]}
+    out = run_transcription(path, tmp_path / "analysis", tr, cfg, "fp", threading.Event(), lambda *_: None)
+    langs = [sp["language"] for sp in out["languages"]]
+    assert langs[0] == "ru" and langs[1] == "en"
+    assert langs[2] == "en"  # unsure guess keeps the previous chunk's language
+    assert [lang for _, lang in tr.calls] == langs  # each chunk was transcribed in its own language
+    assert out["language"] == "en"  # majority by time
+
+
+def test_forced_language_skips_detection(tmp_path):
+    path = write_wav(tmp_path / "a.wav", speechy(50))
+    tr = _LangByChunk()
+    out = run_transcription(path, tmp_path / "analysis", tr, {"chunk_s": 20, "chunk_search_s": 4, "languages": ["ru"]},
+                            "fp", threading.Event(), lambda *_: None)
+    assert {sp["language"] for sp in out["languages"]} == {"ru"}
+    assert majority_language([], "en") == "en"

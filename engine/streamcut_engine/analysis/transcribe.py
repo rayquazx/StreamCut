@@ -151,6 +151,30 @@ def _shift(segments: list[Segment], offset: float) -> list[Segment]:
     return segments
 
 
+def _chunk_language(
+    transcriber: Transcriber, audio: np.ndarray, languages: list[str], chunks: list[dict[str, Any]],
+    header: dict[str, Any], cfg: dict[str, Any],
+) -> str:
+    """Streams switch RU <-> EN: detect per chunk. An unsure guess (music, game audio) keeps the previous one."""
+    previous = chunks[-1].get("language", header["language"]) if chunks else header["language"]
+    if len(languages) < 2:
+        return languages[0] if languages else previous
+    language, prob = transcriber.detect_language(audio, languages)
+    if prob < float(cfg.get("language_min_prob", 0.6)):
+        return previous
+    if language != previous:
+        log.info("language switch at chunk %d: %s -> %s (%.2f)", len(chunks), previous, language, prob)
+    return language
+
+
+def majority_language(spans: list[dict[str, Any]], fallback: str) -> str:
+    """The language spoken for the most time (the stream's main language)."""
+    totals: dict[str, float] = {}
+    for sp in spans:
+        totals[sp["language"]] = totals.get(sp["language"], 0.0) + sp["end"] - sp["start"]
+    return max(totals, key=lambda k: totals[k]) if totals else fallback
+
+
 def run_transcription(
     wav_path: Path,
     analysis_dir: Path,
@@ -160,7 +184,11 @@ def run_transcription(
     cancel: threading.Event,
     on_progress: Callable[[float, float | None], None],
 ) -> dict[str, Any]:
-    """Returns {"language", "language_probability", "duration_s", "segments"}; resumes from the partial file."""
+    """Returns {"language", "language_probability", "languages", "duration_s", "segments"}; resumes from the partial file.
+
+    The language is detected per chunk (when several are allowed); "language" is the majority by time and
+    "languages" lists the per-chunk spans.
+    """
     total = wav.duration_s(wav_path)
     chunk_s = float(cfg.get("chunk_s", 600))
     search_s = float(cfg.get("chunk_search_s", 20))
@@ -206,17 +234,20 @@ def run_transcription(
         end = total if pos + chunk_s >= total - search_s else _quietest_cut(wav_path, pos + chunk_s, search_s)
         audio = wav.read_range(wav_path, pos, end)
         base = pos
-        segments = transcriber.transcribe(audio, header["language"], cancel, lambda t: report(base + t))
-        chunk = {"start": round(pos, 2), "end": round(end, 2), "segments": _shift(segments, pos)}
+        language = _chunk_language(transcriber, audio, languages, chunks, header, cfg) if pos > 0 else header["language"]
+        segments = transcriber.transcribe(audio, language, cancel, lambda t: report(base + t))
+        chunk = {"start": round(pos, 2), "end": round(end, 2), "language": language, "segments": _shift(segments, pos)}
         with partial.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(chunk, ensure_ascii=False) + "\n")
         chunks.append(chunk)
         pos = end
         report(pos)
 
+    spans = [{"start": c["start"], "end": c["end"], "language": c.get("language", header["language"])} for c in chunks]
     return {
-        "language": header["language"],
+        "language": majority_language(spans, header["language"]),
         "language_probability": header["language_probability"],
+        "languages": spans,
         "duration_s": round(total, 2),
         "segments": [seg for c in chunks for seg in c["segments"]],
     }
