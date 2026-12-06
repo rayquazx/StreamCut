@@ -1,11 +1,12 @@
 """Analysis benchmark: runs the real pipeline on a copy of a project and prints time per step.
 
   python -m streamcut_engine.bench <project folder | project id> [--device auto|cuda|cpu]
-                                   [--model small|medium|turbo] [--warm] [--llm] [--out bench.json]
+                                   [--model small|medium|turbo] [--warm] [--shared] [--llm] [--out bench.json]
 
 The project must have its source ready (audio.wav, chat). Its project.json, audio.wav and chat are
-copied to a temporary folder, the original is never touched. Cold by default (no analysis cache);
---warm also copies analysis/ (shows what a re-run costs). --llm classifies with the local model
+copied to a temporary folder, the original is never touched. Cold by default (no analysis cache,
+an empty shared cache); --warm also copies analysis/ (shows what a re-run costs); --shared uses the
+app's shared cache (the same VOD analysed again in a new project). --llm classifies with the local model
 from Settings (Ollama), otherwise the rules decide (no network, repeatable).
 From the repo root: npm run bench -- <project folder> --device cuda
 
@@ -217,6 +218,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
     ap.add_argument("--model", choices=[m.value for m in WhisperModelName], default="small")
     ap.add_argument("--warm", action="store_true", help="keep the analysis cache")
+    ap.add_argument("--shared", action="store_true", help="use the app's shared analysis cache (default: an empty one)")
     ap.add_argument("--llm", action="store_true", help="classify with the local model from Settings")
     ap.add_argument("--out", type=Path, help="result JSON (default: bench-<date>.json in the current folder)")
     args = ap.parse_args(argv)
@@ -224,11 +226,13 @@ def main(argv: list[str] | None = None) -> int:
     src = _find_project(args.project)
     with tempfile.TemporaryDirectory(prefix="streamcut-bench-") as tmp:
         root = Path(tmp)
-        pid = _copy(src, root, args.warm)
-        perf = asyncio.run(_run(root, pid, args.model, args.device, args.llm))
+        if not args.shared:  # otherwise a VOD analysed before is "cold" only by name
+            os.environ["STREAMCUT_ANALYSIS_CACHE_DIR"] = str(root / "shared-cache")
+        pid = _copy(src, root / "projects", args.warm)
+        perf = asyncio.run(_run(root / "projects", pid, args.model, args.device, args.llm))
     print(format_perf(perf))
     out = args.out or Path(f"bench-{time.strftime('%Y%m%d-%H%M%S')}.json")
-    out.write_text(json.dumps({"project": src.name, "device": args.device, "warm": args.warm,
+    out.write_text(json.dumps({"project": src.name, "device": args.device, "warm": args.warm, "shared": args.shared,
                                **perf.model_dump(mode="json")}, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"-> {out}")
     return 0

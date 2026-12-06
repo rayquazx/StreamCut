@@ -1,5 +1,6 @@
 // Analysis benchmark on a copy of a project: time, device and speed per step.
-// Usage: npm run bench -- "C:\path\to\project" [--device auto|cuda|cpu] [--model small|medium|turbo] [--warm] [--llm]
+// Usage: npm run bench -- "C:\path\to\project" [--device auto|cuda|cpu] [--model small|medium|turbo] [--warm] [--shared] [--llm]
+//        npm run bench -- export "C:\path\to\project" [--encoders auto,cpu] [--clips 3]   (encoders compared)
 // Runs `python -m streamcut_engine.bench` in the engine venv; the result JSON lands in the current folder.
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
