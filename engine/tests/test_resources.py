@@ -112,6 +112,15 @@ def test_encoder_selection_falls_back_to_cpu(monkeypatch):
     assert encoders.select("h264", "nvenc").kind == "cpu"  # asked for NVENC, not available
 
 
+@pytest.mark.parametrize("codec", ["h264", "hevc"])
+def test_auto_prefers_nvenc_for_h264_and_hevc(monkeypatch, codec):
+    monkeypatch.setattr(encoders, "_probe", lambda eid: eid.endswith(("_nvenc", "_amf", "_qsv")))
+    enc = encoders.select(codec, "auto")
+    assert (enc.id, enc.label, enc.hardware) == (f"{codec}_nvenc", "NVENC", True)  # NVENC first of several
+    assert encoders.select(codec, "nvenc").id == f"{codec}_nvenc"
+    assert encoders.select(codec, "cpu").id == {"h264": "libx264", "hevc": "libx265"}[codec]
+
+
 def test_pause_endpoints_flag_tasks_and_ws_pushes_system(client):
     with client.websocket_connect(f"/ws?token={TOKEN}") as ws:
         assert json.loads(ws.receive_text())["type"] == "hello"

@@ -1,5 +1,6 @@
 import json
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -116,7 +117,7 @@ def test_export_4k60_webm(exp):
     c, pid, ids = exp
     es = c.get(f"/projects/{pid}/export/settings").json()
     c.put(f"/projects/{pid}/export/settings", json=es | {"container": "webm", "resolution": "4k", "fps": 60, "loudnorm": False})
-    c.post(f"/projects/{pid}/export", json={"moment_ids": ids[:1]})
+    c.post(f"/projects/{pid}/export", json={})
     s = wait_export(c, pid, 240)
     job = s["jobs"][0]
     assert job["status"] == "done", job
@@ -130,9 +131,66 @@ def test_hardware_failure_falls_back_to_cpu(exp, monkeypatch):
     c, pid, ids = exp
     broken = encoders.Encoder("h264_definitely_missing", "nvenc", "h264")
     monkeypatch.setattr(encoders, "select", lambda codec, pref, gpu="auto": broken)
-    c.post(f"/projects/{pid}/export", json={"moment_ids": ids[:1]})
+    c.post(f"/projects/{pid}/export", json={})
     job = wait_export(c, pid)["jobs"][0]
     assert job["status"] == "done" and job["fell_back"] is True and job["encoder"] == "CPU"
+
+
+@pytest.mark.parametrize("codec", ["h264", "hevc"])
+def test_real_nvenc_export_when_available(exp, codec):
+    """On a machine with a working NVIDIA encoder the export really uses it (skipped elsewhere)."""
+    encoders.reset_probe_cache()
+    if not encoders._probe(f"{codec}_nvenc"):
+        pytest.skip("no working NVENC here")
+    c, pid, ids = exp
+    st = c.get("/settings").json()["settings"]
+    c.put("/settings", json=st | {"encoder": "auto", "gpu": "auto"})
+    es = c.get(f"/projects/{pid}/export/settings").json()
+    c.put(f"/projects/{pid}/export/settings", json=es | {"preset": "custom", "codec": codec})
+    c.post(f"/projects/{pid}/export", json={})
+    job = wait_export(c, pid)["jobs"][0]
+    assert job["status"] == "done", job
+    assert job["encoder"] == "NVENC" and job["fell_back"] is False and job["speed"] > 0
+    v = next(x for x in probe(Path(job["file"]))["streams"] if x["codec_type"] == "video")
+    assert v["codec_name"] == codec
+    report = json.loads((Path(job["file"]).parent / "report.json").read_text(encoding="utf-8"))
+    clip = next(x for x in report["clips"] if x["moment_id"] == ids[0])
+    assert clip["encoder"] == "NVENC" and clip["seconds"] > 0 and clip["speed"] > 0
+
+
+def test_60fps_source_is_rated_down_before_the_filters(exp, tmp_path):
+    """60 -> 30 fps: the rate is set right after the decoder (half the crop/scale/overlay work), and the
+    file still has 30 fps, the right length and the cut applied."""
+    c, pid, ids = exp
+    store = ProjectStore(Path(c.get(f"/projects/{pid}").json()["dir"]).parent)
+    p = store.load(pid)
+    video60 = tmp_path / "v60.mp4"
+    ff(["-f", "lavfi", "-i", "testsrc=size=640x360:rate=60", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=48000",
+        "-t", "120", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", str(video60)])
+    p.paths.video, p.metadata.fps = str(video60), 60
+    store.save(p)
+    edit = c.get(f"/projects/{pid}/clips/{ids[0]}/edit").json()["edit"]
+    start = c.get(f"/projects/{pid}/moments").json()["moments"]
+    m = next(x for x in start if x["id"] == ids[0])
+    c.put(f"/projects/{pid}/clips/{ids[0]}/edit", json={"edit": edit | {"cuts": [{"start": m["start"] + 0.5, "end": m["start"] + 1.0}]}}).raise_for_status()
+
+    from streamcut_engine.composition.render import clip_args
+    from streamcut_engine.schemas import ClipCompositionView
+
+    view = ClipCompositionView.model_validate(c.get(f"/projects/{pid}/clips/{ids[0]}/composition").json())
+    spec = c.app.state.composition.spec_for_render(pid, view, threading.Event())
+    graph = (args := clip_args(spec, tmp_path / "x.mp4", fps=30)[0])[args.index("-filter_complex") + 1]
+    assert graph.startswith("[0:v]fps=30[vrate];[vrate]split=")  # before the cut's trim and every filter
+    plain = (a := clip_args(spec, tmp_path / "y.mp4")[0])[a.index("-filter_complex") + 1]
+    assert "fps=" not in plain  # proxies / no fps asked: the graph is unchanged
+
+    c.post(f"/projects/{pid}/export", json={})
+    job = wait_export(c, pid)["jobs"][0]
+    assert job["status"] == "done", job
+    info = probe(Path(job["file"]))
+    v = next(x for x in info["streams"] if x["codec_type"] == "video")
+    assert v["r_frame_rate"] == "30/1"
+    assert float(info["format"]["duration"]) == pytest.approx(1.5, abs=0.15)  # 2 s minus the 0.5 s cut
 
 
 def test_cancel_one_clip_keeps_the_batch(exp):
@@ -179,7 +237,7 @@ def test_export_cut_off_by_closing_the_app_resumes_unfinished_clips(exp):
 def test_pause_holds_export_until_resume(exp):
     c, pid, ids = exp
     c.post("/system/pause")
-    c.post(f"/projects/{pid}/export", json={"moment_ids": ids[:1]})
+    c.post(f"/projects/{pid}/export", json={})
     time.sleep(2.5)
     s = c.get(f"/projects/{pid}/export").json()
     assert s["running"] and s["paused"] and s["jobs"][0]["status"] in ("queued", "running")
@@ -192,7 +250,7 @@ def test_ram_limit_waits_then_runs(exp):
     st = c.get("/settings").json()["settings"]
     c.put("/settings", json=st | {"ram_limit_gb": 1})
     governor.ram_limit_gb = 0.001  # below what the engine already uses: every heavy job waits
-    c.post(f"/projects/{pid}/export", json={"moment_ids": ids[:1]})
+    c.post(f"/projects/{pid}/export", json={})
     time.sleep(1.5)
     assert c.get("/system").json()["waiting_for_memory"] is True
     assert c.get(f"/projects/{pid}/export").json()["jobs"][0]["status"] == "running"
@@ -244,7 +302,7 @@ def test_export_writes_srt_next_to_the_clip(exp):
     es = c.get(f"/projects/{pid}/export/settings").json()
     assert es["srt"] is False
     c.put(f"/projects/{pid}/export/settings", json=es | {"srt": True, "loudnorm": False})
-    c.post(f"/projects/{pid}/export", json={"moment_ids": ids[:1]})
+    c.post(f"/projects/{pid}/export", json={})
     job = wait_export(c, pid)["jobs"][0]
     assert job["status"] == "done", job
     clip, srt = Path(job["file"]), Path(job["srt_file"])

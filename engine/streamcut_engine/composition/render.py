@@ -221,23 +221,28 @@ def _emoji_parts(spec: RenderSpec, parts: list[str], add_input: Callable[[list[s
 
 def build_graph(
     spec: RenderSpec, offset: float = 0.0, with_banner: bool = True, with_subtitles: bool = True,
-    stream: bool = False, audio_filter: str | None = None,
+    stream: bool = False, audio_filter: str | None = None, fps: int | None = None,
 ) -> tuple[list[str], str]:
     """Returns (extra input args, filter_complex) producing [out] of out_w x out_h.
 
     stream=True: a whole-clip render (cuts are applied with trim+concat; audio -> [aout]).
     Otherwise a single frame at output time `offset` (the input is already seeked there).
     audio_filter (stream only, e.g. loudnorm): applied to the final audio -> [afin].
+    fps (stream only): the frame rate is set right after the decoder, so a 60 fps source exported at
+    30 fps is cropped, scaled and overlaid only for the frames that are kept (half the filter work).
     """
     W, H = even(spec.out_w), even(spec.out_h)
     inputs: list[str] = []
     parts: list[str] = []
     next_input = 1
     src = "0:v"
+    if stream and fps:
+        parts.append(f"[0:v]fps={fps}[vrate]")
+        src = "vrate"
     if stream and spec.has_cuts:
         segs = spec.segments or []
         n = len(segs)
-        parts.append(f"[0:v]split={n}" + "".join(f"[vs{i}]" for i in range(n)))
+        parts.append(f"[{src}]split={n}" + "".join(f"[vs{i}]" for i in range(n)))
         if spec.has_audio:
             parts.append(f"[0:a]asplit={n}" + "".join(f"[as{i}]" for i in range(n)))
         for i, (a, b) in enumerate(segs):
@@ -409,7 +414,7 @@ def clip_args(
     dur = min(spec.duration, max_seconds) if max_seconds else spec.duration
     src_dur = spec.segments[-1][1] if spec.has_cuts and spec.segments else spec.end - spec.start
     extra, graph = build_graph(spec, with_banner=with_overlays, with_subtitles=with_overlays, stream=True,
-                               audio_filter=audio_filter)
+                               audio_filter=audio_filter, fps=fps)
     audio = audio_label(spec, audio_filter)
     vargs = video_args or ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p"]
     aargs = (audio_args or ["-c:a", "aac", "-b:a", "160k"]) if audio else []
