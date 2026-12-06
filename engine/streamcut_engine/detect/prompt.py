@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 from typing import Any
 
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2  # 2: the answer language is named explicitly (qwen2.5:7b drifted into Chinese)
 OUT_CATEGORIES = ("funny", "rage", "sad", "hype", "wholesome", "none")
+LANGUAGES = {"ru": "Russian", "en": "English"}
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -54,7 +55,8 @@ Rules:
 Answer with the JSON object only."""
 
 
-def user_message(package: dict[str, Any], examples: list[dict[str, Any]] | None = None) -> str:
+def user_message(package: dict[str, Any], examples: list[dict[str, Any]] | None = None,
+                 language: str | None = None) -> str:
     parts: list[str] = []
     if examples:
         parts.append("Corrections this streamer's editor made earlier (follow their judgement):")
@@ -63,4 +65,7 @@ def user_message(package: dict[str, Any], examples: list[dict[str, Any]] | None 
         parts.append("")
     parts.append("Candidate moment:")
     parts.append(json.dumps(package, ensure_ascii=False, indent=1))
+    if language in LANGUAGES:
+        parts.append("")
+        parts.append(f"Write reasoning and hook_title in {LANGUAGES[language]} only.")
     return "\n".join(parts)

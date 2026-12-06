@@ -12,6 +12,7 @@ gone) falls back to the rules, so the analysis always finishes.
 from __future__ import annotations
 
 import logging
+import re
 import threading
 from collections.abc import Callable
 from typing import Any
@@ -30,14 +31,21 @@ from .scoring import (Draft, Speech, _fit, category_weights, compute_signals, ma
 log = logging.getLogger(__name__)
 
 CLASSIFY_VERSION = 1
+_FOREIGN = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # CJK / kana / hangul
 MAX_CONSECUTIVE_FAILURES = 3  # the model is down: stop asking, the rest goes to the rules
 
 
-def verdict_key(package: dict[str, Any], client: JsonClient, examples: list[dict[str, Any]]) -> str:
-    return stable_hash([package, client.name, client.model, PROMPT_VERSION, examples])
+def verdict_key(package: dict[str, Any], client: JsonClient, examples: list[dict[str, Any]],
+                language: str | None = None) -> str:
+    return stable_hash([package, client.name, client.model, PROMPT_VERSION, examples, language])
 
 
-def normalize(raw: dict[str, Any], ctx_len: float) -> dict[str, Any]:
+def _readable(text: str, language: str | None) -> str:
+    """Drop text in a script the editor cannot read (small models drift into Chinese)."""
+    return "" if language in ("ru", "en") and _FOREIGN.search(text) else text
+
+
+def normalize(raw: dict[str, Any], ctx_len: float, language: str | None = None) -> dict[str, Any]:
     """Validate the model's JSON; raises ValueError when it is unusable."""
     cat = str(raw.get("category", "")).strip().lower()
     if cat not in OUT_CATEGORIES:
@@ -49,10 +57,10 @@ def normalize(raw: dict[str, Any], ctx_len: float) -> dict[str, Any]:
     return {
         "category": cat,
         "confidence": round(min(max(conf, 0.0), 1.0), 3),
-        "reasoning": " ".join(str(raw.get("reasoning", "")).split())[:400],
+        "reasoning": _readable(" ".join(str(raw.get("reasoning", "")).split())[:400], language),
         "start": min(max(start, 0.0), ctx_len),
         "end": min(max(end, 0.0), ctx_len),
-        "hook_title": " ".join(str(raw.get("hook_title", "")).split()).strip("\"«»")[:80],
+        "hook_title": _readable(" ".join(str(raw.get("hook_title", "")).split()).strip("\"«»")[:80], language),
         "virality": int(min(max(float(raw.get("virality_score", 0)), 0), 100)),
     }
 
@@ -65,6 +73,7 @@ def classify(
     cancel: threading.Event,
     on_progress: Callable[[int, int], None] | None = None,
     on_verdict: Callable[[str, dict[str, Any]], None] | None = None,
+    language: str | None = None,
 ) -> tuple[dict[str, dict[str, Any] | None], int]:
     """-> (candidate id -> verdict or None, failures). `cached` = verdict key -> verdict (reused)."""
     verdicts: dict[str, dict[str, Any] | None] = {}
@@ -72,7 +81,7 @@ def classify(
     for i, cand in enumerate(candidates):
         if cancel.is_set():
             raise InterruptedError("classification cancelled")
-        key = verdict_key(cand.package, client, examples)
+        key = verdict_key(cand.package, client, examples, language)
         if key in cached:
             verdicts[cand.id] = cached[key]
         elif consecutive >= MAX_CONSECUTIVE_FAILURES:
@@ -81,8 +90,8 @@ def classify(
             verdict = None
             for attempt in range(2):  # one retry: small models sometimes break the format
                 try:
-                    raw = client.complete_json(SYSTEM, user_message(cand.package, examples), SCHEMA)
-                    verdict = normalize(raw, cand.ctx_end - cand.ctx_start)
+                    raw = client.complete_json(SYSTEM, user_message(cand.package, examples, language), SCHEMA)
+                    verdict = normalize(raw, cand.ctx_end - cand.ctx_start, language)
                     break
                 except (ValueError, TypeError) as exc:
                     log.info("classify %s: unusable answer (%s), attempt %d", cand.id, exc, attempt + 1)
@@ -133,7 +142,8 @@ def run_classify(
         if save_partial:
             save_partial(payload)
 
-    verdicts, failures = classify(candidates, client, examples, cached, cancel, on_progress, keep)
+    verdicts, failures = classify(candidates, client, examples, cached, cancel, on_progress, keep,
+                                  transcript.get("language"))
     payload.update(verdicts=verdicts, failures=failures)
     return payload
 

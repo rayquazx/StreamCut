@@ -156,3 +156,13 @@ def test_pipeline_with_a_fake_ai_makes_llm_moments(projects_dir, monkeypatch, tm
         task2 = c.post(f"/projects/{pid}/analysis", json={}).json()
         assert wait_task(ws, task2["id"])[-1]["status"] == "done"
         assert ai.calls == calls
+
+
+def test_answer_language_is_named_and_foreign_script_dropped():
+    from streamcut_engine.detect.prompt import user_message
+
+    assert user_message({"a": 1}, None, "ru").endswith("Write reasoning and hook_title in Russian only.")
+    assert "Write reasoning" not in user_message({"a": 1}, None, None)
+    v = normalize({"category": "funny", "hook_title": "愤怒吐槽", "reasoning": "笑声"}, 60, "ru")
+    assert v["hook_title"] == "" and v["reasoning"] == ""  # the title falls back to a transcript phrase
+    assert normalize({"category": "funny", "hook_title": "Ну ты даёшь"}, 60, "ru")["hook_title"] == "Ну ты даёшь"
