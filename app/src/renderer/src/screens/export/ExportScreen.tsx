@@ -133,6 +133,12 @@ function JobRow({ job, running }: { job: ExportJob; running: boolean }) {
         <div className="flex items-center gap-2 text-xs">
           <Badge tone={TONE[job.status]}>{t(`export.status.${job.status}`)}</Badge>
           {job.encoder && <span className="num text-subtle">{job.encoder}</span>}
+          {job.status === 'done' && job.seconds != null && (
+            <span className="num text-subtle" data-testid="job-speed">
+              {k('took', { time: formatDuration(job.seconds) })}
+              {job.speed ? ` · ×${job.speed.toFixed(1)}` : ''}
+            </span>
+          )}
           {job.status === 'running' && job.eta_s != null && <span className="num text-subtle">~{formatDuration(job.eta_s)}</span>}
           {job.too_long && <span className="flex items-center gap-1 text-warning" title={k('tooLong')}><CircleAlert className="size-3.5" aria-hidden />{k('tooLong')}</span>}
           {job.fell_back && <span className="text-warning" title={k('fellBack')}>{k('fellBack')}</span>}

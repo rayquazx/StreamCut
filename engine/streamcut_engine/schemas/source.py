@@ -136,6 +136,24 @@ class AnalysisState(str, Enum):
 class WhisperModelName(str, Enum):
     small = "small"
     medium = "medium"
+    turbo = "turbo"
+
+
+class StepPerf(BaseModel):
+    seconds: float
+    device: str | None = Field(default=None, description="cuda / cpu / llm model name")
+    rtf: float | None = Field(default=None, description="Media seconds per wall second (x realtime)")
+
+
+class AnalysisPerf(BaseModel):
+    """Performance of the last analysis run (only the steps that actually ran)."""
+
+    media_s: float
+    total_s: float
+    peak_rss_mb: float | None = Field(default=None, description="Peak memory of the engine process during the run")
+    model: str | None = None
+    batch_size: int | None = None
+    steps: dict[str, StepPerf] = Field(default_factory=dict)
 
 
 class ProjectAnalysis(BaseModel):
@@ -147,6 +165,7 @@ class ProjectAnalysis(BaseModel):
     finished_at: float | None = None
     error: ProjectError | None = None
     timings: dict[str, float] = Field(default_factory=dict, description="Seconds spent per step in the last run")
+    perf: AnalysisPerf | None = None
 
 
 class MomentCategory(str, Enum):
@@ -334,7 +353,7 @@ class ProjectTaskResponse(BaseModel):
 
 
 class ModelInfo(BaseModel):
-    id: str = Field(description="whisper-small | whisper-medium | yamnet | sentiment")
+    id: str = Field(description="whisper-small | whisper-medium | whisper-turbo | yamnet | sentiment")
     kind: str
     approx_bytes: int
     installed: bool

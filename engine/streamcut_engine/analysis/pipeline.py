@@ -16,14 +16,16 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from ..errors import EngineError
 from ..models import ensure_model, is_installed, model_path
 from ..projects import ProjectStore
+from ..resources.metrics import PeakRss
 from ..schemas import (
+    AnalysisPerf,
     AnalysisState,
     AnalysisStatus,
     AnalysisStep,
@@ -31,6 +33,7 @@ from ..schemas import (
     ProjectAnalysis,
     ProjectError,
     ProjectStatus,
+    StepPerf,
     TaskInfo,
     TaskTransfer,
     WhisperModelName,
@@ -103,6 +106,30 @@ def default_engines() -> AnalysisEngines:
         return [m for m in need if not is_installed(m)]
 
     return AnalysisEngines(transcriber, events, sentiment, required)
+
+
+@dataclass
+class _Perf:
+    """Collected while the job runs: wall time, device and speed of every step that ran."""
+
+    started: float = field(default_factory=time.monotonic)
+    media_s: float = 0.0
+    model: str | None = None
+    batch_size: int | None = None
+    timings: dict[str, float] = field(default_factory=dict)
+    devices: dict[str, str] = field(default_factory=dict)
+    rss: PeakRss | None = None
+
+    def result(self) -> AnalysisPerf | None:
+        peak = self.rss.stop() if self.rss is not None else None
+        if not self.timings:
+            return None
+        steps = {}
+        for name, sec in self.timings.items():
+            rtf = round(self.media_s / sec, 1) if sec > 0 and self.media_s and name != "models" else None
+            steps[name] = StepPerf(seconds=sec, device=self.devices.get(name, "cpu"), rtf=rtf)
+        return AnalysisPerf(media_s=round(self.media_s, 1), total_s=round(time.monotonic() - self.started, 1),
+                            peak_rss_mb=peak, model=self.model, batch_size=self.batch_size, steps=steps)
 
 
 class _Tracker:
@@ -182,7 +209,7 @@ class AnalysisService:
         """Downstream steps depend on the actual upstream result files (size + mtime)."""
         audio = self.store.resolve(p, p.paths.audio)
         chat = self.store.resolve(p, p.paths.chat)
-        tcfg = {k: v for k, v in cfg.get("transcribe", {}).items() if k not in ("device", "cpu_threads", "model")}
+        tcfg = {k: v for k, v in cfg.get("transcribe", {}).items() if k not in ("device", "cpu_threads", "model", "batch_size")}
         fps = {
             "transcribe": fingerprint(v=VERSIONS["transcribe"], cfg=tcfg, model=model, wav=file_sig(audio)),
             "audio": fingerprint(v=VERSIONS["audio"], cfg=cfg.get("audio", {}), wav=file_sig(audio)),
@@ -258,30 +285,30 @@ class AnalysisService:
 
     def _job(self, project_id: str, model: str, reclassify: bool = False):
         async def job(progress: ProgressFn) -> None:
-            timings: dict[str, float] = {}
+            perf = _Perf(model=model, rss=PeakRss())
             try:
-                language = await self._run(project_id, model, progress, timings, reclassify)
+                language = await self._run(project_id, model, progress, perf, reclassify)
             except asyncio.CancelledError:
-                self._update(project_id, lambda a: _finish(a, AnalysisState.cancelled, timings))
+                self._update(project_id, lambda a: _finish(a, AnalysisState.cancelled, perf))
                 raise
             except EngineError as exc:
                 err = ProjectError(code=exc.code, message=exc.message)
-                self._update(project_id, lambda a: _finish(a, AnalysisState.failed, timings, err))
+                self._update(project_id, lambda a: _finish(a, AnalysisState.failed, perf, err))
                 raise
             except Exception as exc:
                 err = ProjectError(code="internal", message=str(exc) or exc.__class__.__name__)
-                self._update(project_id, lambda a: _finish(a, AnalysisState.failed, timings, err))
+                self._update(project_id, lambda a: _finish(a, AnalysisState.failed, perf, err))
                 raise
 
             def done(a: ProjectAnalysis) -> None:
-                _finish(a, AnalysisState.done, timings)
+                _finish(a, AnalysisState.done, perf)
                 a.language = language or a.language
 
             self._update(project_id, done)
 
         return job
 
-    async def _run(self, project_id: str, model: str, progress: ProgressFn, timings: dict[str, float],
+    async def _run(self, project_id: str, model: str, progress: ProgressFn, perf: _Perf,
                    reclassify: bool = False) -> str | None:
         p = self.store.load(project_id)
         folder = Path(p.dir)
@@ -305,7 +332,8 @@ class AnalysisService:
         downloads = engines.required_models(pending, model, cfg)
         plan = (["models"] if downloads else []) + pending
         tracker = _Tracker(ThreadProgress(progress), plan)
-        n_seconds = max(1, int(-(-wav.duration_s(wav_path) // 1)))
+        perf.media_s = wav.duration_s(wav_path)
+        n_seconds = max(1, int(-(-perf.media_s // 1)))
         language: str | None = None
         log.info("analysis %s: model=%s pending=%s downloads=%s", project_id, model, pending, downloads)
 
@@ -313,7 +341,7 @@ class AnalysisService:
             tracker.stage(step)
             started = time.monotonic()
             result = await run_in_thread(fn)
-            timings[step] = round(time.monotonic() - started, 1)
+            perf.timings[step] = round(time.monotonic() - started, 1)
             return result
 
         if downloads:
@@ -329,10 +357,12 @@ class AnalysisService:
         if "transcribe" in pending:
             def transcribe(cancel: threading.Event) -> None:
                 engine = engines.transcriber(model, cfg.get("transcribe", {}))
+                perf.devices["transcribe"] = getattr(engine, "device", "cpu")
                 result = run_transcription(
                     wav_path, cache.dir, engine, cfg.get("transcribe", {}), fp("transcribe"), cancel,
                     lambda frac, eta: tracker.update(frac, eta),
                 )
+                perf.batch_size = getattr(engine, "batch_size", None)  # after: halved on out-of-memory
                 cache.save("transcribe", fp("transcribe"), {"model": model, **result})
                 (cache.dir / PARTIAL_FILE).unlink(missing_ok=True)
 
@@ -385,6 +415,7 @@ class AnalysisService:
                     lambda partial: cache.save("classify", "partial", partial),
                 )
                 cache.save("classify", key, data)
+                perf.devices["classify"] = f"llm:{client.model}" if client is not None else "rules"
                 if data.get("failures"):
                     log.warning("analysis %s: %d of %d candidates fell back to the rules",
                                 project_id, data["failures"], len(data.get("candidates", [])))
@@ -406,10 +437,14 @@ class AnalysisService:
         return language
 
 
-def _finish(a: ProjectAnalysis, status: AnalysisState, timings: dict[str, float], error: ProjectError | None = None) -> None:
+def _finish(a: ProjectAnalysis, status: AnalysisState, perf: _Perf, error: ProjectError | None = None) -> None:
     a.status = status
     a.task_id = None
     a.finished_at = time.time()
     a.error = error
-    if timings:
-        a.timings = timings
+    result = perf.result()
+    if perf.timings:
+        a.timings = perf.timings
+    if result is not None:
+        a.perf = result
+        log.info("analysis perf: %s", result.model_dump_json())

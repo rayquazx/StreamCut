@@ -238,3 +238,44 @@ export function LlmCard() {
     </Card>
   )
 }
+
+/** Hint on the analysis card: an NVIDIA GPU is there but its CUDA libraries are not, offer the download. */
+export function GpuBoostHint() {
+  const { t, i18n } = useTranslation()
+  const client = useEngineStore((s) => s.client)
+  const device = useSettingsStore((s) => s.view?.settings.ai_device)
+  const [status, setStatus] = useState<AiDeviceStatus | null>(null)
+  const [taskId, setTaskId] = useState<string | null>(null)
+  const task = useEngineStore((s) => (taskId ? s.tasks[taskId] : undefined))
+
+  useEffect(() => {
+    if (client) void client.getAiDevice().then(setStatus, (err) => notifyError(err, 'analysis.aiDevice', { silent: true }))
+  }, [client, task?.status])
+
+  if (!status || !status.supported || status.cuda_devices === 0 || device === 'cpu') return null
+  if (status.runtime_installed) {
+    return task?.status === 'done' ? (
+      <p className="flex items-center gap-1.5 text-xs text-success" data-testid="gpu-boost-done">
+        <CircleCheck className="size-3.5" aria-hidden />{t('moments.gpuBoost.done')}
+      </p>
+    ) : null
+  }
+  const downloading = task ? isActive(task) : false
+  return (
+    <div className="flex flex-col gap-2 rounded-xl bg-surface-2 px-3 py-2.5" data-testid="gpu-boost">
+      <span className="text-sm">{t('moments.gpuBoost.text', { size: formatBytes(status.runtime_bytes, i18n.language) })}</span>
+      {downloading && task ? (
+        <ProgressBar value={task.progress} />
+      ) : (
+        <Button size="sm" className="self-start" onClick={() => {
+          void client?.downloadModel('cuda-runtime').then((x) => setTaskId(x.id), (err) => notifyError(err, 'settings.cudaDownload'))
+        }}>
+          <Download className="size-3.5" aria-hidden />{t('moments.gpuBoost.download')}
+        </Button>
+      )}
+      {task?.status === 'failed' && (
+        <span className="text-xs text-danger">{errorText(t, { code: task.error_code ?? 'unknown' }, i18n.language)}</span>
+      )}
+    </div>
+  )
+}

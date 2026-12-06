@@ -102,6 +102,8 @@ describe('MomentsScreen', () => {
       client: {
         updateMoment, startAnalysis, updateStreamerProfile, momentThumbUrl: () => 'http://x/thumb', cancelTask: vi.fn(),
         getStreamerProfile: vi.fn(async () => PROFILE),
+        getAiDevice: vi.fn(async () => ({ supported: true, cuda_devices: 0, runtime_installed: false, runtime_bytes: 553162896 })),
+        downloadModel: vi.fn(async () => ({ id: 'dl-1' })),
         addManualMoment, exportLabels, mergeMoments,
         getTracks: vi.fn(async (_p: string, start: number, end: number) => ({ start, end, wave_per_s: 50, waveform: [], chat: null, words: [] })),
       } as unknown as EngineClient,
@@ -334,6 +336,26 @@ describe('MomentsScreen', () => {
     render(<MomentsScreen />)
     expect(screen.getAllByRole('button', { name: /Найти моменты/ }).length).toBeGreaterThan(0)
     expect(screen.getByText('Оценка — эвристика, не приговор. Проверьте хук в первых секундах.')).toBeTruthy()
+  })
+
+  it('offers the CUDA download on the analysis card when an NVIDIA GPU has no runtime yet', async () => {
+    useMomentsStore.setState({ ready: false, moments: [] })
+    useProjectStore.setState({ current: { ...project, analysis: null } })
+    const client = useEngineStore.getState().client as unknown as Record<string, ReturnType<typeof vi.fn>>
+    client.getAiDevice.mockResolvedValue({ supported: true, cuda_devices: 1, runtime_installed: false, runtime_bytes: 553162896 })
+    render(<MomentsScreen />)
+    const hint = await screen.findByTestId('gpu-boost')
+    expect(hint.textContent).toContain('NVIDIA')
+    await act(async () => fireEvent.click(within(hint).getByRole('button', { name: /Ускорить анализ/ })))
+    expect(client.downloadModel).toHaveBeenCalledWith('cuda-runtime')
+  })
+
+  it('no CUDA hint without an NVIDIA GPU', async () => {
+    useMomentsStore.setState({ ready: false, moments: [] })
+    useProjectStore.setState({ current: { ...project, analysis: null } })
+    render(<MomentsScreen />)
+    await act(async () => {})
+    expect(screen.queryByTestId('gpu-boost')).toBeNull()
   })
 
   it('glues the active moment with the next one; the parts leave the selection', async () => {

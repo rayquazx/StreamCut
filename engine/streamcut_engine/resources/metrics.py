@@ -27,6 +27,34 @@ GPU_EVERY_S = 3.0
 PEAK_WINDOW_S = 300.0
 
 
+class PeakRss:
+    """Peak resident memory of this process while a job runs (sampled in a daemon thread)."""
+
+    def __init__(self, interval_s: float = 0.5) -> None:
+        self._proc = psutil.Process()
+        self._interval = interval_s
+        self._stop = threading.Event()
+        self.peak = self._rss()
+        self._thread = threading.Thread(target=self._loop, name="peak-rss", daemon=True)
+        self._thread.start()
+
+    def _rss(self) -> int:
+        try:
+            return self._proc.memory_info().rss
+        except psutil.Error:
+            return 0
+
+    def _loop(self) -> None:
+        while not self._stop.wait(self._interval):
+            self.peak = max(self.peak, self._rss())
+
+    def stop(self) -> float:
+        """Stops sampling, returns the peak in MB."""
+        self._stop.set()
+        self.peak = max(self.peak, self._rss())
+        return round(self.peak / 2**20, 1)
+
+
 def _nvidia_smi() -> GpuInfo | None:
     exe = shutil.which("nvidia-smi")
     if exe is None:

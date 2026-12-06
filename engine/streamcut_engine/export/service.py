@@ -143,6 +143,7 @@ class ExportService:
                 if self._done_file(o):
                     j.status, j.file, j.progress = "done", o["file"], 1.0
                     j.encoder, j.loudness_lufs = o.get("encoder"), o.get("loudness_lufs")
+                    j.seconds, j.speed = o.get("seconds"), o.get("speed")
                 elif o and o.get("status") in UNFINISHED:
                     interrupted = True  # written as queued/running, never finished: the app was closed
         return ExportState(project_id=project_id, settings=p.export, output_dir=str(self.output_dir(p)),
@@ -218,7 +219,8 @@ class ExportService:
             job = run.jobs[moment_id]
             if job.status in ("failed", "cancelled"):
                 run.jobs[moment_id] = job.model_copy(update={"status": "queued", "progress": 0.0, "error": None,
-                                                             "error_code": None, "eta_s": None, "fell_back": False})
+                                                             "error_code": None, "eta_s": None, "fell_back": False,
+                                                             "seconds": None, "speed": None})
                 run.pending.append(moment_id)
             return self.state(project_id)
         # no live batch: keep the finished clips' results, export just this one
@@ -307,7 +309,9 @@ class ExportService:
             if s.srt:
                 job.srt_file = self._write_srt(run.project_id, view, dst)
             job.status, job.progress, job.eta_s, job.file = "done", 1.0, None, str(dst)
-            log.info("exported %s -> %s (%s)", mid, dst, job.encoder)
+            job.seconds = round(time.monotonic() - run.started[mid], 1)
+            job.speed = round(job.duration / job.seconds, 2) if job.seconds > 0 else None
+            log.info("exported %s -> %s (%s, %.1fs, x%s)", mid, dst, job.encoder, job.seconds, job.speed)
         except asyncio.CancelledError:
             job.status, job.eta_s = "cancelled", None
         except EngineError as exc:

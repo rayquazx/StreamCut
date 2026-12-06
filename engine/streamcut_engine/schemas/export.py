@@ -49,6 +49,8 @@ class ExportJob(BaseModel):
     size_bytes: int | None = None
     encoder: str | None = Field(default=None, description="Encoder label, e.g. NVENC / CPU")
     fell_back: bool = Field(default=False, description="Hardware encoder failed, re-encoded on the CPU")
+    seconds: float | None = Field(default=None, description="Wall time spent on this clip (render + loudness)")
+    speed: float | None = Field(default=None, description="Output seconds per wall second (x realtime)")
     loudness_lufs: float | None = None
     error: str | None = None
     error_code: str | None = None

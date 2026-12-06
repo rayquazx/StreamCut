@@ -8,6 +8,7 @@ import { etaParts, formatBytes } from '../../lib/format'
 import { useEngineStore } from '../../store/engine'
 import { useMomentsStore } from '../../store/moments'
 import { useProjectStore } from '../../store/project'
+import { GpuBoostHint } from '../AiCards'
 import { useSettingsStore } from '../../store/settings'
 
 /** Running analysis: 4 steps with progress, ETA and cancel. */
@@ -98,6 +99,7 @@ export function AnalysisStart() {
         </div>
       )}
       <p className="text-xs text-subtle">{t('moments.analysis.modelNote', { model })}</p>
+      <GpuBoostHint />
       <Button variant="primary" size="lg" disabled={busy || !project} onClick={() => void startAnalysis(model)}>
         {stopped ? <RotateCw className="size-4" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
         {stopped ? t('moments.analysis.resume') : t('moments.analysis.start')}

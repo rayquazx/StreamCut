@@ -48,3 +48,6 @@ test/sandbox-out/
 
 # geometry check frames (engine/tests/geometry_lab.py)
 debug-screens/
+
+# benchmark results (npm run bench)
+bench-*.json

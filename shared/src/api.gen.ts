@@ -1570,6 +1570,29 @@ export interface components {
             supported: boolean;
         };
         /**
+         * AnalysisPerf
+         * @description Performance of the last analysis run (only the steps that actually ran).
+         */
+        AnalysisPerf: {
+            /** Batch Size */
+            batch_size?: number | null;
+            /** Media S */
+            media_s: number;
+            /** Model */
+            model?: string | null;
+            /**
+             * Peak Rss Mb
+             * @description Peak memory of the engine process during the run
+             */
+            peak_rss_mb?: number | null;
+            /** Steps */
+            steps?: {
+                [key: string]: components["schemas"]["StepPerf"];
+            };
+            /** Total S */
+            total_s: number;
+        };
+        /**
          * AnalysisState
          * @enum {string}
          */
@@ -1726,7 +1749,7 @@ export interface components {
              * @default small
              * @enum {string}
              */
-            whisper_model: "small" | "medium";
+            whisper_model: "small" | "medium" | "turbo";
         };
         /** AssetUpload */
         AssetUpload: {
@@ -2422,8 +2445,18 @@ export interface components {
              * @default 0
              */
             progress: number;
+            /**
+             * Seconds
+             * @description Wall time spent on this clip (render + loudness)
+             */
+            seconds?: number | null;
             /** Size Bytes */
             size_bytes?: number | null;
+            /**
+             * Speed
+             * @description Output seconds per wall second (x realtime)
+             */
+            speed?: number | null;
             /**
              * Srt File
              * @description Subtitles written next to the clip (.srt)
@@ -2855,7 +2888,7 @@ export interface components {
             approx_bytes: number;
             /**
              * Id
-             * @description whisper-small | whisper-medium | yamnet | sentiment
+             * @description whisper-small | whisper-medium | whisper-turbo | yamnet | sentiment
              */
             id: string;
             /** Installed */
@@ -3295,6 +3328,7 @@ export interface components {
             language?: string | null;
             /** @default small */
             model: components["schemas"]["WhisperModelName"];
+            perf?: components["schemas"]["AnalysisPerf"] | null;
             /** Started At */
             started_at?: number | null;
             status: components["schemas"]["AnalysisState"];
@@ -3602,6 +3636,21 @@ export interface components {
              * @description null = all selected clips in timeline order
              */
             moment_ids?: string[] | null;
+        };
+        /** StepPerf */
+        StepPerf: {
+            /**
+             * Device
+             * @description cuda / cpu / llm model name
+             */
+            device?: string | null;
+            /**
+             * Rtf
+             * @description Media seconds per wall second (x realtime)
+             */
+            rtf?: number | null;
+            /** Seconds */
+            seconds: number;
         };
         /** StreamerProfile */
         StreamerProfile: {
@@ -4125,7 +4174,7 @@ export interface components {
          * WhisperModelName
          * @enum {string}
          */
-        WhisperModelName: "small" | "medium";
+        WhisperModelName: "small" | "medium" | "turbo";
         /** WindowPoint */
         WindowPoint: {
             /**

@@ -8,6 +8,7 @@ import { AnalysisProgress, AnalysisStart } from './AnalysisPanel'
 import { MomentList } from './MomentList'
 import { MomentPreview } from './MomentPreview'
 import { LabelingPanel } from './LabelingPanel'
+import { PerfPanel } from './PerfPanel'
 import { ProfilePanel } from './ProfilePanel'
 import { SelectionPanel, WhyPanel } from './SidePanels'
 
@@ -36,6 +37,7 @@ export function MomentsScreen() {
               <SelectionPanel />
               <ProfilePanel />
               <LabelingPanel />
+              <PerfPanel />
             </div>
           </div>
         )}

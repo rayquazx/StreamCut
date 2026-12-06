@@ -97,6 +97,7 @@ def test_export_batch_mp4_loudness_names_report(exp):
     s = wait_export(c, pid)
     files = [Path(j["file"]) for j in s["jobs"]]
     assert all(j["status"] == "done" and j["encoder"] == "CPU" for j in s["jobs"])
+    assert all(j["seconds"] > 0 and j["speed"] > 0 for j in s["jobs"])
     assert [f.name[:3] for f in files] == ["01_", "02_"] and all(f.suffix == ".mp4" and f.is_file() for f in files)
     assert not list(files[0].parent.glob("*.part*"))  # atomic: no leftovers
     info = probe(files[0])

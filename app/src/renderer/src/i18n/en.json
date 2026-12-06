@@ -222,7 +222,7 @@
       },
       "model": {
         "title": "Speech recognition",
-        "description": "Whisper model for transcription. Runs locally on the CPU.",
+        "description": "Whisper model for transcription. Runs locally: on an NVIDIA GPU if there is one, otherwise on the CPU.",
         "small": {
           "label": "Small — fast",
           "hint": "Recommended. Good for RU/EN."
@@ -230,6 +230,10 @@
         "medium": {
           "label": "Medium — more accurate",
           "hint": "2–3 times slower, better with noisy speech."
+        },
+        "turbo": {
+          "label": "Large v3 Turbo — best quality",
+          "hint": "For an NVIDIA GPU: almost as fast as Small, more accurate than Medium. Very slow on the CPU."
         },
         "installed": "installed",
         "notInstalled": "not downloaded",
@@ -479,6 +483,23 @@
       "end": "Clip end",
       "playhead": "Playback position",
       "trimHint": "Drag the handles to trim the start and end. Found automatically: {{len}}."
+    },
+    "gpuBoost": {
+      "text": "An NVIDIA GPU is available — speech recognition will run several times faster. The CUDA libraries need a one-time download ({{size}}).",
+      "download": "Speed up analysis",
+      "done": "Done: analysis will run on the GPU."
+    },
+    "perf": {
+      "title": "Analysis stats",
+      "summary": "{{media}} of video processed in {{total}}, model {{model}}",
+      "batch": "batch {{n}}",
+      "ram": "peak memory {{mb}} MB",
+      "step": "Step",
+      "time": "Time",
+      "device": "Device",
+      "speed": "Vs realtime",
+      "seconds": "{{s}} s",
+      "rules": "rules"
     },
     "profile": {
       "title": "Streamer profile",
@@ -887,6 +908,7 @@
       "cancel": "Cancel",
       "retry": "Retry",
       "show": "Show in Explorer",
+      "took": "in {{time}}",
       "fellBack": "The GPU failed — re-encoded on the CPU",
       "loudness": "source loudness {{lufs}} LUFS",
       "tooLong": "Longer than the platform allows",

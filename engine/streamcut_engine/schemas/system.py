@@ -15,7 +15,7 @@ class AppSettings(BaseModel):
 
     language: Literal["ru", "en"] = "ru"
     speech_language: Literal["auto", "ru", "en"] = Field(default="auto", description="Speech / subtitle language; auto = detect")
-    whisper_model: Literal["small", "medium"] = "small"
+    whisper_model: Literal["small", "medium", "turbo"] = "small"
     projects_dir: str | None = Field(default=None, description="null = ~/Videos/StreamCut/проекты (macOS: ~/Movies)")
     cache_dir: str | None = Field(default=None, description="Previews / proxies / thumbnails; null = inside each project")
     export_dir: str | None = Field(default=None, description="null = ~/Videos/StreamCut/клипы")

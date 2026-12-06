@@ -7,7 +7,7 @@ import { formatBytes } from '../lib/format'
 import { isActive, useEngineStore } from '../store/engine'
 import { useSettingsStore } from '../store/settings'
 
-const OPTIONS: WhisperModelName[] = ['small', 'medium']
+const OPTIONS: WhisperModelName[] = ['small', 'medium', 'turbo']
 
 /** Whisper model choice + optional pre-download of the larger model. */
 export function ModelCard({ bare = false }: { bare?: boolean }) {
@@ -43,7 +43,7 @@ export function ModelCard({ bare = false }: { bare?: boolean }) {
               aria-checked={whisperModel === name}
               onClick={() => {
                 setWhisperModel(name)
-                // medium is fetched on first choice, no restart needed
+                // medium / turbo are fetched on first choice, no restart needed
                 const m = info(name)
                 if (m && !m.installed && !downloading) void client?.downloadModel(m.id).then((t_) => setTaskId(t_.id))
               }}

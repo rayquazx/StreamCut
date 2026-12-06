@@ -61,6 +61,66 @@
         "title": "AiDeviceStatus",
         "type": "object"
       },
+      "AnalysisPerf": {
+        "description": "Performance of the last analysis run (only the steps that actually ran).",
+        "properties": {
+          "batch_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Size"
+          },
+          "media_s": {
+            "title": "Media S",
+            "type": "number"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "peak_rss_mb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Peak memory of the engine process during the run",
+            "title": "Peak Rss Mb"
+          },
+          "steps": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StepPerf"
+            },
+            "title": "Steps",
+            "type": "object"
+          },
+          "total_s": {
+            "title": "Total S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "media_s",
+          "total_s"
+        ],
+        "title": "AnalysisPerf",
+        "type": "object"
+      },
       "AnalysisState": {
         "enum": [
           "running",
@@ -355,7 +415,8 @@
             "default": "small",
             "enum": [
               "small",
-              "medium"
+              "medium",
+              "turbo"
             ],
             "title": "Whisper Model",
             "type": "string"
@@ -1834,6 +1895,18 @@
             "title": "Progress",
             "type": "number"
           },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wall time spent on this clip (render + loudness)",
+            "title": "Seconds"
+          },
           "size_bytes": {
             "anyOf": [
               {
@@ -1844,6 +1917,18 @@
               }
             ],
             "title": "Size Bytes"
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Output seconds per wall second (x realtime)",
+            "title": "Speed"
           },
           "srt_file": {
             "anyOf": [
@@ -2733,7 +2818,7 @@
             "type": "integer"
           },
           "id": {
-            "description": "whisper-small | whisper-medium | yamnet | sentiment",
+            "description": "whisper-small | whisper-medium | whisper-turbo | yamnet | sentiment",
             "title": "Id",
             "type": "string"
           },
@@ -3630,6 +3715,16 @@
             "$ref": "#/components/schemas/WhisperModelName",
             "default": "small"
           },
+          "perf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisPerf"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "started_at": {
             "anyOf": [
               {
@@ -4441,6 +4536,43 @@
           }
         },
         "title": "StartExportRequest",
+        "type": "object"
+      },
+      "StepPerf": {
+        "properties": {
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "cuda / cpu / llm model name",
+            "title": "Device"
+          },
+          "rtf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Media seconds per wall second (x realtime)",
+            "title": "Rtf"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "seconds"
+        ],
+        "title": "StepPerf",
         "type": "object"
       },
       "StreamerProfile": {
@@ -5555,7 +5687,8 @@
       "WhisperModelName": {
         "enum": [
           "small",
-          "medium"
+          "medium",
+          "turbo"
         ],
         "title": "WhisperModelName",
         "type": "string"

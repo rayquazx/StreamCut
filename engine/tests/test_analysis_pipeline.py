@@ -90,6 +90,13 @@ def test_full_analysis_then_cached(projects_dir, cfg_dir):
         assert status["analysis"]["status"] == "done"
         assert status["analysis"]["language"] == "ru"
         assert set(status["analysis"]["timings"]) >= {"transcribe", "audio", "text", "chat", "timeline"}
+        perf = status["analysis"]["perf"]
+        assert perf["media_s"] == pytest.approx(62, abs=0.5) and perf["total_s"] > 0
+        assert perf["peak_rss_mb"] > 10 and perf["model"] == "small"
+        assert set(perf["steps"]) >= {"transcribe", "audio", "text", "chat", "timeline", "scoring"}
+        assert perf["steps"]["transcribe"]["device"] == "cpu"
+        assert perf["steps"]["classify"]["device"] == "rules"
+        assert all(s["rtf"] is None or s["rtf"] > 0 for s in perf["steps"].values())
 
         folder = projects_dir / pid / "analysis"
         timeline = json.loads((folder / "timeline.json").read_text(encoding="utf-8"))

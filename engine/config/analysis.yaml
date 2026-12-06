@@ -5,6 +5,7 @@ transcribe:
   model: small            # small | medium
   device: cpu             # fallback only: Settings -> "GPU for analysis" (ai_device) wins; cuBLAS is downloaded there
   compute_type: int8      # int8 on CPU; float16 is used automatically on CUDA
+  batch_size: auto        # CUDA only: windows decoded at once (auto = by video memory, 0 = off); not in the cache key
   cpu_threads: 8
   chunk_s: 600            # long streams are transcribed in ~10 min chunks (resumable)
   chunk_search_s: 20      # cut each chunk at the quietest point of its last N seconds

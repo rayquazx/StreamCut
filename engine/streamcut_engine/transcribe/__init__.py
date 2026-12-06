@@ -45,13 +45,39 @@ class Transcriber(Protocol):
         ...
 
 
+def auto_batch_size(model_dir: Path, vram_bytes: int | None) -> int:
+    """Batch for the GPU pipeline by video memory: float16 small ~1 GB + ~0.25 GB per item,
+    medium/turbo ~2-3 GB + ~0.5 GB per item. 12 GB -> 16 (small) / 8 (medium, turbo)."""
+    gb = (vram_bytes or 0) / 2**30
+    big = not model_dir.name.endswith("small")
+    for need, small_bs, big_bs in ((11, 16, 8), (7, 8, 4), (5, 4, 2)):
+        if gb >= need:
+            return big_bs if big else small_bs
+    return 2 if big else 4 if gb else 8  # unknown memory (no nvidia-smi): a safe middle
+
+
+def _gpu_memory() -> int | None:
+    from ..resources.metrics import _nvidia_smi
+
+    info = _nvidia_smi()
+    return info.mem_total_bytes if info else None
+
+
+def _is_oom(exc: BaseException) -> bool:
+    text = str(exc).lower()
+    return "out of memory" in text or "cublas_status_alloc_failed" in text
+
+
 class WhisperTranscriber:
-    """faster-whisper (CTranslate2). CPU int8 by default; CUDA float16 when asked and available."""
+    """faster-whisper (CTranslate2). CPU int8, sequential; on CUDA float16 through the batched
+    pipeline (several 30 s windows decoded at once), batch halved on out-of-memory."""
 
     def __init__(self, model_dir: Path, cfg: dict[str, Any]) -> None:
         from faster_whisper import WhisperModel
 
         self.cfg = cfg
+        self.batched = None
+        self.batch_size: int | None = None
         from ..models import cuda
 
         device = cfg.get("device", "cpu")  # Settings -> ai_device (analysis.yaml is the fallback)
@@ -62,7 +88,13 @@ class WhisperTranscriber:
                 self.model = WhisperModel(str(model_dir), device="cuda", compute_type="float16")
                 self.device = "cuda"
                 cuda.last_used.update(device="cuda", error=None)
-                log.info("whisper on CUDA")
+                bs = cfg.get("batch_size", "auto")
+                if bs != 0 and bs != "off":
+                    from faster_whisper import BatchedInferencePipeline
+
+                    self.batched = BatchedInferencePipeline(model=self.model)
+                    self.batch_size = auto_batch_size(model_dir, _gpu_memory()) if bs == "auto" else int(bs)
+                log.info("whisper on CUDA, batch %s", self.batch_size or "off")
                 return
             except Exception as exc:  # noqa: BLE001 - missing CUDA libs / unsupported GPU
                 error = str(exc)[:300]
@@ -82,9 +114,8 @@ class WhisperTranscriber:
             return languages[0], 0.0
         return max(allowed, key=lambda x: x[1])
 
-    def _run(self, audio, language, cancel, on_progress, vad: bool) -> list[Segment]:
-        segments, _ = self.model.transcribe(
-            audio,
+    def _segments(self, audio, language, vad: bool):
+        common = dict(
             language=language,
             word_timestamps=True,
             vad_filter=vad,
@@ -92,6 +123,25 @@ class WhisperTranscriber:
             beam_size=int(self.cfg.get("beam_size", 1)),
             condition_on_previous_text=False,  # avoids repetition loops on long streams
         )
+        if self.batched is None:
+            return self.model.transcribe(audio, **common)[0]
+        # without VAD the batched pipeline needs the windows itself: fixed 30 s pieces
+        clips = None if vad else fixed_windows(len(audio) / wav.SAMPLE_RATE)
+        return self.batched.transcribe(audio, batch_size=self.batch_size, clip_timestamps=clips, **common)[0]
+
+    def _run(self, audio, language, cancel, on_progress, vad: bool) -> list[Segment]:
+        while True:
+            try:
+                return self._collect(self._segments(audio, language, vad), cancel, on_progress, vad)
+            except Cancelled:
+                raise
+            except Exception as exc:  # noqa: BLE001 - only out-of-memory is retried
+                if self.batched is None or not _is_oom(exc) or (self.batch_size or 1) <= 1:
+                    raise
+                self.batch_size = max(1, (self.batch_size or 2) // 2)
+                log.warning("whisper out of GPU memory, retrying the chunk with batch %d", self.batch_size)
+
+    def _collect(self, segments, cancel, on_progress, vad: bool) -> list[Segment]:
         max_no_speech = float(self.cfg.get("max_no_speech_prob", 0.6))
         drop = {normalize_phrase(x) for x in self.cfg.get("drop_phrases", [])}
         out: list[Segment] = []
@@ -123,6 +173,15 @@ class WhisperTranscriber:
             log.info("VAD kept %.0fs of speech in %.0fs of active audio - retrying without VAD", speech, active)
             out = self._run(audio, language, cancel, on_progress, vad=False)
         return out
+
+
+def fixed_windows(duration: float, size: float = 30.0) -> list[dict[str, float]]:
+    """[{start, end}] seconds covering the audio in windows of at most `size` (the batched pipeline's limit)."""
+    out, t = [], 0.0
+    while t < duration - 0.05:
+        out.append({"start": round(t, 3), "end": round(min(duration, t + size), 3)})
+        t += size
+    return out
 
 
 def normalize_phrase(text: str) -> str:
