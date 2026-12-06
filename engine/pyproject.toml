@@ -36,8 +36,9 @@ include = ["streamcut_engine*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Network tests (real yt-dlp / Twitch calls) are opt-in: npm run test:engine -- -m network
-addopts = "-m 'not network and not model'"
+addopts = "-m 'not network and not model and not slow'"
 markers = [
     "network: needs internet access (deselected by default)",
     "model: downloads/uses real ML models (deselected by default)",
+    "slow: long synthetic runs, e.g. a 6 h VOD (deselected by default)",
 ]

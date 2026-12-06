@@ -30,7 +30,9 @@ def duration_s(path: Path) -> float:
 
 
 def _to_float(raw: bytes) -> np.ndarray:
-    return np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+    out = np.frombuffer(raw, dtype="<i2").astype(np.float32)
+    out *= 1.0 / 32768.0  # in place: a 10-minute chunk is 38 MB as float32, no second copy
+    return out
 
 
 def iter_blocks(path: Path, block_s: float = 30.0) -> Iterator[tuple[int, np.ndarray]]:

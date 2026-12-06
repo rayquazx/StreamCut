@@ -276,6 +276,7 @@ def run_transcription(
     if header is None:
         probe = wav.read_range(wav_path, 0, min(total, chunk_s))
         language, prob = transcriber.detect_language(probe, languages)
+        del probe  # a whole chunk of samples: do not keep it for the rest of the run
         header = {"fingerprint": fingerprint, "language": language, "language_probability": round(prob, 3)}
         partial.write_text(json.dumps(header) + "\n", encoding="utf-8")
         log.info("language: %s (%.2f)", language, prob)
@@ -303,6 +304,7 @@ def run_transcription(
         base = pos
         language = _chunk_language(transcriber, audio, languages, chunks, header, cfg) if pos > 0 else header["language"]
         segments = transcriber.transcribe(audio, language, cancel, lambda t: report(base + t))
+        del audio  # free it before the next chunk is read, or two chunks are alive at the peak
         chunk = {"start": round(pos, 2), "end": round(end, 2), "language": language, "segments": _shift(segments, pos)}
         with partial.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(chunk, ensure_ascii=False) + "\n")
