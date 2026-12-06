@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Cue } from '@streamcut/shared'
-import { addCut, keptSegments, mergeCues, outDuration, pieces, retimeWords, setCueText, splitCue, toggleAccent, toOut, toSrc } from './editor'
+import { addCut, keptSegments, mergeCues, outDuration, pieces, retimeWords, setCueText, snapToWord, splitCue, toggleAccent, toOut, toSrc } from './editor'
 
 const cue: Cue = {
   id: 'c', start: 10, end: 12,
@@ -58,5 +58,19 @@ describe('phrase editing', () => {
     expect(t.words.map((w) => w.accent)).toEqual([true, false, false])
     expect(toggleAccent(t, 0).words.every((w) => !w.accent)).toBe(true)
     expect(setCueText(cue, '').words).toEqual([])
+  })
+})
+
+describe('snapToWord', () => {
+  const words = [{ start: 10, end: 10.4 }, { start: 10.5, end: 10.8 }, { start: 12, end: 12.6 }]
+  it('never leaves a bound inside a word', () => {
+    expect(snapToWord(10.2, words, 'start')).toBe(10)
+    expect(snapToWord(10.2, words, 'end')).toBe(10.4)
+  })
+  it('sticks to a nearby boundary of the right kind and leaves far ones alone', () => {
+    expect(snapToWord(11.85, words, 'start')).toBe(12)
+    expect(snapToWord(10.95, words, 'end')).toBe(10.8)
+    expect(snapToWord(11.4, words, 'start')).toBe(11.4)
+    expect(snapToWord(11.4, [], 'end')).toBe(11.4)
   })
 })

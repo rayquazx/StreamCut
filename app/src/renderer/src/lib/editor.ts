@@ -187,3 +187,27 @@ export function clamp(v: number, lo: number, hi: number): number {
 function round(v: number): number {
   return Math.round(v * 1000) / 1000
 }
+
+/** How close (seconds) a dragged trim handle must come to a word boundary to stick to it. */
+export const SNAP_S = 0.25
+
+/**
+ * Snap a clip start/end to a word boundary: never inside a word (inside -> that word's
+ * start for the clip start, its end for the clip end), and near a boundary -> onto it.
+ * `words` are sorted source-time ranges.
+ */
+export function snapToWord(t: number, words: TimeRange[], side: 'start' | 'end', threshold = SNAP_S): number {
+  let best = t
+  let bestD = threshold
+  for (const w of words) {
+    if (w.start > t + threshold) break
+    if (t > w.start && t < w.end) return side === 'start' ? w.start : w.end
+    const edge = side === 'start' ? w.start : w.end
+    const d = Math.abs(edge - t)
+    if (d <= bestD) {
+      best = edge
+      bestD = d
+    }
+  }
+  return best
+}

@@ -49,6 +49,7 @@ from ..schemas import (
     WsSystem,
     ClipEditPut,
     ClipEditView,
+    ClipTracks,
     FontInfo,
     SubtitleStyle,
     AssetUpload,
@@ -491,6 +492,13 @@ async def get_font(name: str) -> FileResponse:
 @router.get("/projects/{project_id}/clips/{moment_id}/edit", response_model=ClipEditView, operation_id="getClipEdit")
 async def get_clip_edit(project_id: str, moment_id: str, request: Request) -> ClipEditView:
     return await _editor(request).view(project_id, moment_id)
+
+
+@router.get("/projects/{project_id}/tracks", response_model=ClipTracks, operation_id="getTracks")
+async def get_tracks(project_id: str, request: Request, start: float = Query(ge=0),
+                     end: float = Query(gt=0)) -> ClipTracks:
+    """Editor timeline tracks for a source range: waveform, chat activity, word boundaries (max 15 min)."""
+    return await _editor(request).tracks(project_id, start, end)
 
 
 @router.put("/projects/{project_id}/clips/{moment_id}/edit", response_model=ClipEditView, operation_id="putClipEdit")

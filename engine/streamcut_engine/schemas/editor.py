@@ -32,6 +32,17 @@ class TimeRange(BaseModel):
     end: float
 
 
+class ClipTracks(BaseModel):
+    """Editor timeline tracks for a source range (seconds of the source video)."""
+
+    start: float
+    end: float
+    wave_per_s: int = Field(description="Waveform buckets per second")
+    waveform: list[float] = Field(description="Peak level per bucket, 0..1 (loudest in the range = 1)")
+    chat: list[float] | None = Field(description="Chat speed per second relative to the VOD's usual speed; null = no chat")
+    words: list[TimeRange] = Field(description="Transcribed word boundaries, for snapping the trim handles")
+
+
 class SubtitleStyle(BaseModel):
     id: str
     name: str

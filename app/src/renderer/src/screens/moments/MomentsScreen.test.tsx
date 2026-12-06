@@ -92,6 +92,7 @@ describe('MomentsScreen', () => {
         updateMoment, startAnalysis, updateStreamerProfile, momentThumbUrl: () => 'http://x/thumb', cancelTask: vi.fn(),
         getStreamerProfile: vi.fn(async () => PROFILE),
         addManualMoment, exportLabels,
+        getTracks: vi.fn(async (_p: string, start: number, end: number) => ({ start, end, wave_per_s: 50, waveform: [], chat: null, words: [] })),
       } as unknown as EngineClient,
     })
     useMomentsStore.setState({

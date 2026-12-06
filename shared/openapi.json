@@ -1064,6 +1064,65 @@
         "title": "ClipEditView",
         "type": "object"
       },
+      "ClipTracks": {
+        "description": "Editor timeline tracks for a source range (seconds of the source video).",
+        "properties": {
+          "chat": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chat speed per second relative to the VOD's usual speed; null = no chat",
+            "title": "Chat"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "wave_per_s": {
+            "description": "Waveform buckets per second",
+            "title": "Wave Per S",
+            "type": "integer"
+          },
+          "waveform": {
+            "description": "Peak level per bucket, 0..1 (loudest in the range = 1)",
+            "items": {
+              "type": "number"
+            },
+            "title": "Waveform",
+            "type": "array"
+          },
+          "words": {
+            "description": "Transcribed word boundaries, for snapping the trim handles",
+            "items": {
+              "$ref": "#/components/schemas/TimeRange"
+            },
+            "title": "Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "wave_per_s",
+          "waveform",
+          "chat",
+          "words"
+        ],
+        "title": "ClipTracks",
+        "type": "object"
+      },
       "CompositionNotice": {
         "properties": {
           "code": {
@@ -12621,6 +12680,142 @@
           }
         },
         "summary": "Retry Project"
+      }
+    },
+    "/projects/{project_id}/tracks": {
+      "get": {
+        "description": "Editor timeline tracks for a source range: waveform, chat activity, word boundaries (max 15 min).",
+        "operationId": "getTracks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Start",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "End",
+              "type": "number"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipTracks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Tracks"
       }
     },
     "/safezones": {

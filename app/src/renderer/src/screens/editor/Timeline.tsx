@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Scissors, Trash2, ZoomIn, ZoomOut } from 'lucide-react'
-import type { Cue } from '@streamcut/shared'
+import type { ClipTracks, Cue } from '@streamcut/shared'
 import { Button, Card, cn } from '../../components/ui'
-import { clamp, cueText, setCueBounds, toOut, toSrc } from '../../lib/editor'
+import { clamp, cueText, setCueBounds, snapToWord, toOut, toSrc } from '../../lib/editor'
+import { useClipTracks } from '../../hooks/useClipTracks'
 import { docSegments, piecesOf, useEditorStore } from '../../store/editor'
 import { timecode } from '../../lib/analysis'
 import { fmt } from './Player'
@@ -13,11 +14,11 @@ const PAD_S = 8
 const MIN_CLIP_S = 1
 
 /** Pointer drag reporting the horizontal shift in seconds. */
-function dragSeconds(e: ReactPointerEvent, pxPerSec: number, onMove: (ds: number) => void): void {
+function dragSeconds(e: ReactPointerEvent, pxPerSec: number, onMove: (ds: number, ev: PointerEvent) => void): void {
   e.preventDefault()
   e.stopPropagation()
   const sx = e.clientX
-  const move = (ev: PointerEvent) => onMove((ev.clientX - sx) / pxPerSec)
+  const move = (ev: PointerEvent) => onMove((ev.clientX - sx) / pxPerSec, ev)
   const up = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
@@ -49,16 +50,60 @@ function Track({ label, children, testId }: { label: string; children: ReactNode
   )
 }
 
+/** Waveform (bars) or chat heatmap (cells) of the visible window, drawn on a canvas. */
+function TrackCanvas({ tracks, kind, viewStart, span, width }: {
+  tracks: ClipTracks; kind: 'wave' | 'chat'; viewStart: number; span: number; width: number
+}) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const height = 44
+  useEffect(() => {
+    const ctx = ref.current?.getContext('2d')
+    if (!ctx) return
+    const dpr = window.devicePixelRatio || 1
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, width, height)
+    const pps = width / span
+    if (kind === 'wave') {
+      const per = tracks.wave_per_s
+      const step = Math.max(1, Math.floor(per / pps)) // several buckets per pixel when zoomed out
+      ctx.fillStyle = 'rgba(167, 139, 250, 0.75)'
+      const first = Math.max(0, Math.floor((viewStart - tracks.start) * per))
+      const last = Math.min(tracks.waveform.length, Math.ceil((viewStart + span - tracks.start) * per))
+      for (let i = first; i < last; i += step) {
+        let v = 0
+        for (let j = i; j < Math.min(i + step, last); j++) v = Math.max(v, tracks.waveform[j])
+        const x = (tracks.start + i / per - viewStart) * pps
+        const h = Math.max(1, v * (height - 8))
+        ctx.fillRect(x, (height - h) / 2, Math.max(1, (step / per) * pps - 0.5), h)
+      }
+    } else if (tracks.chat) {
+      const first = Math.max(0, Math.floor(viewStart - tracks.start))
+      const last = Math.min(tracks.chat.length, Math.ceil(viewStart + span - tracks.start))
+      for (let i = first; i < last; i++) {
+        const heat = clamp((tracks.chat[i] - 1) / 4, 0, 1) // usual speed = empty, x5 = full
+        if (heat <= 0) continue
+        ctx.fillStyle = `rgba(236, 72, 153, ${(0.15 + 0.85 * heat).toFixed(3)})`
+        const x = (tracks.start + i - viewStart) * pps
+        ctx.fillRect(x, 6, Math.max(1, pps - 0.5), height - 12)
+      }
+    }
+  }, [tracks, kind, viewStart, span, width])
+  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
+  return <canvas ref={ref} width={Math.round(width * dpr)} height={height * dpr} style={{ width, height }}
+    className="pointer-events-none absolute inset-0" data-testid={`canvas-${kind}`} />
+}
+
 export function Timeline({ seek }: { seek: (t: number) => void }) {
   const { t } = useTranslation()
-  const { view, doc, t: now, selection, select, apply, setCues, splitAtPlayhead, deleteSelection } = useEditorStore()
+  const { projectId, view, doc, t: now, selection, select, apply, setCues, splitAtPlayhead, deleteSelection } = useEditorStore()
   const [zoom, setZoom] = useState(1)
   const [ref, width] = useWidth()
+  const winStart = view && doc ? Math.max(0, Math.min(view.auto_start, doc.start) - PAD_S) : 0
+  const winEnd = view && doc ? Math.max(view.auto_end, doc.end) + PAD_S : 0
+  const tracks = useClipTracks(projectId, winStart, winEnd)
   if (!view || !doc) return null
 
   const segs = docSegments(doc)
-  const winStart = Math.max(0, Math.min(view.auto_start, doc.start) - PAD_S)
-  const winEnd = Math.max(view.auto_end, doc.end) + PAD_S
   const span = (winEnd - winStart) / zoom
   const trackW = Math.max(200, width - LABEL_W)
   const pps = trackW / span
@@ -78,9 +123,10 @@ export function Timeline({ seek }: { seek: (t: number) => void }) {
 
   const trimHandle = (side: 'start' | 'end') => (e: ReactPointerEvent) => {
     const base = side === 'start' ? doc.start : doc.end
-    dragSeconds(e, pps, (ds) =>
+    dragSeconds(e, pps, (ds, ev) =>
       apply((d) => {
-        const v = Math.round((base + ds) * 100) / 100
+        const raw = Math.round((base + ds) * 100) / 100
+        const v = ev.shiftKey || !tracks ? raw : snapToWord(raw, tracks.words, side)
         return side === 'start'
           ? { ...d, start: clamp(v, 0, d.end - MIN_CLIP_S) }
           : { ...d, end: Math.max(v, d.start + MIN_CLIP_S) }
@@ -158,8 +204,20 @@ export function Timeline({ seek }: { seek: (t: number) => void }) {
               <span className="num px-1">{fmt(b - a)}</span>
             </button>
           ))}
-          <div className={handle} style={{ left: x(doc.start) - 4 }} onPointerDown={trimHandle('start')} aria-label={t('editor.timeline.trimStart')} role="slider" aria-valuenow={doc.start} />
-          <div className={handle} style={{ left: x(doc.end) - 4 }} onPointerDown={trimHandle('end')} aria-label={t('editor.timeline.trimEnd')} role="slider" aria-valuenow={doc.end} />
+          <div className={handle} style={{ left: x(doc.start) - 4 }} onPointerDown={trimHandle('start')} title={t('editor.timeline.snapHint')} aria-label={t('editor.timeline.trimStart')} role="slider" aria-valuenow={doc.start} />
+          <div className={handle} style={{ left: x(doc.end) - 4 }} onPointerDown={trimHandle('end')} title={t('editor.timeline.snapHint')} aria-label={t('editor.timeline.trimEnd')} role="slider" aria-valuenow={doc.end} />
+        </Track>
+
+        <Track label={t('editor.timeline.audio')} testId="track-audio">
+          <div className="absolute inset-0" onPointerDown={onBgDown} />
+          {tracks && <TrackCanvas tracks={tracks} kind="wave" viewStart={viewStart} span={span} width={trackW} />}
+        </Track>
+
+        <Track label={t('editor.timeline.chat')} testId="track-chat">
+          <div className="absolute inset-0" onPointerDown={onBgDown} />
+          {tracks?.chat
+            ? <TrackCanvas tracks={tracks} kind="chat" viewStart={viewStart} span={span} width={trackW} />
+            : tracks && <span className="absolute inset-y-0 left-2 flex items-center text-[11px] text-subtle">{t('editor.timeline.noChat')}</span>}
         </Track>
 
         <Track label={t('editor.timeline.subtitles')} testId="track-subtitles">

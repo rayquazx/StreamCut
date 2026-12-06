@@ -22,6 +22,7 @@ from ..schemas import (
     ClipEdit,
     ClipEditPut,
     ClipEditView,
+    ClipTracks,
     CropPoint,
     Cue,
     MomentPatch,
@@ -37,6 +38,7 @@ from ..subtitles import styles as style_lib
 from ..subtitles.ass import build_ass
 from ..subtitles.timemap import TimeMap
 from ..tasks import TaskManager, ThreadProgress, run_in_thread
+from . import tracks
 
 log = logging.getLogger(__name__)
 
@@ -102,6 +104,7 @@ class EditorService:
         self.tasks = tasks
         self._lock = threading.Lock()
         self._transcripts: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+        self._timelines: dict[str, tuple[float, dict[str, Any], bool]] = {}
         self._jobs: dict[str, str] = {}  # proxy/render key -> task id
         self._audio: dict[str, bool] = {}
         composition.decorate = self.decorate
@@ -118,6 +121,40 @@ class EditorService:
         segments = json.loads(path.read_text(encoding="utf-8")).get("segments") or []
         self._transcripts[str(path)] = (mtime, segments)
         return segments
+
+    def _timeline(self, p: Project) -> tuple[dict[str, Any] | None, bool]:
+        """(timeline.json, has_chat), cached by mtime: a 6-hour VOD's timeline is several MB."""
+        folder = Path(p.dir) / "analysis"
+        path = folder / "timeline.json"
+        if not path.is_file():
+            return None, False
+        mtime = path.stat().st_mtime
+        cached = self._timelines.get(str(path))
+        if not cached or cached[0] != mtime:
+            chat = folder / "chat.json"
+            has_chat = chat.is_file() and bool(json.loads(chat.read_text(encoding="utf-8")).get("has_chat"))
+            cached = (mtime, json.loads(path.read_text(encoding="utf-8")), has_chat)
+            self._timelines = {str(path): cached}  # one project at a time is enough
+        return cached[1], cached[2]
+
+    def _tracks_sync(self, project_id: str, start: float, end: float) -> ClipTracks:
+        p = self.store.load(project_id)
+        start = max(0.0, start)
+        end = min(max(end, start + 0.1), start + tracks.MAX_SPAN_S)
+        wav_path = self.store.resolve(p, p.paths.audio)
+        if wav_path is None or not wav_path.is_file():
+            raise EngineError("file_not_found", "audio.wav is missing, re-run the source step", 404,
+                              params={"path": str(wav_path)})
+        timeline, has_chat = self._timeline(p)
+        return ClipTracks(
+            start=start, end=end, wave_per_s=tracks.WAVE_PER_S,
+            waveform=tracks.waveform(wav_path, start, end),
+            chat=tracks.chat_activity(timeline, has_chat, start, end),
+            words=[TimeRange(start=s, end=e) for s, e in tracks.word_bounds(self._transcript(p), start, end)],
+        )
+
+    async def tracks(self, project_id: str, start: float, end: float) -> ClipTracks:
+        return await run_in_thread(lambda cancel: self._tracks_sync(project_id, start, end))
 
     def _frame(self, p: Project) -> tuple[int, int]:
         f = self.composition.get_batch(p.id).format

@@ -40,12 +40,17 @@ const moment = (id: string, start: number) =>
 describe('EditorScreen', () => {
   let putEdit: ReturnType<typeof vi.fn>
   let getAss: ReturnType<typeof vi.fn>
+  let getTracks: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     putEdit = vi.fn(async (_p: string, _m: string, body: { edit: ClipEdit; start: number; end: number }) =>
       view(body.edit, { start: body.start, end: body.end }))
     getAss = vi.fn(async () => '[Script Info]')
+    getTracks = vi.fn(async (_p: string, start: number, end: number) => ({
+      start, end, wave_per_s: 50, waveform: Array.from({ length: Math.round((end - start) * 50) }, (_, i) => (i % 50) / 50),
+      chat: Array.from({ length: Math.ceil(end - start) }, () => 3), words: [{ start: 100.6, end: 101.3 }],
+    }))
     useProjectStore.setState({ current: makeProject({ status: 'ready' }) })
     useMomentsStore.setState({ moments: [moment('funny-100', 100)], load: vi.fn(async () => {}) } as never)
     useNavigation.setState({ screen: 'editor' })
@@ -58,6 +63,7 @@ describe('EditorScreen', () => {
         putClipComposition: vi.fn(async () => ({})),
         listSubtitleStyles: vi.fn(async () => [STYLE, { ...STYLE, id: 'karaoke', name: 'Караоке', animation: 'karaoke' }]),
         listFonts: vi.fn(async () => []),
+        getTracks,
         fontUrl: () => 'http://x/font.ttf',
         putClipEdit: putEdit,
         getClipSubtitles: getAss,
@@ -146,5 +152,27 @@ describe('EditorScreen', () => {
     expect(useEditorStore.getState().doc!.edit.cues![0].words.map((w) => w.accent)).toEqual([true, false])
     fireEvent.click(screen.getByRole('button', { name: 'Разбить после «Привет»' }))
     expect(useEditorStore.getState().doc!.edit.cues!.map((c) => c.words.length)).toEqual([1, 1, 1])
+  })
+
+  it('draws audio and chat tracks and snaps the clip start to a word boundary (Shift = free)', async () => {
+    await ready()
+    await waitFor(() => expect(getTracks).toHaveBeenCalled())
+    const [, from, to] = getTracks.mock.calls[0]
+    expect(from).toBeLessThanOrEqual(92) // the visible window (clip ± 8 s) plus a margin
+    expect(to).toBeGreaterThanOrEqual(128)
+    await waitFor(() => expect(screen.getByTestId('canvas-wave')).toBeTruthy())
+    expect(screen.getByTestId('canvas-chat')).toBeTruthy()
+
+    const handle = screen.getByRole('slider', { name: 'Начало клипа' })
+    const pps = (800 - 84) / 36 // default width, window 92..128 s
+    const dragTo = (seconds: number, shiftKey: boolean) => {
+      fireEvent.pointerDown(handle, { clientX: 0 })
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: seconds * pps, shiftKey }))
+      window.dispatchEvent(new MouseEvent('pointerup'))
+    }
+    dragTo(0.9, false) // 100.9 s is inside the word 100.6-101.3
+    await waitFor(() => expect(useEditorStore.getState().doc?.start).toBe(100.6))
+    dragTo(0.3, true)
+    await waitFor(() => expect(useEditorStore.getState().doc?.start).toBeCloseTo(100.9, 1))
   })
 })

@@ -103,3 +103,34 @@ def test_proxy_and_render_apply_cuts(comp, projects_dir):  # noqa: F811
             [find_tool("ffprobe"), "-v", "error", "-show_entries", "stream=width,height", "-of", "json", str(out)],
             capture_output=True, text=True, creationflags=NO_WINDOW).stdout)
         assert info["streams"][0] == {"width": 1080, "height": 1920}
+
+
+def test_tracks_waveform_chat_and_words(comp):  # noqa: F811
+    c, pid, _, _ = comp
+    tr = c.get(f"/projects/{pid}/tracks", params={"start": 50, "end": 70}).json()
+    assert tr["start"] == 50 and tr["end"] == 70 and tr["wave_per_s"] == 50
+    wave = tr["waveform"]
+    assert len(wave) == 1000 and max(wave) == 1.0
+    loudest = wave.index(1.0) / 50 + 50
+    assert 60 <= loudest <= 63, "the 0.9 tone at 60-63 s is the loudest part"
+    assert tr["chat"] is not None and len(tr["chat"]) == 20
+    assert max(tr["chat"][9:17]) > 2 * max(tr["chat"][:5] + [1.0]), "the KEKW burst at 59-67 s stands out"
+    assert tr["words"] and all(50 <= w["end"] and w["start"] <= 70 for w in tr["words"])
+    assert [w["start"] for w in tr["words"]] == sorted(w["start"] for w in tr["words"])
+    capped = c.get(f"/projects/{pid}/tracks", params={"start": 0, "end": 5000}).json()
+    assert capped["end"] == 900 and len(capped["waveform"]) == 900 * 50
+
+
+def test_waveform_of_silence_is_flat(tmp_path):
+    import wave as wavmod
+
+    import numpy as np
+
+    from streamcut_engine.editor.tracks import waveform
+
+    path = tmp_path / "s.wav"
+    with wavmod.open(str(path), "wb") as wf:
+        wf.setnchannels(1), wf.setsampwidth(2), wf.setframerate(16000)
+        wf.writeframes(np.zeros(16000 * 2, dtype="<i2").tobytes())
+    assert waveform(path, 0, 2) == [0.0] * 100
+    assert waveform(path, 5, 6) == [0.0] * 50, "past the end of the file: empty, not an error"

@@ -16,6 +16,7 @@ import {
   type ClipCompositionView,
   type ClipEditPut,
   type ClipEditView,
+  type ClipTracks,
   type AppSettings,
   type EncoderInfo,
   type ExportPreset,
@@ -120,6 +121,8 @@ export interface EngineClient {
   getSafeZones(): Promise<SafeZonesConfig>
   // stage 5: clip editor
   getClipEdit(id: string, momentId: string): Promise<ClipEditView>
+  /** Timeline tracks for a source range: waveform, chat activity, word boundaries. */
+  getTracks(id: string, start: number, end: number): Promise<ClipTracks>
   putClipEdit(id: string, momentId: string, body: ClipEditPut): Promise<ClipEditView>
   /** The exact ASS script the export burns in (output time, after cuts). */
   getClipSubtitles(id: string, momentId: string): Promise<string>
@@ -241,6 +244,7 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     assetUrl: (id, name) => `${baseUrl}${project(id)}/assets/${encodeURIComponent(name)}?token=${encodeURIComponent(token)}`,
     getSafeZones: () => request('GET', '/safezones'),
     getClipEdit: (id, mid) => request('GET', `${project(id)}/clips/${encodeURIComponent(mid)}/edit`),
+    getTracks: (id, start, end) => request('GET', `${project(id)}/tracks?start=${start.toFixed(2)}&end=${end.toFixed(2)}`),
     putClipEdit: (id, mid, body) => request('PUT', `${project(id)}/clips/${encodeURIComponent(mid)}/edit`, body),
     getClipSubtitles: (id, mid) => request('GET', `${project(id)}/clips/${encodeURIComponent(mid)}/subtitles.ass`, undefined, true),
     ensureClipProxy: (id, mid) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/proxy`),

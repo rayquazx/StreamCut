@@ -6,6 +6,8 @@ import { Button, Card, CardTitle } from '../../components/ui'
 import { timecode } from '../../lib/analysis'
 import { formatDuration } from '../../lib/format'
 import { watchVideo } from '../../lib/videoDiagnostics'
+import { snapToWord } from '../../lib/editor'
+import { useClipTracks } from '../../hooks/useClipTracks'
 import { duration, useMomentsStore } from '../../store/moments'
 import { useProjectStore } from '../../store/project'
 
@@ -39,6 +41,7 @@ export function MomentPreview({ moment }: { moment: Moment }) {
   const lo = Math.max(0, Math.min(moment.auto_start, draft[0]) - CONTEXT_S)
   const hi = Math.min(total, Math.max(moment.auto_end, draft[1]) + CONTEXT_S)
   // One mapping time <-> track width for handles, ticks and playhead
+  const tracks = useClipTracks(project?.id ?? null, lo, hi) // word boundaries for snapping
   const pct = (x: number) => `${((x - lo) / (hi - lo)) * 100}%`
   const timeAt = (clientX: number, track: DOMRect) => lo + ((clientX - track.left) / track.width) * (hi - lo)
   const scrubbing = useRef(false)
@@ -129,6 +132,7 @@ export function MomentPreview({ moment }: { moment: Moment }) {
       const move = (ev: PointerEvent) => {
         const x = timeAt(ev.clientX, track)
         value = Math.round(Math.min(hi, Math.max(lo, x)) * 10) / 10
+        if (tracks && !ev.shiftKey) value = snapToWord(value, tracks.words, which === 0 ? 'start' : 'end')
         setDraft((d) => (which === 0 ? [Math.min(value, d[1] - MIN_LEN), d[1]] : [d[0], Math.max(value, d[0] + MIN_LEN)]))
         if (video.current) video.current.currentTime = value
       }

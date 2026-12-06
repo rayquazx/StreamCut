@@ -731,7 +731,11 @@
       "bannerStart": "Banner appears",
       "bannerEnd": "Banner disappears",
       "noBanner": "No banner — add one in «Composition»",
-      "bounds": "{{start}} – {{end}} · result {{duration}}"
+      "bounds": "{{start}} – {{end}} · result {{duration}}",
+      "audio": "Audio",
+      "chat": "Chat",
+      "noChat": "No chat",
+      "snapHint": "Clip edges stick to word boundaries. Hold Shift to drag freely"
     },
     "style": {
       "title": "Subtitle style",

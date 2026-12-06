@@ -14,7 +14,7 @@ MAX_SPAN_S = 900.0  # one request never reads more than 15 minutes of audio
 
 
 def waveform(path: Path, start: float, end: float, per_s: int = WAVE_PER_S) -> list[float]:
-    """Peak |amplitude| per bucket, 0..1, scaled so the loudest bucket of the range is 1."""
+    """Peak |amplitude| per bucket, 0..1 (the loudest ~0.5 % of the range reach 1)."""
     samples = wav.read_range(path, start, end)
     n = max(1, int(round((end - start) * per_s)))
     if samples.size == 0:
@@ -22,9 +22,9 @@ def waveform(path: Path, start: float, end: float, per_s: int = WAVE_PER_S) -> l
     edges = np.linspace(0, samples.size, n + 1).astype(np.int64)
     peaks = np.array([np.abs(samples[a:b]).max() if b > a else 0.0 for a, b in zip(edges[:-1], edges[1:])],
                      dtype=np.float32)
-    top = float(peaks.max())
+    top = float(np.percentile(peaks, 99.5))  # one click or shout does not flatten the rest
     if top > 0:
-        peaks = np.sqrt(peaks / top)  # perceptual: quiet speech stays visible next to a shout
+        peaks = np.sqrt(np.minimum(peaks / top, 1.0))  # perceptual: quiet speech stays visible
     return [round(float(v), 3) for v in peaks]
 
 
@@ -44,10 +44,10 @@ def word_bounds(segments: list[dict[str, Any]] | None, start: float, end: float)
     """(start, end) of every transcribed word that overlaps the range, in time order."""
     out: list[tuple[float, float]] = []
     for seg in segments or []:
-        if seg.get("end", 0) < start or seg.get("start", 0) > end:
+        if seg.get("e", 0) < start or seg.get("s", 0) > end:
             continue
         for w in seg.get("words") or []:
-            s, e = float(w.get("start", 0)), float(w.get("end", 0))
+            s, e = float(w.get("s", 0)), float(w.get("e", 0))
             if e >= start and s <= end:
                 out.append((round(s, 3), round(e, 3)))
     out.sort()

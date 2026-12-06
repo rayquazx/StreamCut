@@ -1059,6 +1059,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Tracks
+         * @description Editor timeline tracks for a source range: waveform, chat activity, word boundaries (max 15 min).
+         */
+        get: operations["getTracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/safezones": {
         parameters: {
             query?: never;
@@ -1840,6 +1860,36 @@ export interface components {
             warnings: components["schemas"]["SafeZoneWarning"][];
             /** Zones */
             zones: components["schemas"]["SafeZone"][];
+        };
+        /**
+         * ClipTracks
+         * @description Editor timeline tracks for a source range (seconds of the source video).
+         */
+        ClipTracks: {
+            /**
+             * Chat
+             * @description Chat speed per second relative to the VOD's usual speed; null = no chat
+             */
+            chat: number[] | null;
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
+            /**
+             * Wave Per S
+             * @description Waveform buckets per second
+             */
+            wave_per_s: number;
+            /**
+             * Waveform
+             * @description Peak level per bucket, 0..1 (loudest in the range = 1)
+             */
+            waveform: number[];
+            /**
+             * Words
+             * @description Transcribed word boundaries, for snapping the trim handles
+             */
+            words: components["schemas"]["TimeRange"][];
         };
         /** CompositionNotice */
         CompositionNotice: {
@@ -9169,6 +9219,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectTaskResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getTracks: {
+        parameters: {
+            query: {
+                start: number;
+                end: number;
+            };
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipTracks"];
                 };
             };
             /** @description Bad Request */
