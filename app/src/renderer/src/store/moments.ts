@@ -37,6 +37,7 @@ interface MomentsStore {
   rescore(): Promise<void>
   addManual(body: ManualMomentCreate): Promise<boolean>
   deleteManual(id: string): Promise<void>
+  merge(a: string, b: string): Promise<void>
   exportLabels(reviewedUntil?: number): Promise<LabelsExportResult | null>
   startAnalysis(model?: WhisperModelName, reclassify?: boolean): Promise<void>
 }
@@ -176,6 +177,22 @@ export const useMomentsStore = create<MomentsStore>((set, get) => ({
     }
   },
 
+  merge: async (a, b) => {
+    const c = client()
+    const id = get().projectId
+    if (!c || !id) return
+    try {
+      const m = await c.mergeMoments(id, [a, b])
+      if (get().projectId !== id) return
+      set((s) => ({
+        moments: [...s.moments.map((x) => (x.id === a || x.id === b ? { ...x, selected: false } : x)), m],
+        activeId: m.id, filter: 'all', error: null,
+      }))
+    } catch (err) {
+      set({ error: toUiError(err) })
+    }
+  },
+
   exportLabels: async (reviewedUntil) => {
     const c = client()
     const id = get().projectId
@@ -250,4 +267,21 @@ export function selectionSummary(moments: Moment[]): SelectionSummary {
   const picked = moments.filter((m) => m.selected)
   const totalS = picked.reduce((s, m) => s + duration(m), 0)
   return { count: picked.length, totalS, avgS: picked.length ? totalS / picked.length : 0, left: moments.length - picked.length }
+}
+
+/** A glued clip is 15-90 s (mirror of the engine's MERGE_MAX_S). */
+export const MERGE_MAX_S = 90
+
+/** Output length of two moments glued together (overlap counted once, the gap cut). */
+export function mergedLength(a: Moment, b: Moment): number {
+  const [x, y] = a.start <= b.start ? [a, b] : [b, a]
+  return (Math.max(x.end, y.end) - x.start) - Math.max(0, y.start - x.end)
+}
+
+/** The nearest moments before and after `m` in time (rejected ones are skipped). */
+export function mergeNeighbors(moments: Moment[], m: Moment): { prev: Moment | null; next: Moment | null } {
+  const others = moments.filter((x) => x.id !== m.id && x.vote !== -1).sort((p, q) => p.start - q.start)
+  const prev = [...others].reverse().find((x) => x.start < m.start) ?? null
+  const next = others.find((x) => x.start >= m.start) ?? null
+  return { prev, next }
 }

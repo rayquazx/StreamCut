@@ -134,3 +134,16 @@ def test_waveform_of_silence_is_flat(tmp_path):
         wf.writeframes(np.zeros(16000 * 2, dtype="<i2").tobytes())
     assert waveform(path, 0, 2) == [0.0] * 100
     assert waveform(path, 5, 6) == [0.0] * 50, "past the end of the file: empty, not an error"
+
+
+def test_merged_moment_opens_in_editor_as_two_parts(comp):  # noqa: F811
+    c, pid, _, _ = comp
+    ids = [c.post(f"/projects/{pid}/moments/manual", json={"start": s, "end": e, "category": "funny"}).json()["id"]
+           for s, e in ((10, 30), (50, 70))]
+    merged = c.post(f"/projects/{pid}/moments/merge", json={"ids": ids}).json()
+    v = c.get(f"/projects/{pid}/clips/{merged['id']}/edit").json()
+    assert v["segments"] == [{"start": 10, "end": 30}, {"start": 50, "end": 70}]
+    assert v["duration"] == pytest.approx(40, abs=0.01)
+    ass = c.get(f"/projects/{pid}/clips/{merged['id']}/subtitles.ass").text
+    ends = [line.split(",")[2] for line in ass.splitlines() if line.startswith("Dialogue:")]
+    assert ends and max(ends) <= "0:00:40.00", "the gap's phrases are cut out of the burned-in subtitles"

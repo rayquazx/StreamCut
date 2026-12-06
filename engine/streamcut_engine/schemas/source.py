@@ -175,6 +175,8 @@ class ManualMoment(BaseModel):
     end: float
     category: MomentCategory
     title: str = ""
+    merged_from: list[str] = Field(default_factory=list, description="Two moments glued into this clip (not a label)")
+    peak: float | None = Field(default=None, description="Thumbnail time; null = the middle")
 
 
 class ManualMomentCreate(BaseModel):
@@ -182,6 +184,10 @@ class ManualMomentCreate(BaseModel):
     end: float = Field(gt=0)
     category: MomentCategory
     title: str | None = Field(default=None, max_length=120, description="Default: a phrase from the transcript")
+
+
+class MomentMergeRequest(BaseModel):
+    ids: list[str] = Field(min_length=2, max_length=2, description="Two moments to glue into one clip")
 
 
 class LabelsExportRequest(BaseModel):
@@ -252,6 +258,7 @@ class Moment(BaseModel):
     source: Literal["rules", "llm", "manual"] = Field(default="rules", description="Who decided the category")
     reasoning: str | None = Field(default=None, description="The AI's short explanation")
     virality: int | None = Field(default=None, ge=0, le=100, description="The AI's virality estimate")
+    merged_from: list[str] = Field(default_factory=list, description="Glued from these moments (the gap is a cut)")
 
 
 class MomentsResponse(BaseModel):

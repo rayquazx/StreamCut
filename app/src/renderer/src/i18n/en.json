@@ -294,6 +294,7 @@
     "task_running": "The project is already being processed.",
     "source_not_ready": "Prepare the source first.",
     "analysis_not_ready": "Run the analysis first.",
+    "merge_too_long": "The glued clip would be {{seconds}} s, longer than {{max}} s. Trim one of the moments first.",
     "audio_unreadable": "Could not read the project's audio. Repeat the «Source» step.",
     "model_download_failed": "Could not download the {{model}} model. Check the internet and try again.",
     "model_corrupt": "The {{model}} model file arrived corrupted and was deleted. Press “Retry” to download it again.",
@@ -503,6 +504,14 @@
       "badRange": "Enter start and end like 12:34 or 1:02:03 (at least 1 s).",
       "badUntil": "\"Watched up to\" is a timecode like 1:02:03, or empty (the whole VOD).",
       "saved": "Saved: {{positives}} labels, {{rejected}} rejected, up to {{until}}."
+    },
+    "merge": {
+      "prev": "Glue with previous",
+      "next": "Glue with next",
+      "hint": "One clip with the moment at {{time}}, the gap is cut · {{seconds}} s in total",
+      "tooLong": "The glued clip would be {{seconds}} s, longer than {{max}} s",
+      "merged": "Glued from two moments, the gap is cut",
+      "unmerge": "Unglue"
     },
     "why": {
       "title": "Why it is listed",

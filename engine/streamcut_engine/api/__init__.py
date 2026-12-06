@@ -27,6 +27,7 @@ from ..schemas import (
     LabelsExportRequest,
     LabelsExportResult,
     ManualMomentCreate,
+    MomentMergeRequest,
     StreamerProfile,
     StreamerProfileUpdate,
     LlmCheckResult,
@@ -267,6 +268,13 @@ async def add_manual_moment(project_id: str, body: ManualMomentCreate, request: 
     """A moment the engine missed: a label for evaluation and a real clip for composition / export."""
     service = _moments(request)
     return await run_in_thread(lambda _: service.add_manual(project_id, body))
+
+
+@router.post("/projects/{project_id}/moments/merge", response_model=Moment, operation_id="mergeMoments")
+async def merge_moments(project_id: str, body: MomentMergeRequest, request: Request) -> Moment:
+    """Glue two moments into one clip (the gap is cut). Deleting it (DELETE .../manual/{id}) undoes the glue."""
+    service = _moments(request)
+    return await run_in_thread(lambda _: service.merge(project_id, body))
 
 
 @router.delete("/projects/{project_id}/moments/manual/{moment_id}", response_model=MomentsResponse,

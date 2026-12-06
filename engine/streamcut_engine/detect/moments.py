@@ -19,8 +19,8 @@ from ..cache import project_cache
 from ..errors import EngineError
 from ..media import ffmpeg
 from ..projects import ProjectStore
-from ..schemas import (LabelsExportResult, ManualMoment, ManualMomentCreate, Moment, MomentEdit, MomentPatch,
-                       MomentReason, MomentsResponse, Project)
+from ..schemas import (ClipEdit, LabelsExportResult, ManualMoment, ManualMomentCreate, Moment, MomentEdit,
+                       MomentMergeRequest, MomentPatch, MomentReason, MomentsResponse, Project, TimeRange)
 from ..tasks import run_in_thread
 from ..analysis.cache import StepStore, file_sig, fingerprint, write_json_atomic
 from ..analysis.config import load_yaml, stable_hash
@@ -34,6 +34,8 @@ SCORING_VERSION = 2
 MIGRATE_MIN_OVERLAP = 0.5
 THUMB_DIR = "thumbs"
 MANUAL_PREFIX = "manual-"
+MERGED_PREFIX = "merged-"
+MERGE_MAX_S = 90.0  # a clip is 15-90 s; two moments are at least 15 s together already
 
 
 E = TypeVar("E")
@@ -100,10 +102,11 @@ def compute_moments(p: Project, cache: StepStore, mode: str = "auto",
 
 def manual_raw(m: ManualMoment) -> dict[str, Any]:
     """A hand-marked moment in the scoring.json moment shape."""
-    return {"id": m.id, "category": m.category.value, "secondary": None, "peak": round((m.start + m.end) / 2, 2),
+    peak = m.peak if m.peak is not None else (m.start + m.end) / 2
+    return {"id": m.id, "category": m.category.value, "secondary": None, "peak": round(peak, 2),
             "start": m.start, "end": m.end, "score": 0, "scores": {}, "reasons": [], "tags": [], "title": m.title,
             "hook": False, "confidence": 1.0, "needs_review": False, "flags": [], "source": "manual",
-            "reasoning": None, "virality": None}
+            "reasoning": None, "virality": None, "merged_from": list(m.merged_from)}
 
 
 def migrate_edits(old: list[dict[str, Any]], new: list[dict[str, Any]], edits: dict[str, E]) -> dict[str, E]:
@@ -159,7 +162,7 @@ class MomentService:
             edited=bool(edit and (edit.start is not None or edit.end is not None)),
             confidence=m.get("confidence", 0.0), needs_review=m.get("needs_review", False),
             flags=m.get("flags", []), source=m.get("source", "rules"), reasoning=m.get("reasoning"),
-            virality=m.get("virality"),
+            virality=m.get("virality"), merged_from=m.get("merged_from", []),
         )
 
     def list(self, project_id: str) -> MomentsResponse:
@@ -238,11 +241,61 @@ class MomentService:
             self.store.save(p)
             return self._merge(manual_raw(mm), None)
 
+    def merge(self, project_id: str, body: MomentMergeRequest) -> Moment:
+        """Glue two moments into one clip: the gap between them becomes a cut. The originals leave the
+        selection (they stay in the list); deleting the glued clip puts them back."""
+        with self._lock:
+            p = self.store.load(project_id)
+            raw = self._raw(p)
+            if raw is None:
+                raise EngineError("analysis_not_ready", "Run the analysis first", 409)
+            if body.ids[0] == body.ids[1]:
+                raise EngineError("invalid_bounds", "Pick two different moments", 400)
+            by_id = {m["id"]: self._merge(m, p.moment_edits.get(m["id"])) for m in self._all(p, raw)}
+            missing = [i for i in body.ids if i not in by_id]
+            if missing:
+                raise EngineError("moment_not_found", f"Moment {missing[0]} not found", 404)
+            a, b = sorted((by_id[i] for i in body.ids), key=lambda m: m.start)
+            gap = b.start - a.end
+            length = (b.end - a.start) - max(0.0, gap)
+            if length > MERGE_MAX_S + 0.01:
+                raise EngineError("merge_too_long", f"Glued clip would be {length:.0f} s (max {MERGE_MAX_S:.0f})", 400,
+                                  params={"seconds": round(length), "max": int(MERGE_MAX_S)})
+            lead = max((a, b), key=lambda m: (m.score, -m.start))
+            start, end = round(a.start, 2), round(max(a.end, b.end), 2)
+            taken = {m.id for m in p.manual_moments}
+            mid, k = f"{MERGED_PREFIX}{int(start)}", 2
+            while mid in taken:
+                mid, k = f"{MERGED_PREFIX}{int(start)}-{k}", k + 1
+            mm = ManualMoment(id=mid, start=start, end=end, category=lead.category, title=lead.title,
+                              merged_from=[a.id, b.id], peak=lead.peak)
+            p.manual_moments.append(mm)
+            first_edit = p.clip_edits.get(a.id)
+            p.clip_edits[mid] = ClipEdit(
+                style_id=first_edit.style_id if first_edit else None,
+                style=first_edit.style.model_copy() if first_edit else ClipEdit().style,
+                cuts=[TimeRange(start=round(a.end, 2), end=round(b.start, 2))] if gap > 0 else [],
+            )
+            if a.id in p.clip_compositions:  # layout and overlays of the first part; the crop follows the face anyway
+                p.clip_compositions[mid] = p.clip_compositions[a.id].model_copy(deep=True)
+            for m in (a, b):
+                edit = p.moment_edits.get(m.id, MomentEdit()).model_copy()
+                edit.selected = False
+                p.moment_edits[m.id] = edit
+            p.moment_edits[mid] = MomentEdit(selected=True)
+            self.store.save(p)
+            return self._merge(manual_raw(mm), p.moment_edits[mid])
+
     def delete_manual(self, project_id: str, moment_id_: str) -> None:
         with self._lock:
             p = self.store.load(project_id)
-            if not any(m.id == moment_id_ for m in p.manual_moments):
+            gone = next((m for m in p.manual_moments if m.id == moment_id_), None)
+            if gone is None:
                 raise EngineError("moment_not_found", f"Moment {moment_id_} not found", 404)
+            for src in gone.merged_from:  # undo a glue: the originals go back into the selection
+                edit = p.moment_edits.get(src, MomentEdit()).model_copy()
+                edit.selected = True
+                p.moment_edits[src] = edit
             p.manual_moments = [m for m in p.manual_moments if m.id != moment_id_]
             for edits in (p.moment_edits, p.clip_compositions, p.clip_edits):
                 edits.pop(moment_id_, None)
@@ -266,6 +319,8 @@ class MomentService:
                     "detected": m.auto_category.value, "title": m.title}
             if m.vote == -1:
                 rejected.append(item)
+            elif m.merged_from:  # a glued clip is an editing choice, not a missed moment
+                continue
             elif m.source == "manual":
                 positives.append({**item, "kind": "missed", "detected": None})
             elif m.category != m.auto_category:

@@ -2340,6 +2340,26 @@
             "title": "Id",
             "type": "string"
           },
+          "merged_from": {
+            "description": "Two moments glued into this clip (not a label)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Merged From",
+            "type": "array"
+          },
+          "peak": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Thumbnail time; null = the middle",
+            "title": "Peak"
+          },
           "start": {
             "title": "Start",
             "type": "number"
@@ -2477,6 +2497,14 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "merged_from": {
+            "description": "Glued from these moments (the gap is a cut)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Merged From",
+            "type": "array"
           },
           "needs_review": {
             "default": false,
@@ -2661,6 +2689,25 @@
           }
         },
         "title": "MomentEdit",
+        "type": "object"
+      },
+      "MomentMergeRequest": {
+        "properties": {
+          "ids": {
+            "description": "Two moments to glue into one clip",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "MomentMergeRequest",
         "type": "object"
       },
       "MomentPatch": {
@@ -11832,6 +11879,132 @@
           }
         },
         "summary": "Delete Manual Moment"
+      }
+    },
+    "/projects/{project_id}/moments/merge": {
+      "post": {
+        "description": "Glue two moments into one clip (the gap is cut). Deleting it (DELETE .../manual/{id}) undoes the glue.",
+        "operationId": "mergeMoments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MomentMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Moment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Merge Moments"
       }
     },
     "/projects/{project_id}/moments/rescore": {

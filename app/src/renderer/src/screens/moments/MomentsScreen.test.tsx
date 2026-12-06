@@ -4,7 +4,7 @@ import type { Moment } from '@streamcut/shared'
 import type { EngineClient } from '../../api/engineClient'
 import { parseTimecode, stepStates } from '../../lib/analysis'
 import { useEngineStore } from '../../store/engine'
-import { categoryCounts, filterAndSort, selectionSummary, useMomentsStore } from '../../store/moments'
+import { categoryCounts, filterAndSort, mergeNeighbors, mergedLength, selectionSummary, useMomentsStore } from '../../store/moments'
 import { useNavigation } from '../../store/navigation'
 import { useProjectStore } from '../../store/project'
 import { makeProject, makeTask } from '../../test/fixtures'
@@ -42,6 +42,14 @@ describe('moment selectors', () => {
     expect(categoryCounts(unsure).review).toBe(1)
   })
 
+  it('finds neighbours to glue and the glued length', () => {
+    const [funny, rage, sad] = MOMENTS
+    expect(mergedLength(funny, sad)).toBe(50) // 30 + 20, the gap is cut
+    expect(mergedLength(rage, moment({ id: 'x', start: 340, end: 360 }))).toBe(70) // overlap counted once
+    expect(mergeNeighbors(MOMENTS, rage)).toEqual({ prev: funny, next: sad })
+    expect(mergeNeighbors([...MOMENTS.slice(1), { ...funny, vote: -1 }], rage).prev).toBeNull() // rejected: skipped
+  })
+
   it('parses timecodes', () => {
     expect(parseTimecode('1:02:03')).toBe(3723)
     expect(parseTimecode(' 4:05.5 ')).toBe(245.5)
@@ -74,6 +82,7 @@ describe('MomentsScreen', () => {
   let startAnalysis: ReturnType<typeof vi.fn>
   let addManualMoment: ReturnType<typeof vi.fn>
   let exportLabels: ReturnType<typeof vi.fn>
+  let mergeMoments: ReturnType<typeof vi.fn>
   let updateStreamerProfile: ReturnType<typeof vi.fn>
   const PROFILE = { id: 'twitch-buster', name: 'buster', custom_emotes: {}, baseline_lufs: -22.5, baseline_chat_rate: 2, vods: 3, feedback: 2 }
 
@@ -81,6 +90,8 @@ describe('MomentsScreen', () => {
     startAnalysis = vi.fn(async () => makeTask({ kind: 'analysis' }))
     addManualMoment = vi.fn(async (_id: string, b: { start: number; end: number; category: Moment['category'] }) =>
       moment({ id: 'manual-750', ...b, peak: (b.start + b.end) / 2, score: 0, source: 'manual', title: '«вот это да»' }))
+    mergeMoments = vi.fn(async (_id: string, ids: string[]) =>
+      moment({ id: 'merged-90', start: 90, end: 350, source: 'manual', merged_from: ids, selected: true, title: '«склейка»' }))
     exportLabels = vi.fn(async () => ({ path: 'C:/p/labels.json', positives: 2, rejected: 1, reviewed_until: 600 }))
     updateStreamerProfile = vi.fn(async (_id: string, body: { custom_emotes: Record<string, string[]> }) => ({ ...PROFILE, ...body }))
     updateMoment = vi.fn(async (_id: string, mid: string, patch: Partial<Moment>) => ({ ...MOMENTS.find((m) => m.id === mid)!, ...patch }))
@@ -91,7 +102,7 @@ describe('MomentsScreen', () => {
       client: {
         updateMoment, startAnalysis, updateStreamerProfile, momentThumbUrl: () => 'http://x/thumb', cancelTask: vi.fn(),
         getStreamerProfile: vi.fn(async () => PROFILE),
-        addManualMoment, exportLabels,
+        addManualMoment, exportLabels, mergeMoments,
         getTracks: vi.fn(async (_p: string, start: number, end: number) => ({ start, end, wave_per_s: 50, waveform: [], chat: null, words: [] })),
       } as unknown as EngineClient,
     })
@@ -323,5 +334,26 @@ describe('MomentsScreen', () => {
     render(<MomentsScreen />)
     expect(screen.getAllByRole('button', { name: /Найти моменты/ }).length).toBeGreaterThan(0)
     expect(screen.getByText('Оценка — эвристика, не приговор. Проверьте хук в первых секундах.')).toBeTruthy()
+  })
+
+  it('glues the active moment with the next one; the parts leave the selection', async () => {
+    useMomentsStore.setState({ moments: MOMENTS.map((m) => ({ ...m, selected: true })) })
+    render(<MomentsScreen />)
+    const panel = screen.getByTestId('merge-buttons')
+    expect(within(panel).queryByRole('button', { name: /предыдущим/ })).toBeNull() // funny-100 is the first
+    await act(async () => fireEvent.click(within(panel).getByRole('button', { name: 'Склеить со следующим' })))
+    expect(mergeMoments).toHaveBeenCalledWith(project.id, ['funny-100', 'rage-300'])
+    const st = useMomentsStore.getState()
+    expect(st.activeId).toBe('merged-90')
+    expect(st.moments.filter((m) => m.selected).map((m) => m.id)).toEqual(['sad-500', 'merged-90'])
+    expect(screen.getByTestId('merged').textContent).toContain('Расклеить')
+  })
+
+  it('disables gluing that would exceed 90 s', () => {
+    useMomentsStore.setState({ moments: [MOMENTS[0], moment({ id: 'long', start: 200, end: 270 })] })
+    render(<MomentsScreen />)
+    const next = within(screen.getByTestId('merge-buttons')).getByRole('button', { name: 'Склеить со следующим' })
+    expect((next as HTMLButtonElement).disabled).toBe(true)
+    expect(next.getAttribute('title')).toContain('100 с')
   })
 })

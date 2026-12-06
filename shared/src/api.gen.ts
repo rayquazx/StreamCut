@@ -941,6 +941,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/moments/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Moments
+         * @description Glue two moments into one clip (the gap is cut). Deleting it (DELETE .../manual/{id}) undoes the glue.
+         */
+        post: operations["mergeMoments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/moments/rescore": {
         parameters: {
             query?: never;
@@ -2465,6 +2485,16 @@ export interface components {
             end: number;
             /** Id */
             id: string;
+            /**
+             * Merged From
+             * @description Two moments glued into this clip (not a label)
+             */
+            merged_from?: string[];
+            /**
+             * Peak
+             * @description Thumbnail time; null = the middle
+             */
+            peak?: number | null;
             /** Start */
             start: number;
             /**
@@ -2538,6 +2568,11 @@ export interface components {
             hook: boolean;
             /** Id */
             id: string;
+            /**
+             * Merged From
+             * @description Glued from these moments (the gap is a cut)
+             */
+            merged_from?: string[];
             /**
              * Needs Review
              * @description Low confidence or a sanity flag: check by hand
@@ -2616,6 +2651,14 @@ export interface components {
              * @default 0
              */
             vote: number;
+        };
+        /** MomentMergeRequest */
+        MomentMergeRequest: {
+            /**
+             * Ids
+             * @description Two moments to glue into one clip
+             */
+            ids: string[];
         };
         /** MomentPatch */
         MomentPatch: {
@@ -8596,6 +8639,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MomentsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mergeMoments: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MomentMergeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Moment"];
                 };
             };
             /** @description Bad Request */

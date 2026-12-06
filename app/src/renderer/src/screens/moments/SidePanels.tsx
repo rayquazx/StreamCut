@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowRight, Hand, Sparkles, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Combine, Hand, Sparkles, Trash2, Unlink } from 'lucide-react'
 import type { Moment } from '@streamcut/shared'
 import { Badge, Button, Card, CardTitle, cn } from '../../components/ui'
 import { CATEGORY_EMOJI, CATEGORY_TONE } from '../../lib/analysis'
 import { formatDuration } from '../../lib/format'
-import { CATEGORIES, selectionSummary, useMomentsStore } from '../../store/moments'
+import { CATEGORIES, MERGE_MAX_S, mergeNeighbors, mergedLength, selectionSummary, useMomentsStore } from '../../store/moments'
+import { timecode } from '../../lib/analysis'
 import { useNavigation } from '../../store/navigation'
 import { ConfidenceBar } from './MomentList'
 
@@ -47,7 +48,18 @@ function Verdict({ moment: m }: { moment: Moment }) {
   const deleteManual = useMomentsStore((s) => s.deleteManual)
   return (
     <div className="flex flex-col gap-2" data-testid="verdict">
-      {m.source === 'manual' ? (
+      {m.merged_from?.length ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-subtle" data-testid="merged">
+          <span className="flex items-center gap-1.5">
+            <Combine className="size-3.5" aria-hidden />
+            {t('moments.merge.merged')}
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => void deleteManual(m.id)}>
+            <Unlink className="size-3.5" aria-hidden />
+            {t('moments.merge.unmerge')}
+          </Button>
+        </div>
+      ) : m.source === 'manual' ? (
         <div className="flex items-center justify-between gap-2 text-xs text-subtle">
           <span className="flex items-center gap-1.5">
             <Hand className="size-3.5" aria-hidden />
@@ -79,6 +91,31 @@ function Verdict({ moment: m }: { moment: Moment }) {
   )
 }
 
+/** Glue the moment with its neighbour in time: one clip, the gap between them cut out. */
+function MergeButtons({ moment: m }: { moment: Moment }) {
+  const { t } = useTranslation()
+  const moments = useMomentsStore((s) => s.moments)
+  const merge = useMomentsStore((s) => s.merge)
+  if (m.merged_from?.length) return null
+  const { prev, next } = mergeNeighbors(moments, m)
+  const button = (other: Moment | null, key: 'prev' | 'next') => {
+    if (!other) return null
+    const length = mergedLength(m, other)
+    const tooLong = length > MERGE_MAX_S + 0.01
+    return (
+      <Button key={key} size="sm" variant="secondary" disabled={tooLong} onClick={() => void merge(m.id, other.id)}
+        title={tooLong
+          ? t('moments.merge.tooLong', { seconds: Math.round(length), max: MERGE_MAX_S })
+          : t('moments.merge.hint', { time: timecode(other.start), seconds: Math.round(length) })}>
+        <Combine className="size-3.5" aria-hidden />
+        {t(`moments.merge.${key}`)}
+      </Button>
+    )
+  }
+  if (!prev && !next) return null
+  return <div className="flex flex-wrap gap-2" data-testid="merge-buttons">{button(prev, 'prev')}{button(next, 'next')}</div>
+}
+
 /** «Почему он в списке»: score /100 and the reasons as bars. */
 export function WhyPanel({ moment: m }: { moment: Moment }) {
   const { t } = useTranslation()
@@ -99,6 +136,7 @@ export function WhyPanel({ moment: m }: { moment: Moment }) {
       <ConfidenceBar value={m.confidence} />
       <CategoryPicker moment={m} />
       <Verdict moment={m} />
+      <MergeButtons moment={m} />
       <ul className="flex flex-col gap-2.5">
         {m.reasons.map((r) => (
           <li key={r.signal}>
