@@ -24,7 +24,7 @@ from ..errors import EngineError
 from ..llm import JsonClient
 from . import sanity
 from .candidates import Candidate, Sentences, build_candidates, snap_clip
-from .prompt import OUT_CATEGORIES, PROMPT_VERSION, SCHEMA, SYSTEM, user_message
+from .prompt import OUT_CATEGORIES, PROMPT_VERSION, SCHEMA, SYSTEM, TITLE_MAX_CHARS, user_message
 from .scoring import (Draft, Speech, _fit, category_weights, compute_signals, make_reasons, make_title, overlap,
                       score_window)
 
@@ -45,6 +45,29 @@ def _readable(text: str, language: str | None) -> str:
     return "" if language in ("ru", "en") and _FOREIGN.search(text) else text
 
 
+_HASHTAG = re.compile(r"#\w*")
+_EMOJI_CHAR = "[\U0001F000-\U0001FAFF\u2600-\u27bf\u2b00-\u2bff]"
+# One emoji with its skin tone / variation selector and ZWJ-joined parts (a man shrugging is one emoji)
+_EMOJI = re.compile(f"{_EMOJI_CHAR}[\ufe0f\U0001F3FB-\U0001F3FF]?(?:\u200d{_EMOJI_CHAR}\ufe0f?)*")
+_EMPTY_BRACKETS = re.compile(r"\(\s*\)|\[\s*\]")
+
+
+def clean_title(text: str, language: str | None) -> str:
+    """Small models stuff titles with hashtags and emoji chains: keep words and at most one emoji."""
+    text = _HASHTAG.sub(" ", text)
+    seen: list[bool] = []
+
+    def first_only(m: re.Match[str]) -> str:
+        seen.append(True)
+        return m.group(0) if len(seen) == 1 else ""
+
+    text = _EMPTY_BRACKETS.sub("", _EMOJI.sub(first_only, text))
+    text = " ".join(text.split()).strip("\"«» ")
+    if len(text) > TITLE_MAX_CHARS:
+        text = text[:TITLE_MAX_CHARS + 1].rsplit(" ", 1)[0].rstrip(",.;:—- ")
+    return _readable(text, language)
+
+
 def normalize(raw: dict[str, Any], ctx_len: float, language: str | None = None) -> dict[str, Any]:
     """Validate the model's JSON; raises ValueError when it is unusable."""
     cat = str(raw.get("category", "")).strip().lower()
@@ -60,7 +83,7 @@ def normalize(raw: dict[str, Any], ctx_len: float, language: str | None = None) 
         "reasoning": _readable(" ".join(str(raw.get("reasoning", "")).split())[:400], language),
         "start": min(max(start, 0.0), ctx_len),
         "end": min(max(end, 0.0), ctx_len),
-        "hook_title": _readable(" ".join(str(raw.get("hook_title", "")).split()).strip("\"«»")[:80], language),
+        "hook_title": clean_title(str(raw.get("hook_title", "")), language),
         "virality": int(min(max(float(raw.get("virality_score", 0)), 0), 100)),
     }
 

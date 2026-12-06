@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
-PROMPT_VERSION = 2  # 2: the answer language is named explicitly (qwen2.5:7b drifted into Chinese)
+PROMPT_VERSION = 3  # 2: answer language named (qwen2.5:7b drifted into Chinese); 3: stricter hook_title
 OUT_CATEGORIES = ("funny", "rage", "sad", "hype", "wholesome", "none")
 LANGUAGES = {"ru": "Russian", "en": "English"}
+TITLE_MAX_CHARS = 60
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -51,7 +52,8 @@ Rules:
 5. virality_score 0..100: how well this would do as a standalone short (0 = boring, 100 = must post).
 6. reasoning: one or two short sentences that cite the evidence (e.g. "chat spams F, streamer sighs").
    Write reasoning and hook_title in the language of the transcript.
-7. hook_title: a short catchy title for the clip, at most 60 characters, no hashtags.
+7. hook_title: a short catchy title for the clip in plain words, at most 60 characters. No hashtags (#),
+   at most one emoji.
 Answer with the JSON object only."""
 
 
@@ -65,7 +67,8 @@ def user_message(package: dict[str, Any], examples: list[dict[str, Any]] | None 
         parts.append("")
     parts.append("Candidate moment:")
     parts.append(json.dumps(package, ensure_ascii=False, indent=1))
+    parts.append("")
+    parts.append("hook_title: plain words, no hashtags, at most one emoji.")
     if language in LANGUAGES:
-        parts.append("")
         parts.append(f"Write reasoning and hook_title in {LANGUAGES[language]} only.")
     return "\n".join(parts)

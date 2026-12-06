@@ -166,3 +166,21 @@ def test_answer_language_is_named_and_foreign_script_dropped():
     v = normalize({"category": "funny", "hook_title": "愤怒吐槽", "reasoning": "笑声"}, 60, "ru")
     assert v["hook_title"] == "" and v["reasoning"] == ""  # the title falls back to a transcript phrase
     assert normalize({"category": "funny", "hook_title": "Ну ты даёшь"}, 60, "ru")["hook_title"] == "Ну ты даёшь"
+
+
+@pytest.mark.parametrize("raw, clean", [
+    ("Лунась проебывается, чат спамит WW 😠#Лунась#rage#спам#критика", "Лунась проебывается, чат спамит WW 😠"),
+    ("Слава плакал о своих проблемах 🥹😭 #SlavaSadness #TwitchChat", "Слава плакал о своих проблемах 🥹"),
+    ("Дарина, проиграла 11.9, но в целом в норме 😔(#DorinaSad)", "Дарина, проиграла 11.9, но в целом в норме 😔"),
+    ("Не расстроен, но проиграл 3-1 🤷\u200d♂️", "Не расстроен, но проиграл 3-1 🤷\u200d♂️"),
+    ("Курьер и крики в чате 😂💥", "Курьер и крики в чате 😂"),
+    ("#rage #стрим", ""),
+    ("Чё, всё ржут! Телефон заблокировался :))))", "Чё, всё ржут! Телефон заблокировался :))))"),
+])
+def test_hook_title_drops_hashtags_and_extra_emoji(raw, clean):
+    assert normalize({"category": "funny", "hook_title": raw}, 60, "ru")["hook_title"] == clean
+
+
+def test_hook_title_is_cut_at_a_word_boundary():
+    title = normalize({"category": "funny", "hook_title": "слово " * 20}, 60, "ru")["hook_title"]
+    assert len(title) <= 60 and title.endswith("слово")
