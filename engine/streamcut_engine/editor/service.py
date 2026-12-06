@@ -375,6 +375,7 @@ class EditorService:
 
         async def job(progress: Any) -> None:
             bridge = ThreadProgress(progress)
+            await self.composition.ensure_video(project_id, moment_id)  # fast mode: wait for the clip's piece
             view = await self.composition.view(project_id, moment_id)
 
             def run(cancel: threading.Event) -> None:

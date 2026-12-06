@@ -379,6 +379,10 @@ class MomentService:
         if dst.is_file():
             return dst
         video = self.store.resolve(p, p.paths.video)
+        if (video is None or not video.is_file()) and p.source.fast_mode:  # fast mode: frames of the light preview
+            video = self.store.resolve(p, p.paths.preview)
+            if video is None or not video.is_file():
+                raise EngineError("preview_pending", "The preview video is still downloading", 409)
         if video is None or not video.is_file():
             raise EngineError("file_not_found", "Source video is missing", 404, params={"path": str(video)})
         if self._thumb_sem is None:

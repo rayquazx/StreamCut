@@ -171,6 +171,9 @@ class ExportService:
         info = self.tasks.submit("export", lambda progress: self._batch(run, progress), ref=project_id)
         run.task_id = info.id
         self._persist(run)  # on disk from the start: a crash before the first clip is still resumable
+        if self.composition.sections is not None:  # fast mode: every clip's piece downloads while others render
+            ranges = [(m.start, m.end) for m in self._clips(project_id, moment_ids)]
+            self.composition.sections.request(project_id, ranges)
         return self.state(project_id)
 
     def resume(self, project_id: str) -> ExportState:
@@ -304,6 +307,7 @@ class ExportService:
                            project=self.store.load(run.project_id).name, ext=ext)
         dst = unique_path(run.output_dir, name, run.taken)
         try:
+            await self.composition.ensure_video(run.project_id, mid)  # fast mode: the clip's piece first
             view = await self.composition.view(run.project_id, mid)
             await run_in_thread(lambda cancel: self._render(run, job, view, dst, cancel))
             if s.srt:

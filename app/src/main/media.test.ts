@@ -96,6 +96,14 @@ describe('handleMediaRequest', () => {
     expect(bad.status).toBe(403)
   })
 
+  it('fast mode: plays the light preview while there is no full video', async () => {
+    writeFileSync(join(dir, 'preview.mp4'), Buffer.from('ab'))
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ dir, paths: { video: null, preview: 'preview.mp4' } }), { status: 200 }))
+    const res = await handleMediaRequest(new Request('streamcut-media://project/p1/video'), engine, fetchFn as unknown as typeof fetch)
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('ab')
+  })
+
   it('needs a running engine', async () => {
     const res = await handleMediaRequest(new Request('streamcut-media://project/p1/video'), { url: null, token: null })
     expect(res.status).toBe(404)

@@ -41,8 +41,8 @@ def _to_float(value: object) -> float | None:
         return None
 
 
-def probe(path: Path) -> MediaInfo:
-    """Read container/stream info with ffprobe."""
+def probe(path: Path, require_video: bool = True) -> MediaInfo:
+    """Read container/stream info with ffprobe. require_video=False: an audio-only file (fast mode)."""
     if not path.is_file():
         raise EngineError("file_not_found", f"File not found: {path}", 404, params={"path": str(path)})
     ffprobe = require_tool("ffprobe")
@@ -64,10 +64,11 @@ def probe(path: Path) -> MediaInfo:
         None,
     )
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
-    if video is None:
+    if video is None and require_video:
         raise EngineError("no_video_stream", f"No video stream in {path}", 422)
+    main = video or audio or {}
 
-    duration = _to_float(fmt.get("duration")) or _to_float(video.get("duration")) or 0.0
+    duration = _to_float(fmt.get("duration")) or _to_float(main.get("duration")) or 0.0
     if duration <= 0:
         raise EngineError("file_unreadable", f"Unknown duration: {path}", 422)
     return MediaInfo(
@@ -75,10 +76,10 @@ def probe(path: Path) -> MediaInfo:
         container=fmt.get("format_name"),
         duration_s=round(duration, 3),
         size_bytes=int(fmt.get("size") or path.stat().st_size),
-        width=video.get("width"),
-        height=video.get("height"),
-        fps=_parse_rate(video.get("avg_frame_rate")) or _parse_rate(video.get("r_frame_rate")),
-        video_codec=video.get("codec_name"),
+        width=video.get("width") if video else None,
+        height=video.get("height") if video else None,
+        fps=(_parse_rate(video.get("avg_frame_rate")) or _parse_rate(video.get("r_frame_rate"))) if video else None,
+        video_codec=video.get("codec_name") if video else None,
         audio_codec=audio.get("codec_name") if audio else None,
         audio_channels=audio.get("channels") if audio else None,
         audio_sample_rate=int(audio["sample_rate"]) if audio and audio.get("sample_rate") else None,

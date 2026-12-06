@@ -260,6 +260,8 @@
     }
   },
   "errors": {
+    "section_pending": "This clip's piece of video is still downloading.",
+    "preview_pending": "The preview video is still downloading.",
     "python_missing": "Engine file not found — an antivirus may have removed it. Add the StreamCut folder to the exclusions and reinstall. (Running from source: npm run setup.)",
     "engine_blocked": "The engine file is blocked or removed by an antivirus. Add the StreamCut folder to the antivirus exclusions and reinstall.",
     "engine_crashed": "The engine quit unexpectedly. See the log for details.",
@@ -558,6 +560,24 @@
       "build_one": "Build {{count}} clip",
       "build_other": "Build {{count}} clips"
     }
+  },
+  "fastMode": {
+    "toggle": "Fast mode",
+    "hintOn": "Audio and chat first — the analysis starts in minutes. The video downloads only in pieces for the selected clips.",
+    "hintOff": "The whole video downloads in the chosen quality, the analysis starts after it.",
+    "hintAuto": "Auto: on for videos longer than 30 minutes.",
+    "title": "Fast mode",
+    "pieces_one": "{{count}} piece downloaded · {{size}}",
+    "pieces_other": "{{count}} pieces downloaded · {{size}}",
+    "noPieces": "No video downloaded yet: pieces appear when you select clips",
+    "previewReady": "preview ready",
+    "previewLoading": "Downloading the preview… {{percent}} %",
+    "fullLoading": "Downloading the full video… {{percent}} %",
+    "downloadFull": "Download the full video {{quality}}",
+    "fallback": "The platform has no separate audio — the full video was downloaded.",
+    "pieceLoading": "Downloading the piece… {{percent}} %",
+    "pieceHint": "Fast mode: the video downloads only around the selected clips.",
+    "retry": "Retry"
   },
   "composition": {
     "toMoments": "To moments",

@@ -270,6 +270,52 @@ def download(
     on_progress: Callable[[float, TaskTransfer | None, str], None],
 ) -> Path:
     """Download into out_dir/source.<ext>. Partial files are kept so a retry resumes."""
+    return _download(url, quality_id, out_dir, "source", ffmpeg_path, expected_total, cancel, on_progress)
+
+
+# Fast mode: the analysis needs only the audio; the moments screen a light video; clips the pieces.
+AUDIO_FORMAT = "ba/bestaudio"
+PREVIEW_FORMAT = "b[height<=360]/bv*[height<=360]+ba/w"
+
+
+def download_audio(url: str, out_dir: Path, ffmpeg_path: str | None, expected_total: int | None,
+                   cancel: threading.Event, on_progress: Callable[[float, TaskTransfer | None, str], None]) -> Path:
+    """Audio-only stream -> out_dir/audio-src.<ext>. quality_unavailable when the platform has none."""
+    return _download(url, AUDIO_FORMAT, out_dir, "audio-src", ffmpeg_path, expected_total, cancel, on_progress,
+                     merge=False)
+
+
+def download_preview(url: str, out_dir: Path, ffmpeg_path: str | None, cancel: threading.Event,
+                     on_progress: Callable[[float, TaskTransfer | None, str], None]) -> Path:
+    """<=360p video with sound -> out_dir/preview.mp4 (moments player and thumbnails)."""
+    return _download(url, PREVIEW_FORMAT, out_dir, "preview", ffmpeg_path, None, cancel, on_progress)
+
+
+def download_section(url: str, quality_id: str, out_dir: Path, stem: str, start: float, end: float,
+                     ffmpeg_path: str | None, cancel: threading.Event,
+                     on_progress: Callable[[float, TaskTransfer | None, str], None]) -> Path:
+    """[start, end] of the source in the chosen quality -> out_dir/<stem>.mp4. The real start lands on a
+    keyframe near `start`: the caller measures it (sections.find_offset)."""
+    from yt_dlp.utils import download_range_func
+
+    return _download(url, quality_id, out_dir, stem, ffmpeg_path, None, cancel, on_progress, extra={
+        "download_ranges": download_range_func(None, [(start, end)]),
+        "force_keyframes_at_cuts": False,
+    })
+
+
+def _download(
+    url: str,
+    fmt: str,
+    out_dir: Path,
+    stem: str,
+    ffmpeg_path: str | None,
+    expected_total: int | None,
+    cancel: threading.Event,
+    on_progress: Callable[[float, TaskTransfer | None, str], None],
+    merge: bool = True,
+    extra: dict[str, Any] | None = None,
+) -> Path:
     lib = _require()
     tracker = _DownloadProgress(expected_total, lambda f, t: on_progress(f, t, "download"))
 
@@ -286,16 +332,17 @@ def download(
 
     opts = {
         **_base_opts(),
-        "format": quality_id,
+        "format": fmt,
         "paths": {"home": str(out_dir), "temp": str(out_dir)},
-        "outtmpl": {"default": "source.%(ext)s"},
-        "merge_output_format": "mp4",
+        "outtmpl": {"default": f"{stem}.%(ext)s"},
+        **({"merge_output_format": "mp4"} if merge else {}),
         "continuedl": True,
         "concurrent_fragment_downloads": 4,
         "retries": 10,
         "fragment_retries": 10,
         "progress_hooks": [hook],
         "postprocessor_hooks": [pp_hook],
+        **(extra or {}),
     }
     if ffmpeg_path:
         opts["ffmpeg_location"] = ffmpeg_path
@@ -312,7 +359,7 @@ def download(
     downloads = (info or {}).get("requested_downloads") or []
     path = Path(downloads[0]["filepath"]) if downloads and downloads[0].get("filepath") else None
     if path is None or not path.is_file():
-        found = sorted(p for p in out_dir.glob("source.*") if p.suffix not in (".part", ".ytdl"))
+        found = sorted(p for p in out_dir.glob(f"{stem}.*") if p.suffix not in (".part", ".ytdl"))
         path = found[0] if found else None
     if path is None:
         raise EngineError("ytdlp_failed", "Download finished but the file is missing", 500)

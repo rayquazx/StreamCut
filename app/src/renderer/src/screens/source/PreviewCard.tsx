@@ -6,6 +6,7 @@ import { formatBytes, formatDuration, qualityLabel } from '../../lib/format'
 import { useEngineStore } from '../../store/engine'
 import { useProjectStore } from '../../store/project'
 import { useSourceStore } from '../../store/source'
+import { FastModeInfo } from './FastModeInfo'
 import { sizeText } from './LinkCard'
 
 interface PreviewData {
@@ -102,6 +103,7 @@ function PreviewBody({ data }: { data: PreviewData }) {
           </div>
         ))}
       </dl>
+      {data.folder && project?.source.kind === 'url' && <FastModeInfo project={project} />}
     </>
   )
 }

@@ -1430,6 +1430,12 @@
             "title": "Auto Analyze",
             "type": "boolean"
           },
+          "fast_mode": {
+            "default": false,
+            "description": "Audio + chat first, the video in pieces for the selected clips",
+            "title": "Fast Mode",
+            "type": "boolean"
+          },
           "name": {
             "anyOf": [
               {
@@ -3642,6 +3648,14 @@
             "title": "Scoring Overrides",
             "type": "object"
           },
+          "sections": {
+            "description": "Fast mode: downloaded video pieces",
+            "items": {
+              "$ref": "#/components/schemas/VideoSection"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
           "source": {
             "$ref": "#/components/schemas/ProjectSource"
           },
@@ -3947,6 +3961,18 @@
             ],
             "title": "Poster"
           },
+          "preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fast mode: light <=360p video (moments player, thumbnails)",
+            "title": "Preview"
+          },
           "video": {
             "anyOf": [
               {
@@ -3964,6 +3990,18 @@
       },
       "ProjectSource": {
         "properties": {
+          "fast_fallback": {
+            "default": false,
+            "description": "Fast mode was asked for, but the platform has no separate audio: full download",
+            "title": "Fast Fallback",
+            "type": "boolean"
+          },
+          "fast_mode": {
+            "default": false,
+            "description": "Links: audio + chat first, the video only in pieces for the selected clips",
+            "title": "Fast Mode",
+            "type": "boolean"
+          },
           "file_path": {
             "anyOf": [
               {
@@ -5593,6 +5631,38 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VideoSection": {
+        "description": "Fast mode: a downloaded piece of the source video in the selected quality.",
+        "properties": {
+          "end": {
+            "description": "Source second where the piece ends",
+            "title": "End",
+            "type": "number"
+          },
+          "file": {
+            "description": "Relative to the project folder",
+            "title": "File",
+            "type": "string"
+          },
+          "size_bytes": {
+            "default": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "start": {
+            "description": "Source second at the piece's 0 (measured by matching its audio)",
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "file",
+          "start",
+          "end"
+        ],
+        "title": "VideoSection",
         "type": "object"
       },
       "ViewGeometry": {
@@ -12373,6 +12443,122 @@
           }
         },
         "summary": "Retry Export Clip"
+      }
+    },
+    "/projects/{project_id}/full-video": {
+      "post": {
+        "description": "Fast mode -> regular: download the whole video in the chosen quality (task ref `video:<id>`).",
+        "operationId": "downloadFullVideo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Download Full Video"
       }
     },
     "/projects/{project_id}/labels": {

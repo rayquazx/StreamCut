@@ -9,7 +9,7 @@ import { PLATFORMS, looksLikeLink, platformOfUrl } from '../../lib/platform'
 import { useEngineStore } from '../../store/engine'
 import { useProjectStore } from '../../store/project'
 import { useSourceStore } from '../../store/source'
-import { AutoAnalyzeToggle, BatchLinks } from './BatchLinks'
+import { AutoAnalyzeToggle, BatchLinks, FastModeToggle } from './BatchLinks'
 import { ProjectTaskPanel } from './ProjectTaskPanel'
 
 export function sizeText(q: QualityOption | undefined, lang: string, approx: string): string | null {
@@ -172,6 +172,7 @@ export function LinkCard() {
           {t('screens.source.link.download', { quality: quality?.label ?? '' })}
         </Button>
       )}
+      {showDownload && <FastModeToggle durationS={probe.duration_s} />}
       {showDownload && <AutoAnalyzeToggle />}
     </Card>
   )

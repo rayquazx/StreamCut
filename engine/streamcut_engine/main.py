@@ -28,6 +28,7 @@ from .errors import EngineError, engine_error_handler
 from .schemas import WS_MODELS, ProjectStatus, TaskInfo, TaskStatus
 from .profiles import ProfileStore
 from .projects import ProjectStore
+from .source.sections import SectionService
 from .source.service import SourceService
 from .resources.metrics import Monitor
 from .settings import SettingsStore
@@ -66,6 +67,7 @@ def create_app(
                     log.info("resumed interrupted analysis of %s", pid)
                 except Exception as exc:  # noqa: BLE001 - a broken project must not stop the engine
                     log.warning("cannot resume analysis of %s: %s", pid, exc)
+            app.state.source.resume_previews()  # fast mode: a preview cut off by closing the app
         except OSError as exc:
             log.warning("cannot scan projects dir: %s", exc)
         app.state.ytdlp_latest = None
@@ -103,6 +105,7 @@ def create_app(
     app.state.source = SourceService(app.state.projects, app.state.tasks)
     app.state.moments = MomentService(app.state.projects)
     app.state.composition = CompositionService(app.state.projects, app.state.moments, face_detector)
+    app.state.sections = app.state.composition.sections = SectionService(app.state.projects, app.state.tasks)
     app.state.editor = EditorService(app.state.projects, app.state.moments, app.state.composition, app.state.tasks)
     app.state.export = ExportService(app.state.projects, app.state.moments, app.state.composition, app.state.editor,
                                      app.state.tasks, app.state.settings)

@@ -27,7 +27,7 @@ def test_create_writes_project_json(tmp_path):
     assert data["status"] == "created"
     assert data["source"]["url"] == "https://youtu.be/dQw4w9WgXcQ"
     assert data["metadata"]["duration_s"] == 60
-    assert data["paths"] == {"video": None, "audio": None, "chat": None, "poster": None}
+    assert data["paths"] == {"video": None, "audio": None, "chat": None, "poster": None, "preview": None}
     assert "dir" not in data  # derived on load, so the folder can be moved
     assert project.dir == str(file.parent)
 

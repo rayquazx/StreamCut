@@ -94,6 +94,12 @@ class ProjectSource(BaseModel):
     quality_id: str | None = None
     quality_label: str | None = None
     file_path: str | None = Field(default=None, description="Original file (imported in place, not copied)")
+    fast_mode: bool = Field(
+        default=False, description="Links: audio + chat first, the video only in pieces for the selected clips"
+    )
+    fast_fallback: bool = Field(
+        default=False, description="Fast mode was asked for, but the platform has no separate audio: full download"
+    )
 
 
 class ProjectMetadata(BaseModel):
@@ -118,6 +124,16 @@ class ProjectPaths(BaseModel):
     audio: str | None = None
     chat: str | None = None
     poster: str | None = None
+    preview: str | None = Field(default=None, description="Fast mode: light <=360p video (moments player, thumbnails)")
+
+
+class VideoSection(BaseModel):
+    """Fast mode: a downloaded piece of the source video in the selected quality."""
+
+    file: str = Field(description="Relative to the project folder")
+    start: float = Field(description="Source second at the piece's 0 (measured by matching its audio)")
+    end: float = Field(description="Source second where the piece ends")
+    size_bytes: int = 0
 
 
 class ProjectError(BaseModel):
@@ -231,6 +247,7 @@ class Project(BaseModel):
     source: ProjectSource
     metadata: ProjectMetadata
     paths: ProjectPaths = Field(default_factory=ProjectPaths)
+    sections: list[VideoSection] = Field(default_factory=list, description="Fast mode: downloaded video pieces")
     error: ProjectError | None = None
     task_id: str | None = None
     auto_analyze: bool = Field(default=False, description="Queue the analysis as soon as the source is ready")
@@ -340,6 +357,7 @@ class CreateFromUrlRequest(BaseModel):
     quality_id: str = Field(min_length=1)
     name: str | None = Field(default=None, max_length=200)
     auto_analyze: bool = Field(default=False, description="Queue the analysis right after the download")
+    fast_mode: bool = Field(default=False, description="Audio + chat first, the video in pieces for the selected clips")
 
 
 class CreateFromFileRequest(BaseModel):

@@ -18,9 +18,12 @@ interface SourceStore {
   startError: UiError | null
   /** Queue the analysis as soon as the source is ready (link and file). */
   autoAnalyze: boolean
+  /** Links: audio + chat first, the video in pieces for the selected clips. null = auto (on for VODs > 30 min). */
+  fastMode: boolean | null
   /** Several links pasted at once: each becomes a project in the job queue. */
   batch: BatchLink[]
   setAutoAnalyze(on: boolean): void
+  setFastMode(on: boolean): void
   /** Detects several links in pasted text; returns true when it switched to batch mode. */
   takeBatch(text: string): boolean
   queueBatch(): Promise<void>
@@ -49,6 +52,23 @@ function savedAutoAnalyze(): boolean {
     return true // storage unavailable: default on
   }
 }
+const FAST_MODE_KEY = 'streamcut.fastMode'
+/** Fast mode is on by default only where it pays off: long VODs (a short clip downloads fast anyway). */
+export const FAST_MODE_AUTO_S = 30 * 60
+
+function savedFastMode(): boolean | null {
+  try {
+    const v = localStorage.getItem(FAST_MODE_KEY)
+    return v === null ? null : v === '1'
+  } catch {
+    return null // storage unavailable: automatic
+  }
+}
+
+/** Whether a link with this duration is downloaded in fast mode (the user's choice, else by length). */
+export function fastModeFor(choice: boolean | null, durationS: number | null | undefined): boolean {
+  return choice ?? (durationS ?? 0) > FAST_MODE_AUTO_S
+}
 const client = () => useEngineStore.getState().client
 
 async function startWith(set: (p: Partial<SourceStore>) => void, fn: () => Promise<void>): Promise<void> {
@@ -71,7 +91,17 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
   starting: false,
   startError: null,
   autoAnalyze: savedAutoAnalyze(),
+  fastMode: savedFastMode(),
   batch: [],
+
+  setFastMode: (on) => {
+    set({ fastMode: on })
+    try {
+      localStorage.setItem(FAST_MODE_KEY, on ? '1' : '0')
+    } catch {
+      // storage unavailable: the choice lasts for this session
+    }
+  },
 
   setAutoAnalyze: (on) => {
     set({ autoAnalyze: on })
@@ -105,7 +135,9 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
         const quality = probe.qualities.find((q) => q.height <= 1080) ?? probe.qualities[0]
         if (!quality) throw { code: 'quality_unavailable' } satisfies UiError
         // always analysed: adding a batch means "process these unattended"
-        const res = await c.createProjectFromUrl({ url: probe.url, quality_id: quality.id, auto_analyze: true })
+        const res = await c.createProjectFromUrl({
+          url: probe.url, quality_id: quality.id, auto_analyze: true, fast_mode: fastModeFor(get().fastMode, probe.duration_s),
+        })
         useEngineStore.getState().addTask(res.task)
         mark(url, 'added')
       } catch (err) {
@@ -159,7 +191,9 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
     const c = client()
     if (starting || !probe || !qualityId || !c) return
     await startWith(set, async () => {
-      const res = await c.createProjectFromUrl({ url: probe.url, quality_id: qualityId, auto_analyze: get().autoAnalyze })
+      const res = await c.createProjectFromUrl({
+        url: probe.url, quality_id: qualityId, auto_analyze: get().autoAnalyze, fast_mode: fastModeFor(get().fastMode, probe.duration_s),
+      })
       useEngineStore.getState().addTask(res.task)
       useProjectStore.getState().setCurrent(res.project)
       void useProjectStore.getState().loadRecent()

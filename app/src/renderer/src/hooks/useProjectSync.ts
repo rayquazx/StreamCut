@@ -37,7 +37,9 @@ export function useProjectSync(): void {
         for (const task of Object.values(state.tasks)) {
           const before = prev.tasks[task.id]
           if (!task.ref || !before || !isActive(before) || isActive(task)) continue
-          if (projects.current?.id === task.ref) void projects.refresh()
+          // fast mode: preview / pieces / full video run under `video:<id>` (they must not block the analysis)
+          const ref = task.ref.startsWith('video:') ? task.ref.slice('video:'.length) : task.ref
+          if (projects.current?.id === ref) void projects.refresh()
           void projects.loadRecent()
         }
       }),

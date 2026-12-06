@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
+import { SectionPending } from '../../components/SectionPending'
 import { Button, Card } from '../../components/ui'
 import { timecode } from '../../lib/analysis'
 import { bannerAssetOf } from '../../lib/composition'
@@ -40,6 +41,7 @@ export function CompositionScreen() {
 
   const index = clips.findIndex((c) => c.id === momentId)
   const current = clips[index]
+  const reload = useCallback(() => void load(useCompositionStore.getState().momentId), [load])
 
   const actions = (
     <div className="flex items-center gap-2">
@@ -74,7 +76,11 @@ export function CompositionScreen() {
             </Button>
             {(loading || saving) && <Loader2 className="size-4 animate-spin text-muted" aria-label={t('composition.saving')} />}
           </div>
-          {error && <p className="text-center text-sm text-danger">{errorText(t, error, i18n.language)}</p>}
+          {error?.code === 'section_pending' && projectId ? (
+            <SectionPending projectId={projectId} onReady={reload} />
+          ) : (
+            error && <p className="text-center text-sm text-danger">{errorText(t, error, i18n.language)}</p>
+          )}
           <BannerUndoBar />
           <BannerConfirm />
           {view && (

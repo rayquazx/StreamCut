@@ -924,6 +924,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/full-video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download Full Video
+         * @description Fast mode -> regular: download the whole video in the chosen quality (task ref `video:<id>`).
+         */
+        post: operations["downloadFullVideo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/labels": {
         parameters: {
             query?: never;
@@ -2230,6 +2250,12 @@ export interface components {
              * @default false
              */
             auto_analyze: boolean;
+            /**
+             * Fast Mode
+             * @description Audio + chat first, the video in pieces for the selected clips
+             * @default false
+             */
+            fast_mode: boolean;
             /** Name */
             name?: string | null;
             /** Quality Id */
@@ -3312,6 +3338,11 @@ export interface components {
                     [key: string]: number;
                 };
             };
+            /**
+             * Sections
+             * @description Fast mode: downloaded video pieces
+             */
+            sections?: components["schemas"]["VideoSection"][];
             source: components["schemas"]["ProjectSource"];
             status: components["schemas"]["ProjectStatus"];
             /** Task Id */
@@ -3390,11 +3421,28 @@ export interface components {
             chat?: string | null;
             /** Poster */
             poster?: string | null;
+            /**
+             * Preview
+             * @description Fast mode: light <=360p video (moments player, thumbnails)
+             */
+            preview?: string | null;
             /** Video */
             video?: string | null;
         };
         /** ProjectSource */
         ProjectSource: {
+            /**
+             * Fast Fallback
+             * @description Fast mode was asked for, but the platform has no separate audio: full download
+             * @default false
+             */
+            fast_fallback: boolean;
+            /**
+             * Fast Mode
+             * @description Links: audio + chat first, the video only in pieces for the selected clips
+             * @default false
+             */
+            fast_mode: boolean;
             /**
              * File Path
              * @description Original file (imported in place, not copied)
@@ -4118,6 +4166,32 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * VideoSection
+         * @description Fast mode: a downloaded piece of the source video in the selected quality.
+         */
+        VideoSection: {
+            /**
+             * End
+             * @description Source second where the piece ends
+             */
+            end: number;
+            /**
+             * File
+             * @description Relative to the project folder
+             */
+            file: string;
+            /**
+             * Size Bytes
+             * @default 0
+             */
+            size_bytes: number;
+            /**
+             * Start
+             * @description Source second at the piece's 0 (measured by matching its audio)
+             */
+            start: number;
         };
         /**
          * ViewGeometry
@@ -9002,6 +9076,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExportState"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    downloadFullVideo: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskInfo"];
                 };
             };
             /** @description Bad Request */

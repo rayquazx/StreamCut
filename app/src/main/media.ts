@@ -124,8 +124,9 @@ async function targetPath(engine: EngineAccess, target: MediaTarget, fetchFn: ty
     headers: { 'X-Engine-Token': engine.token },
   })
   if (!res.ok) return null
-  const project = (await res.json()) as { dir: string; paths?: { video?: string | null } }
-  const video = project.paths?.video
+  const project = (await res.json()) as { dir: string; paths?: { video?: string | null; preview?: string | null } }
+  // fast mode: no full video yet, the light <=360p preview plays on the Moments screen
+  const video = project.paths?.video || project.paths?.preview
   if (!video) return null
   // Relative paths live inside the project folder.
   return /^([a-zA-Z]:[\\/]|[\\/])/.test(video) ? video : `${project.dir}/${video}`

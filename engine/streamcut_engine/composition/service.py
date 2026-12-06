@@ -8,8 +8,9 @@ import json
 import logging
 import threading
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..analysis.cache import file_sig, fingerprint, write_json_atomic
 from ..analysis.config import load_yaml
@@ -44,6 +45,9 @@ from .faces import FaceDetector
 from . import geometry as geo
 from .render import GRAPH_VERSION, RenderSpec, render_preview
 from .track import detect_track
+
+if TYPE_CHECKING:
+    from ..source.sections import SectionService
 
 log = logging.getLogger(__name__)
 
@@ -98,6 +102,8 @@ class CompositionService:
         self._crop_locks: dict[str, asyncio.Lock] = {}
         # set by the editor: adds subtitles, cuts and banner timing to a render spec
         self.decorate: Callable[[Project, ClipCompositionView, RenderSpec], RenderSpec] | None = None
+        # set by the app: fast-mode projects have the video only in pieces around the clips
+        self.sections: SectionService | None = None
 
     # --- helpers -----------------------------------------------------------------
     def _moment(self, project_id: str, moment_id: str) -> tuple[float, float]:
@@ -111,6 +117,25 @@ class CompositionService:
         if video is None or not video.is_file():
             raise EngineError("file_not_found", "Source video is missing", 404, params={"path": str(video)})
         return video
+
+    def _locate(self, p: Project, start: float, end: float) -> tuple[Path, float]:
+        """(file, base) showing source seconds [start, end]: file time = source time - base. In fast mode a
+        missing piece is queued for download and the caller gets `section_pending` (the UI waits for it)."""
+        if self.sections is not None and self.sections.is_partial(p):
+            found = self.sections.locate(p, start, end)
+            if found is None:
+                task = self.sections.request(p.id, [(start, end)])
+                raise EngineError("section_pending", "The clip's piece of video is being downloaded", 409,
+                                  params={"task_id": task.id if task else ""})
+            return found
+        return self._video(p), 0.0
+
+    async def ensure_video(self, project_id: str, moment_id: str) -> None:
+        """Export: wait until the clip's piece is downloaded (nothing to do with the full video)."""
+        if self.sections is None:
+            return
+        start, end = self._moment(project_id, moment_id)
+        await self.sections.fetch(project_id, [(start, end)])
 
     @staticmethod
     def _source(video: Path) -> geo.SourceGeom:
@@ -206,10 +231,10 @@ class CompositionService:
         """Face track for the clip window, cached in analysis/crops/<mid>.json."""
         p = self.store.load(project_id)
         start, end = self._moment(project_id, moment_id)
-        video = self._video(p)
+        video, base = self._locate(p, start, end)
         src_w, src_h = self._source(video).display_size  # the detector sees undistorted faces
         cfg = self._defaults()["autocrop"]
-        fp = fingerprint(v=1, start=start, end=end, video=file_sig(video), cfg=cfg)
+        fp = fingerprint(v=1, start=start, end=end, video=file_sig(video), base=base, cfg=cfg)
         cache = self._crop_cache(p, moment_id)
         lock = self._crop_locks.setdefault(f"{project_id}/{moment_id}", asyncio.Lock())
         async with lock:
@@ -221,7 +246,8 @@ class CompositionService:
             def run(cancel: threading.Event) -> CropTrack:
                 if self._detector is None:
                     self._detector = self.detector_factory()
-                return detect_track(video, start, end, src_w, src_h, self._detector, cfg, cancel)
+                # the track's times are seconds from the clip start, so a piece only shifts where to read
+                return detect_track(video, start - base, end - base, src_w, src_h, self._detector, cfg, cancel)
 
             track = await run_in_thread(run)
             write_json_atomic(cache, {"fingerprint": fp, "track": track.model_dump(mode="json")})
@@ -231,7 +257,7 @@ class CompositionService:
     async def view(self, project_id: str, moment_id: str, force_crop: bool = False) -> ClipCompositionView:
         p = self.store.load(project_id)
         start, end = self._moment(project_id, moment_id)
-        video = self._video(p)
+        video, _base = self._locate(p, start, end)
         source = self._source(video)
         batch = normalize_format(p.composition)
         clip = self.effective_clip(p.clip_compositions.get(moment_id, ClipComposition()))
@@ -262,8 +288,8 @@ class CompositionService:
         )
 
     # --- rendering ---------------------------------------------------------------
-    def _spec(self, p: Project, view: ClipCompositionView, cancel: threading.Event, width: int | None) -> RenderSpec:
-        video = self._video(p)
+    def _spec(self, p: Project, view: ClipCompositionView, cancel: threading.Event, width: int | None,
+              video: Path) -> RenderSpec:
         source = self._source(video)
         out_w, out_h = view.frame.width, view.frame.height
         # previews / proxy: the export frame computed at full size, scaled down only at the end
@@ -282,8 +308,12 @@ class CompositionService:
     def spec(self, project_id: str, view: ClipCompositionView, cancel: threading.Event, width: int | None = None) -> RenderSpec:
         """Full render spec: composition + (via the editor hook) subtitles, cuts, banner timing."""
         p = self.store.load(project_id)
-        spec = self._spec(p, view, cancel, width)
-        return self.decorate(p, view, spec) if self.decorate is not None else spec
+        video, base = self._locate(p, view.start, view.end)
+        spec = self._spec(p, view, cancel, width, video)
+        spec = self.decorate(p, view, spec) if self.decorate is not None else spec
+        # everything in the graph is relative to `start` (cuts, crop points, subtitles); a piece of the video
+        # only moves where ffmpeg seeks, so shifting start/end is the whole difference
+        return replace(spec, start=spec.start - base, end=spec.end - base) if base else spec
 
     async def preview(self, project_id: str, moment_id: str, at: float, with_banner: bool = False,
                       with_subtitles: bool = False) -> Path:
@@ -310,17 +340,18 @@ class CompositionService:
         """Original frame at clip time `at`, display proportions (the UI draws the crop window on it)."""
         p = self.store.load(project_id)
         start, end = self._moment(project_id, moment_id)
-        video = self._video(p)
+        video, base = self._locate(p, start, end)
         source = self._source(video)
         dw, dh = source.display_w, source.display_h
         w, h = geo.even(width), geo.even(width * dh / dw)
         at = min(max(at, 0.0), max(end - start - 0.05, 0.0))
         key = hashlib.sha1(json.dumps([str(video), file_sig(video), round(start + at, 1), w]).encode()).hexdigest()[:16]
         folder = project_cache(p, PREVIEWS_DIR)
+        folder.mkdir(parents=True, exist_ok=True)  # may be the first file there (before any preview)
         dst = folder / f"src-{moment_id}-{key}.jpg"
         if not dst.is_file():
             await run_in_thread(lambda c: ffmpeg._run_ffmpeg(
-                ["-ss", f"{start + at:.3f}", "-i", str(video), "-frames:v", "1",
+                ["-ss", f"{start + at - base:.3f}", "-i", str(video), "-frames:v", "1",
                  "-vf", f"scale={w}:{h}:flags={geo.SCALE_FLAGS},setsar=1", "-q:v", "4", str(dst)], None, c))
         if not dst.is_file():
             raise EngineError("ffmpeg_failed", "Source frame was not created", 500)

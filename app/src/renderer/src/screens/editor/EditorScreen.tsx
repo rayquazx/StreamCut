@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Clapperboard, FolderOpen, Loader2, Redo2, Undo2 } from 'lucide-react'
+import { SectionPending } from '../../components/SectionPending'
 import { Button, Card } from '../../components/ui'
 import { timecode } from '../../lib/analysis'
 import { toSrc } from '../../lib/editor'
@@ -50,6 +51,7 @@ export function EditorScreen() {
     void load(keep)
   }, [client, projectId, clipIds]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => void useEditorStore.getState().flush(), [])
+  const reload = useCallback(() => void load(useEditorStore.getState().momentId), [load])
 
   // playback clock: the video drives the playhead
   useEffect(() => {
@@ -207,7 +209,11 @@ export function EditorScreen() {
             </div>
             {(loading || saving) && <Loader2 className="size-4 animate-spin text-muted" aria-label={t('composition.saving')} />}
           </div>
-          {error && <p className="text-center text-sm text-danger">{errorText(t, error, i18n.language)}</p>}
+          {error?.code === 'section_pending' && projectId ? (
+        <SectionPending projectId={projectId} onReady={reload} />
+      ) : (
+        error && <p className="text-center text-sm text-danger">{errorText(t, error, i18n.language)}</p>
+      )}
           {rendered && project && (
             <p className="text-center text-sm text-success" data-testid="render-done">
               {t('editor.rendered')}{' '}

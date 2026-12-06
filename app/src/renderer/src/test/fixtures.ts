@@ -9,7 +9,7 @@ export function makeProject(patch: Partial<Project> = {}): Project {
     created_at: 1,
     updated_at: 2,
     status: 'created',
-    source: { kind: 'url', url: 'https://youtu.be/dQw4w9WgXcQ', platform: 'youtube', quality_label: '1080p60' },
+    source: { kind: 'url', url: 'https://youtu.be/dQw4w9WgXcQ', platform: 'youtube', quality_label: '1080p60', fast_mode: false, fast_fallback: false },
     metadata: { title: 'Мой стрим', channel: 'Канал', duration_s: 2772, size_bytes: 1503238553, has_chat: false },
     paths: { video: null, audio: null, chat: null, poster: null },
     error: null,

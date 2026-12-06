@@ -206,6 +206,12 @@ async def retry_project(project_id: str, request: Request) -> ProjectTaskRespons
     return await _source(request).retry(project_id)
 
 
+@router.post("/projects/{project_id}/full-video", response_model=TaskInfo, operation_id="downloadFullVideo")
+async def download_full_video(project_id: str, request: Request) -> TaskInfo:
+    """Fast mode -> regular: download the whole video in the chosen quality (task ref `video:<id>`)."""
+    return _source(request).download_full_video(project_id)
+
+
 @router.get(
     "/projects/{project_id}/poster",
     response_class=FileResponse,
@@ -264,7 +270,10 @@ async def list_moments(project_id: str, request: Request) -> MomentsResponse:
 @router.patch("/projects/{project_id}/moments/{moment_id}", response_model=Moment, operation_id="updateMoment")
 async def update_moment(project_id: str, moment_id: str, body: MomentPatch, request: Request) -> Moment:
     """Select for the batch, vote, or trim start/end by hand."""
-    return _moments(request).patch(project_id, moment_id, body)
+    moment = _moments(request).patch(project_id, moment_id, body)
+    if moment.selected:  # fast mode: start fetching the clip's piece before Composition asks for it
+        request.app.state.sections.request(project_id, [(moment.start, moment.end)])
+    return moment
 
 
 @router.post("/projects/{project_id}/moments/manual", response_model=Moment, operation_id="addManualMoment")

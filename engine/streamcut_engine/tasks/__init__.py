@@ -54,7 +54,12 @@ KEEP_FINISHED_MAX = 200  # ...but never more than this many (long sessions must 
 SUBSCRIBER_QUEUE_MAX = 256  # a stalled WebSocket client gets coalesced updates, not unbounded memory
 
 # task kind -> lane; kinds not listed run without a limit
-LANES: dict[str, str] = {"download": "network", "import": "network", "analysis": "heavy", "export": "export"}
+LANES: dict[str, str] = {
+    "download": "network", "import": "network", "analysis": "heavy", "export": "export",
+    # fast mode: the preview and "download the full video" share the downloads limit; the clips' pieces
+    # ("sections") are small and someone is waiting for them, so they start at once
+    "preview_video": "network", "full_video": "network",
+}
 DEFAULT_LIMITS: dict[str, int] = {"network": 2, "heavy": 1, "export": 1}
 LimitFn = Callable[[str], "int | None"]
 

@@ -80,6 +80,8 @@ export interface EngineClient {
   createProjectFromUrl(req: CreateFromUrlRequest): Promise<ProjectTaskResponse>
   createProjectFromFile(path: string, autoAnalyze?: boolean): Promise<ProjectTaskResponse>
   retryProject(id: string): Promise<ProjectTaskResponse>
+  /** Fast mode -> regular: the whole video in the chosen quality (task ref `video:<id>`). */
+  downloadFullVideo(id: string): Promise<TaskInfo>
   /** URL for <img src>: token goes in the query because images cannot send headers. */
   posterUrl(id: string, version?: number): string
   toolsStatus(): Promise<ToolsStatus>
@@ -218,6 +220,7 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     createProjectFromUrl: (req) => request('POST', '/projects/from-url', req),
     createProjectFromFile: (path, autoAnalyze = false) => request('POST', '/projects/from-file', { path, auto_analyze: autoAnalyze }),
     retryProject: (id) => request('POST', `${project(id)}/retry`),
+    downloadFullVideo: (id) => request('POST', `${project(id)}/full-video`),
     posterUrl: (id, version = 0) =>
       `${baseUrl}${project(id)}/poster?token=${encodeURIComponent(token)}&v=${version}`,
     toolsStatus: () => request('GET', '/tools'),

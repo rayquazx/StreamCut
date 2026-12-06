@@ -69,7 +69,7 @@ describe('SourceScreen', () => {
     const pathForFile = vi.fn()
       .mockReturnValueOnce('C:/test.mp4/mp4')
       .mockReturnValueOnce('C:/test/clip.MP4')
-    const project = makeProject({ source: { kind: 'file', file_path: 'C:/test/clip.MP4' }, status: 'ready' })
+    const project = makeProject({ source: { kind: 'file', file_path: 'C:/test/clip.MP4', fast_mode: false, fast_fallback: false }, status: 'ready' })
     const createProjectFromFile = vi.fn(async () => ({ project, task: makeTask() }))
     useEngineStore.setState({
       client: { createProjectFromFile, listProjects: async () => [] } as unknown as EngineClient,
