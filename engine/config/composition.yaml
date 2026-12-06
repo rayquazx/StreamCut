@@ -16,6 +16,8 @@ layouts:
 overlays:                    # default positions, % of the frame (left/top/width/height)
   subtitles: {x: 8, y: 52, w: 64, h: 9}    # clear of the TikTok caption (bottom 660 px) and buttons (right 300 px)
   banner:    {x: 30, y: 16, w: 40, h: 0}
+  hook:      {x: 8, y: 30, w: 84, h: 0}    # above the subtitles, under the TikTok top bar
+  watermark: {x: 78, y: 14, w: 16, h: 0}   # top right, inside the safe area
 
 preview:
   width: 540                 # preview frames are rendered at half size

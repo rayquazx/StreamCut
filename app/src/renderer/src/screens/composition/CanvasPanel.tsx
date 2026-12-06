@@ -5,7 +5,7 @@ import type { OverlayBox, SafePlatform } from '@streamcut/shared'
 import { AssCanvas } from '../../components/AssCanvas'
 import { Card, cn } from '../../components/ui'
 import { timecode } from '../../lib/analysis'
-import { bannerAssetOf, boxToPx, dragToManual, faceInFrame, moveBox, wheelZoom, zonesHit, type OverlayName } from '../../lib/composition'
+import { HOOK_ASPECT, progressOf, bannerAssetOf, boxToPx, dragToManual, faceInFrame, moveBox, wheelZoom, zonesHit, type OverlayName } from '../../lib/composition'
 import { useCompositionStore } from '../../store/composition'
 import { useEngineStore } from '../../store/engine'
 import { SourceFrame } from './SourceFrame'
@@ -15,7 +15,7 @@ const MAX_W = 560
 const PLATFORMS: SafePlatform[] = ['tiktok', 'reels', 'shorts']
 
 /** Canvas of the chosen format: engine preview frame + draggable HTML overlays + safe zones. */
-export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
+export function CanvasPanel({ bannerAspect, watermarkAspect = null }: { bannerAspect: number | null; watermarkAspect?: number | null }) {
   const { t } = useTranslation()
   const { view, savedPreview, projectId, t: time, setT, overlay, setOverlay, setOverlayBox, updateBatch, updateClip, ass, assBox, sourceMode } =
     useCompositionStore()
@@ -60,13 +60,20 @@ export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
   const bannerAsset = bannerAssetOf(view)
   const showBanner = Boolean(bannerAsset) && view.batch.banner_enabled && view.clip.banner?.enabled
   const showSubs = view.batch.subtitles_enabled && view.clip.subtitles?.enabled
+  const showHook = view.batch.hook_enabled && view.clip.hook?.enabled !== false
+  const watermarkAsset = view.batch.watermark_asset
+  const showWatermark = Boolean(watermarkAsset) && view.clip.watermark?.enabled !== false
+  // the ASS carries the subtitles, the hook title and the progress bar
+  const showAss = showSubs || showHook || progressOf(view.batch).enabled
+  const aspectOf = (name: OverlayName) =>
+    name === 'banner' ? bannerAspect : name === 'watermark' ? watermarkAspect : name === 'hook' ? HOOK_ASPECT : null
   const activeBox = view.clip[overlay]
   const subsBox = view.clip.subtitles
   // the ASS was built for the saved box: shift the canvas while dragging, re-fetched after saving
   const assOffset = subsBox && assBox
     ? { x: ((subsBox.x - assBox.x) / 100) * W * scale, y: ((subsBox.y - assBox.y) / 100) * H * scale }
     : undefined
-  const activeRect = activeBox ? boxToPx(activeBox, W, H, overlay === 'banner' ? bannerAspect : null) : null
+  const activeRect = activeBox ? boxToPx(activeBox, W, H, aspectOf(overlay)) : null
 
   function startPan(e: ReactPointerEvent<HTMLDivElement>) {
     if (!manual) return
@@ -93,7 +100,7 @@ export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
       e.preventDefault()
       e.stopPropagation() // an overlay drag never pans the video
       setOverlay(name)
-      const rect = boxToPx(box, W, H, name === 'banner' ? bannerAspect : null)
+      const rect = boxToPx(box, W, H, aspectOf(name))
       const sx = e.clientX
       const sy = e.clientY
       const move = (ev: PointerEvent) => {
@@ -164,9 +171,9 @@ export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
               style={{ top: px(zones.top), bottom: px(zones.bottom), width: px(zones.right) }} />
           </div>
         )}
+        {showAss && <AssCanvas ass={ass} frameW={W} frameH={H} time={time} offset={assOffset} />}
         {showSubs && view.clip.subtitles && (
           <>
-            <AssCanvas ass={ass} frameW={W} frameH={H} time={time} offset={assOffset} />
             <div
               data-testid="overlay-subtitles"
               title={t('composition.canvas.sampleSubs')}
@@ -176,6 +183,27 @@ export function CanvasPanel({ bannerAspect }: { bannerAspect: number | null }) {
               style={overlayStyle(view.clip.subtitles, null)}
             />
           </>
+        )}
+        {showHook && view.clip.hook && (
+          <div
+            data-testid="overlay-hook"
+            title={t('composition.hook.text')}
+            onPointerDown={startDrag('hook', view.clip.hook)}
+            className={cn('absolute cursor-move rounded-md',
+              overlay === 'hook' ? 'outline outline-2 outline-accent' : 'outline-dashed outline-1 outline-white/40')}
+            style={overlayStyle(view.clip.hook, HOOK_ASPECT)}
+          />
+        )}
+        {showWatermark && view.clip.watermark && client && watermarkAsset && (
+          <div
+            data-testid="overlay-watermark"
+            onPointerDown={startDrag('watermark', view.clip.watermark)}
+            className={cn('absolute cursor-move', overlay === 'watermark' ? 'outline outline-2 outline-accent' : 'outline outline-1 outline-white/20')}
+            style={overlayStyle(view.clip.watermark, watermarkAspect)}
+          >
+            <img src={client.assetUrl(projectId, watermarkAsset)} alt="" draggable={false} className="size-full object-contain"
+              style={{ opacity: view.batch.watermark_opacity ?? 0.7 }} />
+          </div>
         )}
         {showBanner && view.clip.banner && client && bannerAsset && (
           <div

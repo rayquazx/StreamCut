@@ -28,6 +28,7 @@ function view(patch: Partial<ClipCompositionView> = {}): ClipCompositionView {
       split: { ratio: 0.5, face_on_top: false }, pip: { corner: 'br', size: 32, margin: 4 },
       second: { kind: 'facecam', file_path: null, region: null },
       subtitles: { enabled: true, x: 8, y: 52, w: 64, h: 9 }, banner: { enabled: true, x: 30, y: 16, w: 40, h: 0 }, banner_asset: null,
+      hook: { enabled: true, x: 8, y: 30, w: 84, h: 0 }, watermark: { enabled: true, x: 78, y: 14, w: 16, h: 0 },
     },
     crop: {
       source: 'face', confidence: 0.91, face: { x: 0.1, y: 0.4, w: 0.1, h: 0.15 }, facecam: null,
@@ -67,6 +68,7 @@ describe('CompositionScreen', () => {
           { id: 'grad-purple', name: 'Фиолетовый градиент', category: 'abstract', kind: 'lavfi', builtin: true },
         ],
         clipPreviewUrl: () => 'http://x/preview', assetUrl: () => 'http://x/banner.png', backgroundThumbUrl: () => 'http://x/bg.jpg',
+        listFonts: async () => [], getClipSubtitles: async () => '[Script Info]', fontUrl: () => 'http://x/font.ttf',
       } as unknown as EngineClient,
     })
   })
@@ -268,5 +270,33 @@ describe('CompositionScreen', () => {
     useMomentsStore.setState({ moments: [moment('a', 1, false)] })
     render(<CompositionScreen />)
     expect(screen.getByText(/Пока нет отобранных клипов/)).toBeTruthy()
+  })
+
+  it('hook title and progress bar: batch toggles, settings and the hook outline on the canvas', async () => {
+    render(<CompositionScreen />)
+    await waitFor(() => expect(screen.getByTestId('canvas')).toBeTruthy())
+    expect(screen.queryByTestId('overlay-hook')).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: 'Хук' }))
+    expect(screen.getByTestId('overlay-hook')).toBeTruthy()
+    fireEvent.click(screen.getByRole('switch', { name: 'Прогресс-бар' }))
+    fireEvent.click(within(screen.getByTestId('progress-settings')).getByRole('radio', { name: 'Сверху' }))
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Что двигаем' })).getByRole('radio', { name: 'Хук' }))
+    expect(screen.getByTestId('hook-settings').textContent).toContain('3 с')
+    await act(async () => void vi.advanceTimersByTime(SAVE_DELAY_MS + 10))
+    await waitFor(() => expect(putBatch).toHaveBeenCalled())
+    expect(putBatch.mock.calls.at(-1)![1]).toMatchObject({ hook_enabled: true, progress: { enabled: true, position: 'top' } })
+  })
+
+  it('adds a watermark from the empty state', async () => {
+    const uploadWatermark = vi.fn(async () => ({ asset: 'watermark-1.png', width: 200, height: 80, has_alpha: true }))
+    const c = useEngineStore.getState().client as unknown as Record<string, unknown>
+    useEngineStore.setState({ client: { ...c, uploadWatermark } as unknown as EngineClient })
+    ;(window as unknown as { streamcut: unknown }).streamcut = { pickAssetFile: vi.fn(async () => 'C:/logo.png'), log: vi.fn() }
+    render(<CompositionScreen />)
+    await waitFor(() => expect(screen.getByTestId('canvas')).toBeTruthy())
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Что двигаем' })).getByRole('radio', { name: 'Логотип' }))
+    await act(async () => fireEvent.click(within(screen.getByTestId('watermark-empty')).getByRole('button', { name: 'Добавить логотип' })))
+    await waitFor(() => expect(uploadWatermark).toHaveBeenCalledWith(expect.any(String), 'C:/logo.png'))
+    delete (window as unknown as { streamcut?: unknown }).streamcut
   })
 })

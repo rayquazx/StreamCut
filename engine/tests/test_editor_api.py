@@ -147,3 +147,68 @@ def test_merged_moment_opens_in_editor_as_two_parts(comp):  # noqa: F811
     ass = c.get(f"/projects/{pid}/clips/{merged['id']}/subtitles.ass").text
     ends = [line.split(",")[2] for line in ass.splitlines() if line.startswith("Dialogue:")]
     assert ends and max(ends) <= "0:00:40.00", "the gap's phrases are cut out of the burned-in subtitles"
+
+
+def _pixels(jpeg: bytes):
+    """Decode a preview JPEG into an RGB array via ffmpeg (no imaging library in the engine)."""
+    import numpy as np
+
+    probe = subprocess.run([find_tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=width,height", "-of", "csv=p=0", "-i", "pipe:0"],
+                           input=jpeg, capture_output=True, creationflags=NO_WINDOW).stdout.decode().strip()
+    w, h = (int(v) for v in probe.split(",")[:2])
+    raw = subprocess.run([find_tool("ffmpeg"), "-v", "error", "-i", "pipe:0", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                          "pipe:1"], input=jpeg, capture_output=True, creationflags=NO_WINDOW).stdout
+    return np.frombuffer(raw, dtype=np.uint8).reshape(h, w, 3)
+
+
+def test_hook_title_and_progress_bar_live_in_the_ass(comp):  # noqa: F811
+    c, pid, mid, _ = comp
+    batch = c.get(f"/projects/{pid}/composition").json()
+    assert batch["hook_enabled"] is False and batch["progress"]["enabled"] is False
+    assert "Hook,," not in c.get(f"/projects/{pid}/clips/{mid}/subtitles.ass").text
+    batch.update(hook_enabled=True, hook_duration=2.5, subtitles_enabled=False,
+                 progress={"enabled": True, "color": "#00FF00", "height": 3, "position": "bottom"})
+    c.put(f"/projects/{pid}/composition", json=batch)
+    v = c.get(f"/projects/{pid}/clips/{mid}/edit").json()
+    title = c.get(f"/projects/{pid}/moments").json()["moments"][0]["title"]
+    ass = c.get(f"/projects/{pid}/clips/{mid}/subtitles.ass").text
+    hook = [line for line in ass.splitlines() if ",Hook," in line]
+    assert len(hook) == 1 and hook[0].startswith("Dialogue: 1,0:00:00.00,0:00:02.50,Hook,")
+    assert hook[0].endswith(title.replace("{", "(").replace("}", ")")), "default text = the moment's title"
+    bar = [line for line in ass.splitlines() if ",Bar," in line]
+    assert len(bar) == 1 and r"\t(0," in bar[0] and r"\clip(0,1862,0,1920)" in bar[0]
+    assert not [line for line in ass.splitlines() if ",Default," in line and line.startswith("Dialogue")], \
+        "subtitles off: hook and bar stay"
+
+    edit = v["edit"] | {"hook_text": "Смотри до конца"}
+    c.put(f"/projects/{pid}/clips/{mid}/edit", json={"edit": edit, "start": v["start"], "end": v["end"]})
+    assert "Смотри до конца" in c.get(f"/projects/{pid}/clips/{mid}/subtitles.ass").text
+
+    # libass really animates the clip: the bar is short at the start and long at the end
+    def green_share(t: float) -> float:
+        img = _pixels(c.get(f"/projects/{pid}/clips/{mid}/preview", params={"t": t, "subtitles": True}).content)
+        row = img[-6].astype(int)
+        return float(((row[:, 1] > 180) & (row[:, 0] < 90) & (row[:, 2] < 90)).mean())
+
+    early, late = green_share(0.3), green_share(v["duration"] - 0.3)
+    assert early < 0.15 and late > 0.85, (early, late)
+
+
+def test_watermark_upload_render_and_library(comp):  # noqa: F811
+    c, pid, mid, tmp = comp
+    png = tmp / "wm.png"
+    subprocess.run([find_tool("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red@0.9:s=200x80,format=rgba",
+                    "-frames:v", "1", str(png)], check=True, creationflags=NO_WINDOW)
+    info = c.post(f"/projects/{pid}/watermark", json={"path": str(png)}).json()
+    assert info["asset"].startswith("watermark-") and info["has_alpha"]
+    assert c.get(f"/projects/{pid}/composition").json()["watermark_asset"] == info["asset"]
+    assert all(b["asset"] != info["asset"] for b in c.get(f"/projects/{pid}/banners").json()), "not a banner"
+    clip = c.get(f"/projects/{pid}/clips/{mid}/composition").json()["clip"]
+    assert clip["watermark"] == {"enabled": True, "x": 78, "y": 14, "w": 16, "h": 0}
+    clip["watermark"].update(x=0, y=0, w=50)
+    c.put(f"/projects/{pid}/clips/{mid}/composition", json=clip)
+    img = _pixels(c.get(f"/projects/{pid}/clips/{mid}/preview", params={"t": 1, "banner": True}).content)
+    r, g, b = (int(v) for v in img[10, 10])
+    assert r > 150 and g < 110 and b < 110, "the red logo is burned into the top-left corner"
+    assert c.delete(f"/projects/{pid}/watermark").json()["watermark_asset"] is None

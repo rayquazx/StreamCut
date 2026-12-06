@@ -52,6 +52,8 @@ interface CompositionStore {
   applyToAll(): Promise<void>
   appliedToAll: boolean
   uploadBanner(path: string, forClip: boolean): Promise<void>
+  uploadWatermark(path: string): Promise<void>
+  removeWatermark(): Promise<void>
   /** «Удалить баннер?» is open (from the panel, the Delete key or the canvas context menu). */
   bannerConfirm: boolean
   setBannerConfirm(open: boolean): void
@@ -351,6 +353,33 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
         const info = await c.uploadBanner(projectId, path, forClip ? (momentId ?? undefined) : undefined)
         set({ bannerWarning: info.warning ?? null })
         void get().loadLibrary()
+        await get().load(momentId)
+      } catch (err) {
+        set({ error: toUiError(err) })
+      }
+    },
+
+    uploadWatermark: async (path) => {
+      const c = client()
+      const { projectId, momentId } = get()
+      if (!c || !projectId) return
+      try {
+        await get().flush()
+        const info = await c.uploadWatermark(projectId, path)
+        set({ bannerWarning: info.warning ?? null })
+        await get().load(momentId)
+      } catch (err) {
+        set({ error: toUiError(err) })
+      }
+    },
+
+    removeWatermark: async () => {
+      const c = client()
+      const { projectId, momentId } = get()
+      if (!c || !projectId) return
+      try {
+        await get().flush()
+        await c.removeWatermark(projectId)
         await get().load(momentId)
       } catch (err) {
         set({ error: toUiError(err) })

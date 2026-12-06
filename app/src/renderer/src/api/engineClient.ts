@@ -110,6 +110,9 @@ export interface EngineClient {
   addBackground(path: string, category: string, name?: string): Promise<Background>
   backgroundThumbUrl(backgroundId: string): string
   uploadBanner(id: string, path: string, momentId?: string): Promise<BannerInfo>
+  /** PNG watermark / logo for every clip of the batch. */
+  uploadWatermark(id: string, path: string): Promise<BannerInfo>
+  removeWatermark(id: string): Promise<BatchComposition>
   /** Remove the banner from this clip or from every clip; returns the snapshot that undoes it. */
   removeClipBanner(id: string, momentId: string, scope: 'clip' | 'all'): Promise<BannerRemoval>
   restoreClipBanner(id: string, momentId: string, snapshot: BannerSnapshot): Promise<ClipCompositionView>
@@ -236,6 +239,8 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     listBackgrounds: () => request('GET', '/backgrounds'),
     addBackground: (path, category, name) => request('POST', '/backgrounds', { path, category, ...(name ? { name } : {}) }),
     backgroundThumbUrl: (bid) => `${baseUrl}/backgrounds/${encodeURIComponent(bid)}/thumb?token=${encodeURIComponent(token)}`,
+    uploadWatermark: (id, path) => request('POST', `${project(id)}/watermark`, { path }),
+    removeWatermark: (id) => request('DELETE', `${project(id)}/watermark`),
     uploadBanner: (id, path, mid) =>
       request('POST', `${project(id)}/banner${mid ? `?moment_id=${encodeURIComponent(mid)}` : ''}`, { path }),
     removeClipBanner: (id, mid, scope) => request('DELETE', `${project(id)}/clips/${encodeURIComponent(mid)}/banner?scope=${scope}`),

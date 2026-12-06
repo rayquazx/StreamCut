@@ -551,9 +551,26 @@
           "format": {
             "$ref": "#/components/schemas/FrameFormat"
           },
+          "hook_duration": {
+            "default": 3.0,
+            "description": "Seconds the hook title stays on screen",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Hook Duration",
+            "type": "number"
+          },
+          "hook_enabled": {
+            "default": false,
+            "description": "Hook title (the moment's title) over the first seconds",
+            "title": "Hook Enabled",
+            "type": "boolean"
+          },
           "layout": {
             "$ref": "#/components/schemas/LayoutKind",
             "default": "clean"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/ProgressBar"
           },
           "safe_platform": {
             "$ref": "#/components/schemas/SafePlatform",
@@ -573,6 +590,25 @@
             "default": true,
             "title": "Subtitles Enabled",
             "type": "boolean"
+          },
+          "watermark_asset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PNG in <project>/assets/ shown in every clip",
+            "title": "Watermark Asset"
+          },
+          "watermark_opacity": {
+            "default": 0.7,
+            "maximum": 1.0,
+            "minimum": 0.1,
+            "title": "Watermark Opacity",
+            "type": "number"
           }
         },
         "title": "BatchComposition",
@@ -678,6 +714,17 @@
             "title": "Fit Zoom",
             "type": "number"
           },
+          "hook": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverlayBox"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hook title box (text width and position)"
+          },
           "layout": {
             "anyOf": [
               {
@@ -729,6 +776,17 @@
                 "type": "null"
               }
             ]
+          },
+          "watermark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverlayBox"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Watermark / logo box (height 0 = keep aspect)"
           },
           "zoom": {
             "default": 1.0,
@@ -879,6 +937,19 @@
             "title": "Cuts",
             "type": "array"
           },
+          "hook_text": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hook title; null = the moment's title",
+            "title": "Hook Text"
+          },
           "style": {
             "$ref": "#/components/schemas/StyleOverrides"
           },
@@ -993,6 +1064,18 @@
             "title": "Has Transcript",
             "type": "boolean"
           },
+          "hook_enabled": {
+            "default": false,
+            "description": "The batch shows a hook title (Composition)",
+            "title": "Hook Enabled",
+            "type": "boolean"
+          },
+          "hook_title": {
+            "default": "",
+            "description": "Default hook text: the moment's title",
+            "title": "Hook Title",
+            "type": "string"
+          },
           "moment_id": {
             "title": "Moment Id",
             "type": "string"
@@ -1033,6 +1116,33 @@
             },
             "title": "Warnings",
             "type": "array"
+          },
+          "watermark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverlayBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watermark_opacity": {
+            "default": 1.0,
+            "title": "Watermark Opacity",
+            "type": "number"
+          },
+          "watermark_url_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Watermark asset file name, if any",
+            "title": "Watermark Url Name"
           },
           "zones": {
             "items": {
@@ -3086,6 +3196,41 @@
           "rss_bytes"
         ],
         "title": "ProcessUsage",
+        "type": "object"
+      },
+      "ProgressBar": {
+        "description": "A thin bar that fills from left to right over the clip (drawn in the ASS, so preview == export).",
+        "properties": {
+          "color": {
+            "default": "#EC4899",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "height": {
+            "default": 0.8,
+            "description": "% of the frame height",
+            "maximum": 3.0,
+            "minimum": 0.2,
+            "title": "Height",
+            "type": "number"
+          },
+          "position": {
+            "default": "bottom",
+            "enum": [
+              "top",
+              "bottom"
+            ],
+            "title": "Position",
+            "type": "string"
+          }
+        },
+        "title": "ProgressBar",
         "type": "object"
       },
       "Project": {
@@ -12989,6 +13134,245 @@
           }
         },
         "summary": "Get Tracks"
+      }
+    },
+    "/projects/{project_id}/watermark": {
+      "delete": {
+        "operationId": "removeWatermark",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchComposition"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Remove Watermark"
+      },
+      "post": {
+        "description": "PNG watermark / logo shown in every clip of the batch.",
+        "operationId": "uploadWatermark",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Upload Watermark"
       }
     },
     "/safezones": {

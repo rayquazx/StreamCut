@@ -459,6 +459,19 @@ async def upload_banner(project_id: str, body: AssetUpload, request: Request, mo
     return await run_in_thread(lambda _: service.upload_banner(project_id, Path(body.path), moment_id))
 
 
+@router.post("/projects/{project_id}/watermark", response_model=BannerInfo, operation_id="uploadWatermark")
+async def upload_watermark(project_id: str, body: AssetUpload, request: Request) -> BannerInfo:
+    """PNG watermark / logo shown in every clip of the batch."""
+    service = _composition(request)
+    return await run_in_thread(lambda _: service.upload_watermark(project_id, Path(body.path)))
+
+
+@router.delete("/projects/{project_id}/watermark", response_model=BatchComposition, operation_id="removeWatermark")
+async def remove_watermark(project_id: str, request: Request) -> BatchComposition:
+    service = _composition(request)
+    return await run_in_thread(lambda _: service.remove_watermark(project_id))
+
+
 @router.get(
     "/projects/{project_id}/assets/{name}",
     response_class=FileResponse,

@@ -9,7 +9,7 @@ import { fmt } from './Player'
 
 export function CuesPanel({ seek }: { seek: (t: number) => void }) {
   const { t } = useTranslation()
-  const { view, doc, selection, select, setCues, t: now } = useEditorStore()
+  const { view, doc, selection, select, setCues, apply, t: now } = useEditorStore()
   const listRef = useRef<HTMLDivElement>(null)
   const selectedId = selection?.kind === 'cue' ? selection.id : null
   useEffect(() => {
@@ -37,6 +37,17 @@ export function CuesPanel({ seek }: { seek: (t: number) => void }) {
       }>
         {k('title', { count: cues.length })}
       </CardTitle>
+      {view.hook_enabled && (
+        <label className="flex flex-col gap-1 text-[11px] text-subtle">
+          {k('hook')}
+          <input type="text" maxLength={120} value={doc.edit.hook_text ?? ''} placeholder={view.hook_title} data-testid="hook-text"
+            onChange={(e) => {
+              const value = e.target.value
+              apply((d) => ({ ...d, edit: { ...d.edit, hook_text: value.trim() ? value : null } }), 'hook-text')
+            }}
+            className="rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-fg" />
+        </label>
+      )}
       {!view.has_transcript && <p className="text-xs text-subtle">{k('noTranscript')}</p>}
       <div ref={listRef} className="flex max-h-[520px] flex-col gap-2 overflow-y-auto pr-1" data-testid="cues-list">
         {cues.map((cue, i) => {

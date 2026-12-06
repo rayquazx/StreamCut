@@ -22,7 +22,7 @@ from .geometry import SCALE_FLAGS, even
 
 
 # Bump when the filter graph changes: cached preview frames and proxies are keyed by it.
-GRAPH_VERSION = 4
+GRAPH_VERSION = 5  # 5: watermark overlay
 
 
 @dataclass
@@ -47,6 +47,9 @@ class RenderSpec:
     background: BackgroundInput = field(default_factory=lambda: BackgroundInput("blur"))
     banner: Path | None = None
     banner_box: OverlayBox | None = None
+    watermark: Path | None = None
+    watermark_box: OverlayBox | None = None
+    watermark_opacity: float = 1.0
     second_video: Path | None = None
     subtitles: Path | None = None  # ASS file in output time
     fonts_dir: Path | None = None
@@ -253,6 +256,15 @@ def build_graph(
         shortest = ":shortest=1" if stream else ""  # the looped image would never end
         parts.append(f"[{last}][bn]overlay={bx}:{by}:format=auto{shortest}{enable}[withbn]")
         last = "withbn"
+    wm_box = spec.watermark_box
+    if with_banner and spec.watermark is not None and wm_box is not None and wm_box.enabled:  # same rule as the banner
+        idx = add_input(["-loop", "1", "-i", str(spec.watermark)] if stream else ["-i", str(spec.watermark)])
+        wx, wy, ww = overlay_px(wm_box, W, H)
+        alpha = f",colorchannelmixer=aa={spec.watermark_opacity:.2f}" if spec.watermark_opacity < 0.999 else ""
+        parts.append(f"[{idx}:v]scale={ww}:-1,format=rgba{alpha}[wm]")
+        shortest = ":shortest=1" if stream else ""
+        parts.append(f"[{last}][wm]overlay={wx}:{wy}:format=auto{shortest}[withwm]")
+        last = "withwm"
     if with_subtitles and spec.subtitles is not None:
         fonts = f":fontsdir={filter_path(spec.fonts_dir)}" if spec.fonts_dir else ""
         shift = f"setpts=PTS+{offset:.3f}/TB," if offset and not stream else ""

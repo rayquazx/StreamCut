@@ -1,8 +1,16 @@
 // Canvas helpers. Overlays: % of the frame. Crop / fit geometry comes from the engine (view.geometry,
 // engine/composition/geometry.py) — never re-computed here, so the canvas matches the export.
-import type { ClipCompositionView, OverlayBox, SafeZone, ViewGeometryPart } from '@streamcut/shared'
+import type { BatchComposition, ClipCompositionView, OverlayBox, ProgressBar, SafeZone, ViewGeometryPart } from '@streamcut/shared'
 
-export type OverlayName = 'subtitles' | 'banner'
+export type OverlayName = 'subtitles' | 'banner' | 'hook' | 'watermark'
+
+/** Assumed aspect of the hook title box (a line or two of large text): outlines and alignment only. */
+export const HOOK_ASPECT = 5
+
+/** The batch progress bar with the engine's defaults filled in (mirror of schemas.ProgressBar). */
+export function progressOf(batch: BatchComposition): ProgressBar {
+  return { enabled: false, color: '#EC4899', height: 0.8, position: 'bottom', ...batch.progress }
+}
 export type Side = 'top' | 'bottom' | 'right'
 
 export interface Rect {

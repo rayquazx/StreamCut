@@ -639,7 +639,29 @@
     },
     "overlay": {
       "subtitles": "Subtitles",
-      "banner": "Banner"
+      "banner": "Banner",
+      "hook": "Hook",
+      "watermark": "Logo"
+    },
+    "hook": {
+      "hint": "The moment's title, large, over the first seconds",
+      "text": "The text is the moment's title. Change it per clip in the editor.",
+      "duration": "Show for {{seconds}} s"
+    },
+    "progress": {
+      "title": "Progress bar",
+      "color": "Bar colour",
+      "position": "Bar position",
+      "top": "Top",
+      "bottom": "Bottom",
+      "height": "Thickness"
+    },
+    "watermark": {
+      "opacity": "Opacity {{pct}} %",
+      "replace": "Replace",
+      "remove": "Remove",
+      "empty": "A logo or watermark: a PNG, ideally with a transparent background. Shown in every clip.",
+      "add": "Add a logo"
     },
     "align": {
       "left": "Left",
@@ -768,7 +790,8 @@
       "split": "Split here",
       "splitAfter": "Split after «{{word}}»",
       "accentHint": "Accent word (highlighted in colour)",
-      "noTranscript": "No transcript — add lines manually."
+      "noTranscript": "No transcript — add lines manually.",
+      "hook": "Hook title (empty: the moment title)"
     }
   },
   "exportStep": {

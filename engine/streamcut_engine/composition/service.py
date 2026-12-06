@@ -128,6 +128,10 @@ class CompositionService:
             out.subtitles = OverlayBox(**cfg["overlays"]["subtitles"])
         if out.banner is None:
             out.banner = OverlayBox(**cfg["overlays"]["banner"])
+        if out.hook is None:
+            out.hook = OverlayBox(**cfg["overlays"]["hook"])
+        if out.watermark is None:
+            out.watermark = OverlayBox(**cfg["overlays"]["watermark"])
         return out
 
     @staticmethod
@@ -144,6 +148,32 @@ class CompositionService:
         path = Path(p.dir) / "assets" / Path(name).name
         return path if path.is_file() else None
 
+    @staticmethod
+    def _watermark_path(p: Project) -> Path | None:
+        name = p.composition.watermark_asset
+        if not name:
+            return None
+        path = Path(p.dir) / "assets" / Path(name).name
+        return path if path.is_file() else None
+
+    def upload_watermark(self, project_id: str, path: Path) -> BannerInfo:
+        """PNG logo for every clip of the batch (kept in <project>/assets/, not in the banner library)."""
+        p = self.store.load(project_id)
+        info = assets.import_banner(Path(p.dir), path, assets.WATERMARK_PREFIX)
+        with self._lock:
+            p = self.store.load(project_id)
+            p.composition.watermark_asset = info.asset
+            self.store.save(p)
+        return info
+
+    def remove_watermark(self, project_id: str) -> BatchComposition:
+        """Drop the reference; the file stays, so re-adding the same logo is one click away in the OS dialog."""
+        with self._lock:
+            p = self.store.load(project_id)
+            p.composition.watermark_asset = None
+            self.store.save(p)
+        return p.composition
+
     # --- batch -------------------------------------------------------------------
     def get_batch(self, project_id: str) -> BatchComposition:
         return normalize_format(self.store.load(project_id).composition)
@@ -151,6 +181,8 @@ class CompositionService:
     def put_batch(self, project_id: str, batch: BatchComposition) -> BatchComposition:
         if batch.banner_asset:
             batch.banner_asset = Path(batch.banner_asset).name
+        if batch.watermark_asset:
+            batch.watermark_asset = Path(batch.watermark_asset).name
         with self._lock:
             p = self.store.load(project_id)
             p.composition = normalize_format(batch)
@@ -243,6 +275,8 @@ class CompositionService:
             background=assets.resolve(view.batch.background_id, cancel),
             banner=self._banner_path(p, view.clip) if view.batch.banner_enabled else None,
             banner_box=view.clip.banner, second_video=second, scale_to=scale_to, source_fps=p.metadata.fps,
+            watermark=self._watermark_path(p), watermark_box=view.clip.watermark,
+            watermark_opacity=view.batch.watermark_opacity,
         )
 
     def spec(self, project_id: str, view: ClipCompositionView, cancel: threading.Event, width: int | None = None) -> RenderSpec:
@@ -395,6 +429,8 @@ class CompositionService:
         refs = self._banner_refs(p)
         out = []
         for f in sorted((Path(p.dir) / "assets").glob("*.png"), key=lambda x: x.stat().st_mtime):
+            if f.name.startswith(assets.WATERMARK_PREFIX):  # the watermark is not a banner
+                continue
             try:
                 info = assets.banner_info(f)
             except EngineError:

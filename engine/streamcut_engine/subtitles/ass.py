@@ -8,11 +8,24 @@ now) instead of fragile timing tags: simple for libass, exact across cuts.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
-from ..schemas import Cue, OverlayBox, SubtitleStyle
+from ..schemas import Cue, OverlayBox, ProgressBar, SubtitleStyle
 from .timemap import TimeMap
 
 PER_WORD = {"highlight", "pop", "word", "bounce"}
+HOOK_SCALE = 1.15  # the hook title is a bit larger than the subtitles
+
+
+@dataclass
+class Extras:
+    """Overlays drawn in the same ASS as the subtitles (so the editor shows exactly what is exported)."""
+
+    hook_text: str | None = None
+    hook_box: OverlayBox | None = None
+    hook_until: float = 3.0  # output seconds
+    progress: ProgressBar | None = None
+    duration: float = 0.0  # output duration of the clip (the bar fills over it)
 
 
 def ass_color(hex_color: str, alpha: int = 0) -> str:
@@ -56,6 +69,17 @@ def anchor(box: OverlayBox | None, style: SubtitleStyle, w: int, h: int) -> tupl
     return int(round(cx)), int(round(cy)), ml, mr
 
 
+def _style_line(name: str, font: str, size: int, primary: str, secondary: str, outline_c: str, back_c: str,
+                bold: bool, italic: bool, border_style: int, outline: float, shadow: float, align: int,
+                ml: int, mr: int) -> str:
+    fields = [
+        name, font, str(size), primary, secondary, outline_c, back_c,
+        "-1" if bold else "0", "-1" if italic else "0", "0", "0", "100", "100", "0", "0",
+        str(border_style), str(outline), str(shadow), str(align), str(ml), str(mr), "0", "1",
+    ]
+    return "Style: " + ",".join(fields)
+
+
 def header(style: SubtitleStyle, w: int, h: int, ml: int, mr: int) -> str:
     fs = font_px(style, h)
     outline = round(style.outline / 100 * fs, 1)
@@ -67,10 +91,16 @@ def header(style: SubtitleStyle, w: int, h: int, ml: int, mr: int) -> str:
         outline_c, back_c, border_style = ass_color(style.box_color), ass_color(style.box_color), 3
     else:
         outline_c, back_c, border_style = ass_color(style.outline_color), ass_color(style.shadow_color, 0x60), 1
-    fields = [
-        "Default", style.font, str(fs), primary, secondary, outline_c, back_c,
-        "-1" if style.bold else "0", "-1" if style.italic else "0", "0", "0", "100", "100", "0", "0",
-        str(border_style), str(outline), str(shadow), "5", str(ml), str(mr), "0", "1",
+    hook_fs = int(round(fs * HOOK_SCALE))
+    styles = [
+        _style_line("Default", style.font, fs, primary, secondary, outline_c, back_c, style.bold, style.italic,
+                    border_style, outline, shadow, 5, ml, mr),
+        # white text on a dark box: readable over any frame and with any subtitle style
+        _style_line("Hook", style.font, hook_fs, ass_color("#FFFFFF"), ass_color("#FFFFFF"),
+                    ass_color("#000000", 0x30), ass_color("#000000", 0x30), True, False, 3,
+                    round(hook_fs * 0.22, 1), 0, 5, 0, 0),
+        _style_line("Bar", style.font, 20, ass_color("#FFFFFF"), ass_color("#FFFFFF"), ass_color("#000000"),
+                    ass_color("#000000"), False, False, 1, 0, 0, 7, 0, 0),
     ]
     return "\n".join([
         "[Script Info]",
@@ -86,7 +116,7 @@ def header(style: SubtitleStyle, w: int, h: int, ml: int, mr: int) -> str:
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
         "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
         "MarginR, MarginV, Encoding",
-        "Style: " + ",".join(fields),
+        *styles,
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -143,7 +173,29 @@ def _karaoke_text(cue: Cue, style: SubtitleStyle, piece_start: float, to_out: Ca
     return " ".join(parts)
 
 
-def build_ass(cues: list[Cue], style: SubtitleStyle, box: OverlayBox | None, w: int, h: int, tmap: TimeMap) -> str:
+def _hook_event(text: str, box: OverlayBox | None, style: SubtitleStyle, until: float, w: int, h: int) -> str:
+    box = box or OverlayBox(x=8, y=30, w=84)
+    ml = max(0, int(box.x / 100 * w))
+    mr = max(0, int(w - (box.x + box.w) / 100 * w))
+    cx = int(round((box.x + box.w / 2) / 100 * w))
+    cy = int(round(box.y / 100 * h + font_px(style, h) * HOOK_SCALE))  # box top + about one line
+    body = escape(text.upper() if style.uppercase else text)
+    return f"Dialogue: 1,{ass_time(0)},{ass_time(until)},Hook,,{ml},{mr},0,,{{\\pos({cx},{cy})\\fad(150,250)}}{body}"
+
+
+def _progress_event(bar: ProgressBar, duration: float, w: int, h: int) -> str:
+    """A rectangle whose clip grows from 0 to the full width over the clip (libass animates \\clip)."""
+    bh = max(2, int(round(bar.height / 100 * h)))
+    y0 = 0 if bar.position == "top" else h - bh
+    ms = int(round(duration * 1000))
+    tags = (f"\\an7\\pos(0,{y0})\\c{_inline(bar.color)}\\clip(0,{y0},0,{y0 + bh})"
+            f"\\t(0,{ms},\\clip(0,{y0},{w},{y0 + bh}))\\p1")
+    shape = f"m 0 0 l {w} 0 {w} {bh} 0 {bh}"
+    return f"Dialogue: 2,{ass_time(0)},{ass_time(duration)},Bar,,0,0,0,,{{{tags}}}{shape}{{\\p0}}"
+
+
+def build_ass(cues: list[Cue], style: SubtitleStyle, box: OverlayBox | None, w: int, h: int, tmap: TimeMap,
+              extras: Extras | None = None) -> str:
     cx, cy, ml, mr = anchor(box, style, w, h)
     fs = font_px(style, h)
     lead = f"\\pos({cx},{cy})"
@@ -178,4 +230,8 @@ def build_ass(cues: list[Cue], style: SubtitleStyle, box: OverlayBox | None, w: 
         else:
             for oa, ob in tmap.visible(cue.start, cue.end):
                 event(oa, ob, _state_text(cue, style, -1, False))
+    if extras and extras.hook_text and extras.hook_text.strip() and extras.hook_until > 0:
+        lines.append(_hook_event(extras.hook_text.strip(), extras.hook_box, style, extras.hook_until, w, h))
+    if extras and extras.progress and extras.progress.enabled and extras.duration > 0:
+        lines.append(_progress_event(extras.progress, extras.duration, w, h))
     return "\n".join(lines) + "\n"

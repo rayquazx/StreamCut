@@ -1099,6 +1099,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/watermark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Watermark
+         * @description PNG watermark / logo shown in every clip of the batch.
+         */
+        post: operations["uploadWatermark"];
+        /** Remove Watermark */
+        delete: operations["removeWatermark"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/safezones": {
         parameters: {
             query?: never;
@@ -1657,8 +1678,21 @@ export interface components {
              */
             banner_enabled: boolean;
             format?: components["schemas"]["FrameFormat"];
+            /**
+             * Hook Duration
+             * @description Seconds the hook title stays on screen
+             * @default 3
+             */
+            hook_duration: number;
+            /**
+             * Hook Enabled
+             * @description Hook title (the moment's title) over the first seconds
+             * @default false
+             */
+            hook_enabled: boolean;
             /** @default clean */
             layout: components["schemas"]["LayoutKind"];
+            progress?: components["schemas"]["ProgressBar"];
             /** @default tiktok */
             safe_platform: components["schemas"]["SafePlatform"];
             /**
@@ -1676,6 +1710,16 @@ export interface components {
              * @default true
              */
             subtitles_enabled: boolean;
+            /**
+             * Watermark Asset
+             * @description PNG in <project>/assets/ shown in every clip
+             */
+            watermark_asset?: string | null;
+            /**
+             * Watermark Opacity
+             * @default 0.7
+             */
+            watermark_opacity: number;
         };
         /** CacheInfo */
         CacheInfo: {
@@ -1729,6 +1773,8 @@ export interface components {
              * @default 1
              */
             fit_zoom: number;
+            /** @description Hook title box (text width and position) */
+            hook?: components["schemas"]["OverlayBox"] | null;
             /** @description null = batch default */
             layout?: components["schemas"]["LayoutKind"] | null;
             /**
@@ -1753,6 +1799,8 @@ export interface components {
             sharpen: boolean;
             split?: components["schemas"]["SplitParams"];
             subtitles?: components["schemas"]["OverlayBox"] | null;
+            /** @description Watermark / logo box (height 0 = keep aspect) */
+            watermark?: components["schemas"]["OverlayBox"] | null;
             /**
              * Zoom
              * @description Manual crop zoom (1 = largest window)
@@ -1811,6 +1859,11 @@ export interface components {
              * @description Removed parts (source seconds)
              */
             cuts?: components["schemas"]["TimeRange"][];
+            /**
+             * Hook Text
+             * @description Hook title; null = the moment's title
+             */
+            hook_text?: string | null;
             style?: components["schemas"]["StyleOverrides"];
             /**
              * Style Id
@@ -1860,6 +1913,18 @@ export interface components {
             frame: components["schemas"]["FrameFormat"];
             /** Has Transcript */
             has_transcript: boolean;
+            /**
+             * Hook Enabled
+             * @description The batch shows a hook title (Composition)
+             * @default false
+             */
+            hook_enabled: boolean;
+            /**
+             * Hook Title
+             * @description Default hook text: the moment's title
+             * @default
+             */
+            hook_title: string;
             /** Moment Id */
             moment_id: string;
             proxy: components["schemas"]["ProxyState"];
@@ -1878,6 +1943,17 @@ export interface components {
             subtitles: components["schemas"]["OverlayBox"] | null;
             /** Warnings */
             warnings: components["schemas"]["SafeZoneWarning"][];
+            watermark?: components["schemas"]["OverlayBox"] | null;
+            /**
+             * Watermark Opacity
+             * @default 1
+             */
+            watermark_opacity: number;
+            /**
+             * Watermark Url Name
+             * @description Watermark asset file name, if any
+             */
+            watermark_url_name?: string | null;
             /** Zones */
             zones: components["schemas"]["SafeZone"][];
         };
@@ -2842,6 +2918,34 @@ export interface components {
             pid: number;
             /** Rss Bytes */
             rss_bytes: number;
+        };
+        /**
+         * ProgressBar
+         * @description A thin bar that fills from left to right over the clip (drawn in the ASS, so preview == export).
+         */
+        ProgressBar: {
+            /**
+             * Color
+             * @default #EC4899
+             */
+            color: string;
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Height
+             * @description % of the frame height
+             * @default 0.8
+             */
+            height: number;
+            /**
+             * Position
+             * @default bottom
+             * @enum {string}
+             */
+            position: "top" | "bottom";
         };
         /** Project */
         Project: {
@@ -9443,6 +9547,184 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClipTracks"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    uploadWatermark: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetUpload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    removeWatermark: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchComposition"];
                 };
             };
             /** @description Bad Request */

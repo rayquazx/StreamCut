@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button, Card, CardTitle, cn } from '../../components/ui'
-import { align, bannerAssetOf, boxToPx, fromMargin, margins, moveBox, zonesHit, type Align, type Margins, type OverlayName } from '../../lib/composition'
+import { HOOK_ASPECT, progressOf, align, bannerAssetOf, boxToPx, fromMargin, margins, moveBox, zonesHit, type Align, type Margins, type OverlayName } from '../../lib/composition'
 import { useCompositionStore } from '../../store/composition'
 
 const ALIGNS: Array<[Align, ReactNode]> = [
@@ -46,25 +46,32 @@ function NumField({ label, value, onChange }: { label: string; value: number; on
   )
 }
 
-export function OverlayPanel({ bannerAspect }: { bannerAspect: number | null }) {
+export function OverlayPanel({ bannerAspect, watermarkAspect = null }: { bannerAspect: number | null; watermarkAspect?: number | null }) {
   const { t } = useTranslation()
-  const { view, overlay, setOverlay, setOverlayBox, updateBatch, setBannerConfirm, uploadBanner } = useCompositionStore()
+  const { view, overlay, setOverlay, setOverlayBox, updateBatch, setBannerConfirm, uploadBanner, uploadWatermark, removeWatermark } = useCompositionStore()
   if (!view) return null
   const W = view.frame.width
   const H = view.frame.height
   const k = (key: string, opts: Record<string, string | number> = {}) => t(`composition.${key}`, opts)
   const box = view.clip[overlay]
-  const aspect = overlay === 'banner' ? bannerAspect : null
+  const aspectOf = (name: OverlayName) =>
+    name === 'banner' ? bannerAspect : name === 'watermark' ? watermarkAspect : name === 'hook' ? HOOK_ASPECT : null
+  const aspect = aspectOf(overlay)
   const rect = box ? boxToPx(box, W, H, aspect) : null
   const place = (x: number, y: number) => box && setOverlayBox(overlay, moveBox(box, x, y, W, H))
   const m = rect ? margins(rect, W, H) : null
   const hasBanner = Boolean(bannerAssetOf(view))
+  const hasWatermark = Boolean(view.batch.watermark_asset)
+  const progress = progressOf(view.batch)
+  const hookDuration = view.batch.hook_duration ?? 3
+  const wmOpacity = view.batch.watermark_opacity ?? 0.7
+  const pickWatermark = () => void window.streamcut?.pickAssetFile('banner').then((path) => path && void uploadWatermark(path))
 
   const warnFor = (name: OverlayName) => {
     const b = view.clip[name]
     const enabled = name === 'banner' ? view.batch.banner_enabled && hasBanner : view.batch.subtitles_enabled
     if (!b || !b.enabled || !enabled) return []
-    return zonesHit(boxToPx(b, W, H, name === 'banner' ? bannerAspect : null), view.zones, W, H)
+    return zonesHit(boxToPx(b, W, H, aspectOf(name)), view.zones, W, H)
   }
   const bannerHits = warnFor('banner')
   const subsHits = warnFor('subtitles')
@@ -76,19 +83,78 @@ export function OverlayPanel({ bannerAspect }: { bannerAspect: number | null }) 
         <Toggle label={k('overlay.subtitles')} checked={view.batch.subtitles_enabled} onChange={(v) => updateBatch({ subtitles_enabled: v })} />
         <Toggle label={k('overlay.banner')} checked={view.batch.banner_enabled} onChange={(v) => updateBatch({ banner_enabled: v })}
           disabled={!hasBanner} hint={hasBanner ? undefined : k('bannerRemove.empty')} />
+        <Toggle label={k('overlay.hook')} checked={view.batch.hook_enabled} onChange={(v) => updateBatch({ hook_enabled: v })}
+          hint={k('hook.hint')} />
+        <Toggle label={k('progress.title')} checked={progress.enabled} onChange={(v) => updateBatch({ progress: { ...progress, enabled: v } })} />
+        {progress.enabled && (
+          <div className="flex items-center gap-2 pl-1" data-testid="progress-settings">
+            <input type="color" aria-label={k('progress.color')} value={progress.color}
+              onChange={(e) => updateBatch({ progress: { ...progress, color: e.target.value.toUpperCase() } })}
+              className="h-7 w-9 cursor-pointer rounded border border-border bg-bg" />
+            <div role="radiogroup" aria-label={k('progress.position')} className="flex gap-1 rounded-ctl border border-border bg-bg p-0.5">
+              {(['top', 'bottom'] as const).map((pos) => (
+                <button key={pos} type="button" role="radio" aria-checked={progress.position === pos}
+                  onClick={() => updateBatch({ progress: { ...progress, position: pos } })}
+                  className={cn('rounded-md px-2 py-0.5 text-xs', progress.position === pos ? 'bg-surface-3 text-fg' : 'text-muted')}>
+                  {k(`progress.${pos}`)}
+                </button>
+              ))}
+            </div>
+            <input type="range" min={0.2} max={3} step={0.1} value={progress.height} aria-label={k('progress.height')}
+              onChange={(e) => updateBatch({ progress: { ...progress, height: Number(e.target.value) } })} className="min-w-0 flex-1" />
+          </div>
+        )}
         <Toggle label={k('overlays.safeZones')} checked={view.batch.show_safe_zones} onChange={(v) => updateBatch({ show_safe_zones: v })} />
       </Card>
 
       <Card className="flex flex-col gap-3 p-4">
         <div role="radiogroup" aria-label={k('overlays.target')} className="flex gap-1 rounded-ctl border border-border bg-bg p-1">
-          {(['subtitles', 'banner'] as const).map((name) => (
+          {(['subtitles', 'banner', 'hook', 'watermark'] as const).map((name) => (
             <button key={name} type="button" role="radio" aria-checked={overlay === name} onClick={() => setOverlay(name)}
-              className={cn('flex-1 rounded-lg px-2 py-1 text-xs', overlay === name ? 'bg-surface-3 text-fg' : 'text-muted hover:text-fg')}>
+              className={cn('flex-1 rounded-lg px-1.5 py-1 text-xs', overlay === name ? 'bg-surface-3 text-fg' : 'text-muted hover:text-fg')}>
               {k(`overlay.${name}`)}
             </button>
           ))}
         </div>
-        {overlay === 'banner' && !hasBanner ? (
+        {overlay === 'hook' && (
+          <div className="flex flex-col gap-2" data-testid="hook-settings">
+            <p className="text-xs text-subtle">{k('hook.text')}</p>
+            <label className="flex flex-col gap-1 text-[11px] text-subtle">
+              {k('hook.duration', { seconds: hookDuration })}
+              <input type="range" min={1} max={10} step={0.5} value={hookDuration}
+                onChange={(e) => updateBatch({ hook_duration: Number(e.target.value) })} />
+            </label>
+          </div>
+        )}
+        {overlay === 'watermark' && hasWatermark && (
+          <div className="flex flex-col gap-2" data-testid="watermark-settings">
+            <label className="flex flex-col gap-1 text-[11px] text-subtle">
+              {k('watermark.opacity', { pct: Math.round(wmOpacity * 100) })}
+              <input type="range" min={0.1} max={1} step={0.05} value={wmOpacity}
+                onChange={(e) => updateBatch({ watermark_opacity: Number(e.target.value) })} />
+            </label>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" onClick={pickWatermark}>
+                <ImagePlus className="size-3.5" aria-hidden />
+                {k('watermark.replace')}
+              </Button>
+              <Button size="sm" variant="ghost" className="text-danger" onClick={() => void removeWatermark()}>
+                <Trash2 className="size-3.5" aria-hidden />
+                {k('watermark.remove')}
+              </Button>
+            </div>
+          </div>
+        )}
+        {overlay === 'watermark' && !hasWatermark ? (
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-3 py-6 text-center" data-testid="watermark-empty">
+            <ImagePlus className="size-6 text-subtle" aria-hidden />
+            <p className="text-xs text-muted">{k('watermark.empty')}</p>
+            <Button size="sm" variant="secondary" onClick={pickWatermark}>
+              <ImagePlus className="size-3.5" aria-hidden />
+              {k('watermark.add')}
+            </Button>
+          </div>
+        ) : overlay === 'banner' && !hasBanner ? (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-3 py-6 text-center" data-testid="banner-empty">
             <ImagePlus className="size-6 text-subtle" aria-hidden />
             <p className="text-xs text-muted">{k('bannerRemove.empty')}</p>

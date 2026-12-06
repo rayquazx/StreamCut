@@ -177,14 +177,17 @@ def banner_info(path: Path) -> BannerInfo:
     return BannerInfo(asset=path.name, width=w, height=h, has_alpha=has_alpha, warning=None if has_alpha else "no_alpha")
 
 
-def import_banner(project_dir: Path, src: Path) -> BannerInfo:
+WATERMARK_PREFIX = "watermark-"
+
+
+def import_banner(project_dir: Path, src: Path, prefix: str = "banner-") -> BannerInfo:
     if not src.is_file():
         raise EngineError("file_not_found", f"File not found: {src}", 404, params={"path": str(src)})
     if src.suffix.lower() != ".png":
         raise EngineError("unsupported_format", "The banner must be a PNG", 400, params={"ext": src.suffix.lower()})
     folder = project_dir / "assets"
     folder.mkdir(parents=True, exist_ok=True)
-    dst = folder / f"banner-{int(time.time() * 1000)}.png"
+    dst = folder / f"{prefix}{int(time.time() * 1000)}.png"
     shutil.copy2(src, dst)
     info = banner_info(dst)  # validates it really is an image
     return info

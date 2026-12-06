@@ -119,6 +119,11 @@ export function Player({ videoRef, video, playing, togglePlay, seek, bannerAspec
           </>
         )}
         <AssCanvas ass={ass} frameW={W} frameH={H} video={view.proxy.ready ? video : null} time={now} offset={offset} />
+        {view.watermark_url_name && view.watermark && client && (
+          // positioned in Composition; shown here as it will be burned in
+          <img data-testid="editor-watermark" src={client.assetUrl(projectId, view.watermark_url_name)} alt="" draggable={false}
+            className="pointer-events-none absolute object-contain" style={{ ...box(view.watermark, null), height: 'auto', opacity: view.watermark_opacity }} />
+        )}
         {showBanner && doc.banner && client && view.banner_url_name && (
           <div data-testid="editor-banner" onPointerDown={startDrag('banner', doc.banner)}
             className={cn('absolute cursor-move', drag === 'banner' ? 'outline outline-2 outline-accent' : 'hover:outline hover:outline-1 hover:outline-white/50')}

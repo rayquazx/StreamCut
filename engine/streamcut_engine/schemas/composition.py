@@ -96,6 +96,17 @@ class ClipComposition(BaseModel):
     banner: OverlayBox | None = None
     banner_asset: str | None = Field(default=None, description="Override of the batch banner for this clip")
     banner_off: bool = Field(default=False, description="No banner in this clip, even when the batch has one (removed for this clip)")
+    hook: OverlayBox | None = Field(default=None, description="Hook title box (text width and position)")
+    watermark: OverlayBox | None = Field(default=None, description="Watermark / logo box (height 0 = keep aspect)")
+
+
+class ProgressBar(BaseModel):
+    """A thin bar that fills from left to right over the clip (drawn in the ASS, so preview == export)."""
+
+    enabled: bool = False
+    color: str = Field(default="#EC4899", pattern=r"^#[0-9A-Fa-f]{6}$")
+    height: float = Field(default=0.8, ge=0.2, le=3, description="% of the frame height")
+    position: Literal["top", "bottom"] = "bottom"
 
 
 class SafePlatform(str, Enum):
@@ -114,6 +125,11 @@ class BatchComposition(BaseModel):
     subtitle_style: str = "classic"
     safe_platform: SafePlatform = SafePlatform.tiktok
     show_safe_zones: bool = True
+    hook_enabled: bool = Field(default=False, description="Hook title (the moment's title) over the first seconds")
+    hook_duration: float = Field(default=3.0, ge=1, le=10, description="Seconds the hook title stays on screen")
+    progress: ProgressBar = Field(default_factory=ProgressBar)
+    watermark_asset: str | None = Field(default=None, description="PNG in <project>/assets/ shown in every clip")
+    watermark_opacity: float = Field(default=0.7, ge=0.1, le=1)
 
 
 class CropPoint(BaseModel):

@@ -27,6 +27,8 @@ export function CompositionScreen() {
   const bannerAsset = view ? bannerAssetOf(view) : null
   useBannerKeys(Boolean(bannerAsset))
   const bannerAspect = useImageAspect(client && projectId && bannerAsset ? client.assetUrl(projectId, bannerAsset) : null)
+  const watermarkAsset = view?.batch.watermark_asset
+  const watermarkAspect = useImageAspect(client && projectId && watermarkAsset ? client.assetUrl(projectId, watermarkAsset) : null)
 
   const clipIds = clips.map((c) => c.id).join(',')
   useEffect(() => {
@@ -78,8 +80,8 @@ export function CompositionScreen() {
           {view && (
             <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)_300px]">
               <LeftPanel />
-              <CanvasPanel bannerAspect={bannerAspect} />
-              <OverlayPanel bannerAspect={bannerAspect} />
+              <CanvasPanel bannerAspect={bannerAspect} watermarkAspect={watermarkAspect} />
+              <OverlayPanel bannerAspect={bannerAspect} watermarkAspect={watermarkAspect} />
             </div>
           )}
         </div>

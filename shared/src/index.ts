@@ -61,6 +61,7 @@ export type SafeZoneWarning = Schemas['SafeZoneWarning']
 export type SafeZonesConfig = Schemas['SafeZonesConfig']
 export type Background = Schemas['Background']
 export type BannerInfo = Schemas['BannerInfo']
+export type ProgressBar = Schemas['ProgressBar']
 // stage 5: subtitles + clip editor
 export type SubWord = Schemas['SubWord']
 export type Cue = Schemas['Cue']

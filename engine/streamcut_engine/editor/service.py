@@ -35,7 +35,7 @@ from ..schemas import (
 )
 from ..subtitles import cues as cue_lib
 from ..subtitles import styles as style_lib
-from ..subtitles.ass import build_ass
+from ..subtitles.ass import Extras, build_ass
 from ..subtitles.timemap import TimeMap
 from ..tasks import TaskManager, ThreadProgress, run_in_thread
 from . import tracks
@@ -63,6 +63,7 @@ class Context:
     cues: list[Cue]
     tmap: TimeMap
     has_transcript: bool
+    title: str = ""
 
 
 def _sha(value: Any) -> str:
@@ -178,14 +179,21 @@ class EditorService:
             cues = []
         tmap = TimeMap.build(m.start, m.end, normalize_cuts(edit.cuts, m.start, m.end))
         return Context(p, moment_id, m.start, m.end, m.auto_start, m.auto_end, edit, style, cues, tmap,
-                       segments is not None)
+                       segments is not None, m.title)
 
     # --- ASS -----------------------------------------------------------------
     def ass_for(self, ctx: Context, view: ClipCompositionView) -> str:
         w, h = view.frame.width, view.frame.height
         box = view.clip.subtitles
         on = view.batch.subtitles_enabled and box is not None and box.enabled
-        return build_ass(ctx.cues if on else [], ctx.style, box, w, h, ctx.tmap)
+        hook_box = view.clip.hook
+        hook_on = view.batch.hook_enabled and (hook_box is None or hook_box.enabled)
+        extras = Extras(
+            hook_text=(ctx.edit.hook_text if ctx.edit.hook_text is not None else ctx.title) if hook_on else None,
+            hook_box=hook_box, hook_until=min(view.batch.hook_duration, ctx.tmap.duration),
+            progress=view.batch.progress, duration=ctx.tmap.duration,
+        )
+        return build_ass(ctx.cues if on else [], ctx.style, box, w, h, ctx.tmap, extras)
 
     def _write_ass(self, p: Project, moment_id: str, text: str) -> Path:
         folder = project_cache(p, SUBS_DIR)
@@ -255,6 +263,7 @@ class EditorService:
         key = self._proxy_key(cview, ctx)
         running = self._job_state(f"proxy/{project_id}/{moment_id}/{key}")
         banner = self.composition._banner_path(ctx.p, cview.clip)
+        wm = self.composition._watermark_path(ctx.p)
         return ClipEditView(
             moment_id=moment_id, start=ctx.start, end=ctx.end, auto_start=ctx.auto_start, auto_end=ctx.auto_end,
             duration=round(ctx.tmap.duration, 3),
@@ -266,7 +275,9 @@ class EditorService:
             warnings=cview.warnings, zones=cview.zones,
             proxy=ProxyState(key=key, ready=self._proxy_path(ctx.p, moment_id, key).is_file(),
                              task_id=running.id if running else None),
-            has_transcript=ctx.has_transcript,
+            has_transcript=ctx.has_transcript, hook_enabled=cview.batch.hook_enabled, hook_title=ctx.title,
+            watermark_url_name=wm.name if wm is not None else None,
+            watermark=cview.clip.watermark if wm is not None else None, watermark_opacity=cview.batch.watermark_opacity,
         )
 
     async def put(self, project_id: str, moment_id: str, body: ClipEditPut) -> ClipEditView:

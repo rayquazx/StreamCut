@@ -82,6 +82,7 @@ class ClipEdit(BaseModel):
     style: StyleOverrides = Field(default_factory=StyleOverrides)
     cuts: list[TimeRange] = Field(default_factory=list, description="Removed parts (source seconds)")
     banner_range: TimeRange | None = Field(default=None, description="Banner visibility (source seconds); null = whole clip")
+    hook_text: str | None = Field(default=None, max_length=120, description="Hook title; null = the moment's title")
 
 
 class ProxyState(BaseModel):
@@ -111,6 +112,11 @@ class ClipEditView(BaseModel):
     zones: list[SafeZone]
     proxy: ProxyState
     has_transcript: bool
+    hook_enabled: bool = Field(default=False, description="The batch shows a hook title (Composition)")
+    hook_title: str = Field(default="", description="Default hook text: the moment's title")
+    watermark_url_name: str | None = Field(default=None, description="Watermark asset file name, if any")
+    watermark: OverlayBox | None = None
+    watermark_opacity: float = 1.0
 
 
 class ClipEditPut(BaseModel):
