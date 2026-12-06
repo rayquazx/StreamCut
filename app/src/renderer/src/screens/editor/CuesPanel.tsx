@@ -1,16 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Combine, Plus, Scissors, Trash2 } from 'lucide-react'
-import type { Cue } from '@streamcut/shared'
+import type { Cue, EmojiInfo } from '@streamcut/shared'
 import { Button, Card, CardTitle, cn } from '../../components/ui'
 import { cueText, mergeCues, newCue, setCueText, splitCue, toggleAccent, toOut, toSrc } from '../../lib/editor'
 import { docSegments, useEditorStore } from '../../store/editor'
+import { useEngineStore } from '../../store/engine'
+import { logWarn } from '../../lib/notify'
 import { fmt } from './Player'
+
+const AUTO = '__auto'
 
 export function CuesPanel({ seek }: { seek: (t: number) => void }) {
   const { t } = useTranslation()
   const { view, doc, selection, select, setCues, apply, t: now } = useEditorStore()
   const listRef = useRef<HTMLDivElement>(null)
+  const client = useEngineStore((s) => s.client)
+  const [emojiChoices, setEmojiChoices] = useState<EmojiInfo[]>([])
+  const emojiOn = Boolean(doc?.edit.emoji_auto)
+  useEffect(() => {
+    if (!client || !emojiOn || emojiChoices.length) return
+    client.listEmoji().then(setEmojiChoices, (err: unknown) => logWarn('editor.emoji', 'emoji list failed', err))
+  }, [client, emojiOn, emojiChoices.length])
   const selectedId = selection?.kind === 'cue' ? selection.id : null
   useEffect(() => {
     if (!selectedId) return
@@ -48,6 +59,14 @@ export function CuesPanel({ seek }: { seek: (t: number) => void }) {
             className="rounded-lg border border-border bg-bg px-2 py-1.5 text-sm text-fg" />
         </label>
       )}
+      <label className="flex items-center gap-2 text-xs text-muted" title={k('emojiHint')}>
+        <input type="checkbox" checked={emojiOn} data-testid="emoji-auto"
+          onChange={(e) => {
+            const on = e.target.checked
+            apply((d) => ({ ...d, edit: { ...d.edit, emoji_auto: on } }))
+          }} />
+        {k('emojiAuto')}
+      </label>
       {!view.has_transcript && <p className="text-xs text-subtle">{k('noTranscript')}</p>}
       <div ref={listRef} className="flex max-h-[520px] flex-col gap-2 overflow-y-auto pr-1" data-testid="cues-list">
         {cues.map((cue, i) => {
@@ -61,6 +80,19 @@ export function CuesPanel({ seek }: { seek: (t: number) => void }) {
                   onClick={() => { select({ kind: 'cue', id: cue.id }); seek(toOut(segs, cue.start)) }}>
                   {fmt(toOut(segs, cue.start))}
                 </button>
+                {emojiOn && (
+                  <select aria-label={k('emoji', { n: i + 1 })} value={cue.emoji == null ? AUTO : cue.emoji}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      update(cue.id, (c) => ({ ...c, emoji: v === AUTO ? null : v }))
+                    }}
+                    className="rounded-md border border-border bg-bg px-1 py-0.5 text-xs">
+                    <option value={AUTO}>{k('emojiAutoOne')}</option>
+                    <option value="">{k('emojiNone')}</option>
+                    {cue.emoji && !emojiChoices.some((x) => x.emoji === cue.emoji) && <option value={cue.emoji}>{cue.emoji}</option>}
+                    {emojiChoices.map((x) => <option key={x.file} value={x.emoji}>{x.emoji}</option>)}
+                  </select>
+                )}
                 <div className="ml-auto flex gap-0.5">
                   <Button size="sm" variant="ghost" className="h-6 px-1.5" aria-label={k('merge')} title={k('merge')}
                     disabled={i >= cues.length - 1}

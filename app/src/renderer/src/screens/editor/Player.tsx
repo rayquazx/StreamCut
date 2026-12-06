@@ -121,6 +121,14 @@ export function Player({ videoRef, video, playing, togglePlay, seek, bannerAspec
         )}
         <MusicTrack projectId={projectId} playing={playing} />
         <AssCanvas ass={ass} frameW={W} frameH={H} video={view.proxy.ready ? video : null} time={now} offset={offset} />
+        {client && (view.emoji_events ?? []).filter((e) => now >= e.start && now < e.end).map((e) => {
+          const size = px((e.size / 100) * H)
+          return (
+            <img key={`${e.start}-${e.file}`} data-testid="editor-emoji" src={client.emojiUrl(e.file)} alt={e.emoji} draggable={false}
+              className="pointer-events-none absolute"
+              style={{ width: size, height: size, left: px((e.x / 100) * W) - size / 2 + (offset?.x ?? 0), top: px((e.y / 100) * H) - size / 2 + (offset?.y ?? 0) }} />
+          )
+        })}
         {view.watermark_url_name && view.watermark && client && (
           // positioned in Composition; shown here as it will be burned in
           <img data-testid="editor-watermark" src={client.assetUrl(projectId, view.watermark_url_name)} alt="" draggable={false}

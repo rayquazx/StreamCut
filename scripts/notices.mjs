@@ -134,6 +134,8 @@ L.push('| YuNet face detector | OpenCV Zoo, Shiqi Yu (github.com/opencv/opencv_z
 L.push('## Fonts (SIL Open Font License 1.1)', '')
 for (const f of fonts) L.push(`- **${f.name}** (\`${f.file}\`) — ${f.copyright || 'see OFL'}`)
 L.push('', 'Licence text: `licenses/OFL-1.1.txt` (and `engine/assets/fonts/OFL.txt`).', '')
+L.push('## Emoji graphics (CC BY 4.0)', '')
+L.push('Emoji over subtitles use a subset of **Twemoji** 15.1.0 (72×72 PNG, unmodified): Copyright 2019 Twitter, Inc and other contributors; 2024 jdecked and other contributors (https://github.com/jdecked/twemoji). Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); attribution and licence text in `engine/assets/emoji/LICENSE.txt`.', '')
 L.push('## JASSUB native libraries (inside its WebAssembly)', '')
 L.push('JASSUB (MIT wrapper) compiles libass (ISC), FreeType (FTL), HarfBuzz (MIT), FriBidi (LGPL-2.1), Fontconfig (MIT), Expat (MIT) and Brotli (MIT) to WebAssembly. FriBidi is LGPL-2.1: its source is at https://github.com/fribidi/fribidi and the WebAssembly file can be replaced by a rebuilt one (`jassub-worker*.wasm` in the app resources); text in `licenses/LGPL-2.1.txt`.', '')
 L.push(`## npm packages in the app bundle (${npm.length})`, '', '| Package | Version | Licence |', '|---|---|---|')

@@ -25,6 +25,24 @@ class Cue(BaseModel):
     start: float
     end: float
     words: list[SubWord]
+    emoji: str | None = Field(default=None, description="Emoji over the phrase; null = automatic, empty = none")
+
+
+class EmojiInfo(BaseModel):
+    emoji: str
+    file: str = Field(description="PNG in the bundled emoji set (GET /emoji/{file})")
+
+
+class EmojiEvent(BaseModel):
+    """An emoji shown over a phrase, in output time; position and size in % of the frame."""
+
+    start: float
+    end: float
+    emoji: str
+    file: str
+    x: float = Field(description="Centre, % of the frame width")
+    y: float = Field(description="Centre, % of the frame height")
+    size: float = Field(description="Height, % of the frame height")
 
 
 class TimeRange(BaseModel):
@@ -121,6 +139,7 @@ class ClipEdit(BaseModel):
     banner_range: TimeRange | None = Field(default=None, description="Banner visibility (source seconds); null = whole clip")
     hook_text: str | None = Field(default=None, max_length=120, description="Hook title; null = the moment's title")
     music: ClipMusic | None = Field(default=None, description="Background music; null = none")
+    emoji_auto: bool = Field(default=False, description="Emoji over phrases by their meaning (config/emoji.yaml)")
 
 
 class ProxyState(BaseModel):
@@ -158,6 +177,7 @@ class ClipEditView(BaseModel):
     music_envelope: list[GainPoint] = Field(default_factory=list,
                                             description="Ducking envelope (piecewise linear), same as the export")
     music_length: float | None = Field(default=None, description="Music file duration, s (it loops)")
+    emoji_events: list[EmojiEvent] = Field(default_factory=list, description="Same emoji the export burns in")
 
 
 class ClipEditPut(BaseModel):

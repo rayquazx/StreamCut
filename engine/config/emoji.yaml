@@ -1,0 +1,95 @@
+# Emoji over subtitle phrases (phase 3, optional, off by default).
+#
+# A phrase gets the emoji of its first word that matches a rule (words: like the lexicons -
+# "word", "prefix*", "two words" for a phrase; RU and EN). At most one emoji per phrase and
+# not more often than min_gap_s. Images: engine/assets/emoji/<codepoint>.png (Twemoji,
+# CC BY 4.0, see LICENSE.txt there); every emoji used here must have its file.
+# categories (optional): the rule only fires in moments of these categories.
+
+min_gap_s: 2.0
+size: 1.5        # emoji height relative to the subtitle font size
+max_events: 30   # per clip (each is one overlay in the export graph)
+
+rules:
+  - emoji: "😂"
+    words: [смешн*, ржак*, ржу, ржёт*, ору, орём, угар*, хаха*, ахах*, лол, кек*, funny, lol, lmao, haha*, hilarious, joke*]
+  - emoji: "🤣"
+    words: [умора, уморительн*, rofl, dying, dead]
+    categories: [funny]
+  - emoji: "💀"
+    words: [помер, умер, сдох*, капец, кринж*, cringe, skull, rip]
+  - emoji: "🤡"
+    words: [клоун*, позор*, clown*]
+  - emoji: "😡"
+    words: [бесит, бесят, бешен*, злюсь, злой, достал*, задолбал*, angry, mad, furious, rage*, hate]
+  - emoji: "🤬"
+    words: [бля*, сук*, нахер, нахуй, пиздец, fuck*, shit*]
+    categories: [rage]
+  - emoji: "😭"
+    words: [плачу, плач*, рыда*, слёз*, слез*, cry*, crying, tears]
+  - emoji: "😢"
+    words: [грустн*, печаль*, жалко, жаль, sad, sadly, unfortunately]
+  - emoji: "💔"
+    words: [расстал*, сердце разбито, heartbreak*, broke up]
+  - emoji: "😱"
+    words: [страшн*, жуть, ужас*, испуг*, scary, scared, terrifying, horror]
+  - emoji: "😮"
+    words: [ничего себе, офигеть, обалдеть, вау, wow, whoa, omg]
+  - emoji: "🤯"
+    words: [взорвал*, невероятн*, unbelievable, insane, crazy, mind]
+  - emoji: "😳"
+    words: [чего, шок*, shock*, wait what]
+  - emoji: "👀"
+    words: [смотри*, гляди*, look*, watch]
+  - emoji: "🔥"
+    words: [огонь, огонёк, жара, жарк*, топ, имба, fire, lit, hot, insane]
+  - emoji: "💯"
+    words: [точно, однозначно, абсолютно, факт, exactly, facts, absolutely]
+  - emoji: "🏆"
+    words: [побед*, выиграл*, выиграли, чемпион*, win, won, winner, victory, champion*]
+  - emoji: "🎉"
+    words: [ура, поздравля*, праздник*, congrat*, party, celebrate*]
+  - emoji: "🥳"
+    words: [день рождения, birthday]
+  - emoji: "💰"
+    words: [деньг*, бабк*, бабло, донат*, money, cash, donat*, paid]
+  - emoji: "🎮"
+    words: [игр*, катк*, game*, gaming]
+  - emoji: "😴"
+    words: [спать, сплю, скучн*, устал*, sleep*, boring, tired]
+  - emoji: "🤢"
+    words: [мерзк*, противн*, тошнит, фу, gross, disgusting]
+  - emoji: "❤"
+    words: [люблю, любовь, обожаю, love, adore]
+  - emoji: "😍"
+    words: [красив*, прекрасн*, beautiful, gorgeous, cute]
+  - emoji: "😎"
+    words: [круто, крут*, легко, изи, cool, easy, ez]
+  - emoji: "🥶"
+    words: [холодн*, мороз*, ледян*, cold, freezing]
+  - emoji: "🤔"
+    words: [хм*, хмм*, задумал*, hmm*, thinking about it]
+  - emoji: "🙏"
+    words: [спасибо, благодар*, пожалуйста, thanks, thank, please]
+  - emoji: "👍"
+    words: [отлично, хорошо, класс, норм, good, nice, great]
+  - emoji: "👎"
+    words: [плохо, отстой, ужасно, bad, terrible, awful]
+  - emoji: "😈"
+    words: [хитр*, злодей*, evil, devil*]
+  - emoji: "🚀"
+    words: [погнали, поехали, полетели, let's go, lets go, launch]
+  - emoji: "⚡"
+    words: [быстр*, молни*, fast, quick*, speed*]
+  - emoji: "💪"
+    words: [сильн*, мощн*, качал*, strong, power*]
+  - emoji: "🙄"
+    words: [ну конечно, ага конечно, yeah right, whatever]
+  - emoji: "🤝"
+    words: [договорил*, сделка, deal, agreed]
+  - emoji: "👑"
+    words: [король, королев*, king, queen]
+  - emoji: "🐐"
+    words: [легенд*, goat, legend*]
+  - emoji: "🍿"
+    words: [драма, попкорн*, drama, popcorn]

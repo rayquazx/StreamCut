@@ -937,6 +937,12 @@
             "title": "Cuts",
             "type": "array"
           },
+          "emoji_auto": {
+            "default": false,
+            "description": "Emoji over phrases by their meaning (config/emoji.yaml)",
+            "title": "Emoji Auto",
+            "type": "boolean"
+          },
           "hook_text": {
             "anyOf": [
               {
@@ -1063,6 +1069,14 @@
           },
           "edit": {
             "$ref": "#/components/schemas/ClipEdit"
+          },
+          "emoji_events": {
+            "description": "Same emoji the export burns in",
+            "items": {
+              "$ref": "#/components/schemas/EmojiEvent"
+            },
+            "title": "Emoji Events",
+            "type": "array"
           },
           "end": {
             "title": "End",
@@ -1491,6 +1505,18 @@
       "Cue": {
         "description": "One subtitle phrase (2-4 words on screen).",
         "properties": {
+          "emoji": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Emoji over the phrase; null = automatic, empty = none",
+            "title": "Emoji"
+          },
           "end": {
             "title": "End",
             "type": "number"
@@ -1562,6 +1588,72 @@
           "total_bytes"
         ],
         "title": "DiskInfo",
+        "type": "object"
+      },
+      "EmojiEvent": {
+        "description": "An emoji shown over a phrase, in output time; position and size in % of the frame.",
+        "properties": {
+          "emoji": {
+            "title": "Emoji",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "size": {
+            "description": "Height, % of the frame height",
+            "title": "Size",
+            "type": "number"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "x": {
+            "description": "Centre, % of the frame width",
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "description": "Centre, % of the frame height",
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "emoji",
+          "file",
+          "x",
+          "y",
+          "size"
+        ],
+        "title": "EmojiEvent",
+        "type": "object"
+      },
+      "EmojiInfo": {
+        "properties": {
+          "emoji": {
+            "title": "Emoji",
+            "type": "string"
+          },
+          "file": {
+            "description": "PNG in the bundled emoji set (GET /emoji/{file})",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "emoji",
+          "file"
+        ],
+        "title": "EmojiInfo",
         "type": "object"
       },
       "EncoderInfo": {
@@ -6202,6 +6294,228 @@
           }
         },
         "summary": "Clear Cache"
+      }
+    },
+    "/emoji": {
+      "get": {
+        "description": "Emoji the dictionary can place (and the cue editor offers); Twemoji, CC BY 4.0.",
+        "operationId": "listEmoji",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EmojiInfo"
+                  },
+                  "title": "Response Listemoji",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "List Emoji"
+      }
+    },
+    "/emoji/{file}": {
+      "get": {
+        "operationId": "getEmojiImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "title": "File",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Emoji Image"
       }
     },
     "/encoders": {

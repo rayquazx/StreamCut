@@ -22,7 +22,7 @@ from .geometry import SCALE_FLAGS, even
 
 
 # Bump when the filter graph changes: cached preview frames and proxies are keyed by it.
-GRAPH_VERSION = 6  # 5: watermark overlay, 6: background music mix
+GRAPH_VERSION = 7  # 5: watermark overlay, 6: background music mix, 7: emoji over phrases
 
 
 @dataclass
@@ -37,6 +37,16 @@ class MusicInput:
     path: Path
     gain_expr: str  # ffmpeg volume expression of the output time (ducking included)
     offset: float = 0.0  # start position in the music file
+
+
+@dataclass(frozen=True)
+class EmojiOverlay:
+    path: Path
+    start: float  # output seconds
+    end: float
+    x: int  # centre, output px
+    y: int
+    size: int
 
 
 @dataclass
@@ -67,6 +77,7 @@ class RenderSpec:
     scale_to: tuple[int, int] | None = None  # previews / proxy: the full frame scaled down at the end
     source_fps: float | None = None  # the export never exceeds it (no duplicated frames)
     music: MusicInput | None = None  # stream renders only (the editor proxy plays it separately)
+    emoji: list[EmojiOverlay] = field(default_factory=list)  # drawn with the subtitles (same flag)
 
     @property
     def source(self) -> geo.SourceGeom:
@@ -176,6 +187,33 @@ def _audio_out(spec: RenderSpec) -> str | None:
     if spec.music is not None:
         return "amixed" if spec.has_audio else "mus"
     return _voice_label(spec)
+
+
+# --- emoji ---------------------------------------------------------------------------
+
+
+def _emoji_parts(spec: RenderSpec, parts: list[str], add_input: Callable[[list[str]], int], last: str,
+                 offset: float, stream: bool) -> str:
+    """One looped input per emoji file, split for each of its phrases, overlaid while the phrase is on screen."""
+    shown = spec.emoji if stream else [e for e in spec.emoji if e.start <= offset < e.end]
+    by_file: dict[Path, list[EmojiOverlay]] = {}
+    for e in shown:
+        by_file.setdefault(e.path, []).append(e)
+    n = 0
+    for path, items in by_file.items():
+        idx = add_input(["-loop", "1", "-i", str(path)] if stream else ["-i", str(path)])
+        size = items[0].size
+        labels = [f"em{n + i}" for i in range(len(items))]
+        split = f",split={len(items)}" if len(items) > 1 else ""
+        parts.append(f"[{idx}:v]format=rgba,scale={size}:{size}:flags=lanczos{split}" + "".join(f"[{x}]" for x in labels))
+        for label, e in zip(labels, items):
+            enable = f":enable='between(t,{e.start:.3f},{e.end:.3f})'" if stream else ""
+            shortest = ":shortest=1" if stream else ""
+            out = f"w{label}"
+            parts.append(f"[{last}][{label}]overlay={e.x - e.size // 2}:{e.y - e.size // 2}:format=auto{shortest}{enable}[{out}]")
+            last = out
+        n += len(items)
+    return last
 
 
 # --- filter graph --------------------------------------------------------------
@@ -316,6 +354,8 @@ def build_graph(
         shift = f"setpts=PTS+{offset:.3f}/TB," if offset and not stream else ""
         parts.append(f"[{last}]{shift}subtitles=filename={filter_path(spec.subtitles)}{fonts}[withsub]")
         last = "withsub"
+    if with_subtitles and spec.emoji:
+        last = _emoji_parts(spec, parts, add_input, last, offset, stream)
     if spec.scale_to:  # previews / proxy: the export frame, only smaller
         sw, sh = spec.scale_to
         parts.append(f"[{last}]scale={even(sw)}:{even(sh)}:flags={SCALE_FLAGS}[scaled]")

@@ -17,6 +17,7 @@ import {
   type ClipEditPut,
   type ClipEditView,
   type MusicInfo,
+  type EmojiInfo,
   type SubtitlePresetCreate,
   type ClipTracks,
   type AppSettings,
@@ -142,6 +143,8 @@ export interface EngineClient {
   createSubtitlePreset(body: SubtitlePresetCreate): Promise<SubtitleStyle>
   deleteSubtitlePreset(presetId: string): Promise<SubtitleStyle[]>
   fontUrl(file: string): string
+  listEmoji(): Promise<EmojiInfo[]>
+  emojiUrl(file: string): string
   // stage 6: settings, system, export
   getSettings(): Promise<SettingsView>
   putSettings(settings: AppSettings): Promise<SettingsView>
@@ -298,5 +301,7 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     changeFolder: (req) => request('POST', '/folders/move', req),
     checkUpdates: () => request('GET', '/updates/check'),
     fontUrl: (file) => `${baseUrl}/fonts/${encodeURIComponent(file)}?token=${encodeURIComponent(token)}`,
+    listEmoji: () => request('GET', '/emoji'),
+    emojiUrl: (file) => `${baseUrl}/emoji/${encodeURIComponent(file)}?token=${encodeURIComponent(token)}`,
   }
 }

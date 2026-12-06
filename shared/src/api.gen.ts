@@ -96,6 +96,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/emoji": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Emoji
+         * @description Emoji the dictionary can place (and the cue editor offers); Twemoji, CC BY 4.0.
+         */
+        get: operations["listEmoji"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/emoji/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Emoji Image */
+        get: operations["getEmojiImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/encoders": {
         parameters: {
             query?: never;
@@ -1960,6 +1997,12 @@ export interface components {
              */
             cuts?: components["schemas"]["TimeRange"][];
             /**
+             * Emoji Auto
+             * @description Emoji over phrases by their meaning (config/emoji.yaml)
+             * @default false
+             */
+            emoji_auto: boolean;
+            /**
              * Hook Text
              * @description Hook title; null = the moment's title
              */
@@ -2010,6 +2053,11 @@ export interface components {
              */
             duration: number;
             edit: components["schemas"]["ClipEdit"];
+            /**
+             * Emoji Events
+             * @description Same emoji the export burns in
+             */
+            emoji_events?: components["schemas"]["EmojiEvent"][];
             /** End */
             end: number;
             frame: components["schemas"]["FrameFormat"];
@@ -2217,6 +2265,11 @@ export interface components {
          * @description One subtitle phrase (2-4 words on screen).
          */
         Cue: {
+            /**
+             * Emoji
+             * @description Emoji over the phrase; null = automatic, empty = none
+             */
+            emoji?: string | null;
             /** End */
             end: number;
             /** Id */
@@ -2250,6 +2303,45 @@ export interface components {
             path: string;
             /** Total Bytes */
             total_bytes: number;
+        };
+        /**
+         * EmojiEvent
+         * @description An emoji shown over a phrase, in output time; position and size in % of the frame.
+         */
+        EmojiEvent: {
+            /** Emoji */
+            emoji: string;
+            /** End */
+            end: number;
+            /** File */
+            file: string;
+            /**
+             * Size
+             * @description Height, % of the frame height
+             */
+            size: number;
+            /** Start */
+            start: number;
+            /**
+             * X
+             * @description Centre, % of the frame width
+             */
+            x: number;
+            /**
+             * Y
+             * @description Centre, % of the frame height
+             */
+            y: number;
+        };
+        /** EmojiInfo */
+        EmojiInfo: {
+            /** Emoji */
+            emoji: string;
+            /**
+             * File
+             * @description PNG in the bundled emoji set (GET /emoji/{file})
+             */
+            file: string;
         };
         /** EncoderInfo */
         EncoderInfo: {
@@ -4535,6 +4627,178 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CacheInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listEmoji: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmojiInfo"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getEmojiImage: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
                 };
             };
             /** @description Bad Request */

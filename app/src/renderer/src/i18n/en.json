@@ -824,6 +824,11 @@
       "delete": "Delete line",
       "split": "Split here",
       "splitAfter": "Split after «{{word}}»",
+      "emojiAuto": "Emoji by meaning",
+      "emojiHint": "An emoji over the phrase by its words: at most one per phrase and one per 2 seconds. Change or remove it on any line.",
+      "emoji": "Emoji of line {{n}}",
+      "emojiAutoOne": "Auto",
+      "emojiNone": "No emoji",
       "accentHint": "Accent word (highlighted in colour)",
       "noTranscript": "No transcript — add lines manually.",
       "hook": "Hook title (empty: the moment title)"

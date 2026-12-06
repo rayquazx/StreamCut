@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from ..composition.render import GRAPH_VERSION, MusicInput, RenderSpec, render_clip
+from ..composition.render import GRAPH_VERSION, EmojiOverlay, MusicInput, RenderSpec, render_clip
 from ..composition.service import CompositionService
 from ..detect.moments import MomentService
 from ..cache import project_cache
@@ -35,6 +35,7 @@ from ..schemas import (
     TimeRange,
 )
 from ..subtitles import cues as cue_lib
+from ..subtitles import emoji as emoji_lib
 from ..subtitles import styles as style_lib
 from ..subtitles.ass import Extras, build_ass
 from ..subtitles.timemap import TimeMap
@@ -66,6 +67,7 @@ class Context:
     tmap: TimeMap
     has_transcript: bool
     title: str = ""
+    category: str | None = None
 
 
 def _sha(value: Any) -> str:
@@ -94,7 +96,7 @@ def normalize_cues(cues: list[Cue]) -> list[Cue]:
             continue
         start = min(c.start, words[0].s)
         end = max(c.end, start + 0.1)
-        out.append(Cue(id=c.id, start=round(start, 3), end=round(end, 3), words=words))
+        out.append(Cue(id=c.id, start=round(start, 3), end=round(end, 3), words=words, emoji=c.emoji))
     return out
 
 
@@ -179,9 +181,11 @@ class EditorService:
             cues = cue_lib.build_cues(segments, m.start, m.end, style, w, h, style_lib.defaults())
         else:
             cues = []
+        if edit.emoji_auto:
+            cues = emoji_lib.assign(cues, getattr(m.category, "value", m.category))
         tmap = TimeMap.build(m.start, m.end, normalize_cuts(edit.cuts, m.start, m.end))
         return Context(p, moment_id, m.start, m.end, m.auto_start, m.auto_end, edit, style, cues, tmap,
-                       segments is not None, m.title)
+                       segments is not None, m.title, m.category)
 
     # --- ASS -----------------------------------------------------------------
     def ass_for(self, ctx: Context, view: ClipCompositionView) -> str:
@@ -196,6 +200,13 @@ class EditorService:
             progress=view.batch.progress, duration=ctx.tmap.duration,
         )
         return build_ass(ctx.cues if on else [], ctx.style, box, w, h, ctx.tmap, extras)
+
+    def emoji_placed(self, ctx: Context, view: ClipCompositionView) -> list[emoji_lib.Placed]:
+        """Emoji over the phrases (only with emoji on and the subtitles shown, like the ASS)."""
+        box = view.clip.subtitles
+        if not ctx.edit.emoji_auto or not (view.batch.subtitles_enabled and box is not None and box.enabled):
+            return []
+        return emoji_lib.place(ctx.cues, ctx.style, box, view.frame.width, view.frame.height, ctx.tmap)
 
     def _write_ass(self, p: Project, moment_id: str, text: str) -> Path:
         folder = project_cache(p, SUBS_DIR)
@@ -267,6 +278,7 @@ class EditorService:
             spec, track=track, subtitles=self._write_ass(p, view.moment_id, ass), fonts_dir=style_lib.fonts_dir(),
             segments=tmap.relative(view.start), banner_range=banner_range,
             has_audio=self._has_audio(spec.video), music=self._music_input(ctx),
+            emoji=[EmojiOverlay(e.path, e.start, e.end, e.x, e.y, e.size) for e in self.emoji_placed(ctx, view)],
         )
 
     def _has_audio(self, video: Path) -> bool:
@@ -320,6 +332,7 @@ class EditorService:
             watermark_url_name=wm.name if wm is not None else None,
             watermark=cview.clip.watermark if wm is not None else None, watermark_opacity=cview.batch.watermark_opacity,
             music_envelope=envelope, music_length=length,
+            emoji_events=emoji_lib.events(self.emoji_placed(ctx, cview), cview.frame.width, cview.frame.height),
         )
 
     async def put(self, project_id: str, moment_id: str, body: ClipEditPut) -> ClipEditView:

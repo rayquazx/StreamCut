@@ -19,6 +19,7 @@ from ..composition import assets as comp_assets
 from ..composition import safezones as comp_safezones
 from ..composition.service import CompositionService
 from ..editor.service import EditorService
+from ..subtitles import emoji as emoji_lib
 from ..subtitles import styles as sub_styles
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
@@ -29,6 +30,7 @@ from ..schemas import (
     ManualMomentCreate,
     MomentMergeRequest,
     MusicInfo,
+    EmojiInfo,
     SubtitlePresetCreate,
     StreamerProfile,
     StreamerProfileUpdate,
@@ -507,6 +509,18 @@ async def delete_subtitle_preset(preset_id: str) -> list[SubtitleStyle]:
     """Delete a saved preset; returns all styles. Clips that used it fall back to the default style."""
     sub_styles.delete_preset(preset_id)
     return sub_styles.list_styles()
+
+
+@router.get("/emoji", response_model=list[EmojiInfo], operation_id="listEmoji")
+async def list_emoji() -> list[EmojiInfo]:
+    """Emoji the dictionary can place (and the cue editor offers); Twemoji, CC BY 4.0."""
+    return emoji_lib.available()
+
+
+@router.get("/emoji/{file}", response_class=FileResponse, responses={200: {"content": {"image/png": {}}}},
+            operation_id="getEmojiImage")
+async def get_emoji_image(file: str) -> FileResponse:
+    return FileResponse(emoji_lib.emoji_path(file), headers={"Cache-Control": "max-age=86400"})
 
 
 @router.get("/fonts", response_model=list[FontInfo], operation_id="listFonts")

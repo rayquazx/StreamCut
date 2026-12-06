@@ -246,4 +246,32 @@ describe('EditorScreen', () => {
     await waitFor(() => expect(screen.queryByTestId('my-presets')).toBeNull())
     expect(useEditorStore.getState().doc!.edit.style_id).toBeNull()
   })
+
+  it('emoji by meaning: toggle, per-line choice and the preview layer from the engine', async () => {
+    const ev = { start: 1, end: 2, emoji: '😂', file: '1f602.png', x: 50, y: 40, size: 7.5 }
+    putEdit.mockImplementation(async (_p: string, _m: string, body: { edit: ClipEdit; start: number; end: number }) =>
+      view(body.edit, { start: body.start, end: body.end, emoji_events: body.edit.emoji_auto ? [ev] : [] }))
+    const client = useEngineStore.getState().client as unknown as Record<string, unknown>
+    client.listEmoji = vi.fn(async () => [{ emoji: '😂', file: '1f602.png' }, { emoji: '🔥', file: '1f525.png' }])
+    client.emojiUrl = (file: string) => `http://x/emoji/${file}`
+    await ready()
+    expect(screen.queryByLabelText('Эмодзи реплики 1')).toBeNull()
+    fireEvent.click(screen.getByTestId('emoji-auto'))
+    await save()
+    await waitFor(() => expect(putEdit).toHaveBeenCalled())
+    expect(putEdit.mock.calls.at(-1)![2].edit.emoji_auto).toBe(true)
+    act(() => useEditorStore.getState().setT(1.5))
+    const img = (await screen.findByTestId('editor-emoji')) as HTMLImageElement
+    expect(img.getAttribute('src')).toBe('http://x/emoji/1f602.png')
+    act(() => useEditorStore.getState().setT(5))
+    expect(screen.queryByTestId('editor-emoji')).toBeNull()
+
+    await waitFor(() => expect(screen.getAllByRole('option', { name: '🔥' }).length).toBeGreaterThan(0))
+    fireEvent.change(screen.getByLabelText('Эмодзи реплики 2'), { target: { value: '🔥' } })
+    fireEvent.change(screen.getByLabelText('Эмодзи реплики 1'), { target: { value: '' } })
+    await save()
+    await waitFor(() => expect(putEdit.mock.calls.at(-1)![2].edit.cues).toBeTruthy())
+    const cues = putEdit.mock.calls.at(-1)![2].edit.cues as { emoji: string | null }[]
+    expect(cues.map((c) => c.emoji)).toEqual(['', '🔥']) // "" = no emoji even with the auto mode on
+  })
 })
