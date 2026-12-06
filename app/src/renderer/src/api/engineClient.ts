@@ -16,6 +16,7 @@ import {
   type ClipCompositionView,
   type ClipEditPut,
   type ClipEditView,
+  type MusicInfo,
   type ClipTracks,
   type AppSettings,
   type EncoderInfo,
@@ -126,6 +127,8 @@ export interface EngineClient {
   getSafeZones(): Promise<SafeZonesConfig>
   // stage 5: clip editor
   getClipEdit(id: string, momentId: string): Promise<ClipEditView>
+  uploadMusic(id: string, path: string): Promise<MusicInfo>
+  applyClipMusicToAll(id: string, momentId: string): Promise<ClipEditView>
   /** Timeline tracks for a source range: waveform, chat activity, word boundaries. */
   getTracks(id: string, start: number, end: number): Promise<ClipTracks>
   putClipEdit(id: string, momentId: string, body: ClipEditPut): Promise<ClipEditView>
@@ -166,6 +169,11 @@ export interface EngineClient {
 /** Editor preview video (composition + cuts) served by the main process. */
 export function proxyUrl(projectId: string, momentId: string, key: string): string {
   return `streamcut-media://project/${encodeURIComponent(projectId)}/proxy/${momentId}/${key}`
+}
+
+/** Background music of the editor preview (served by main from the project's assets). */
+export function musicUrl(projectId: string, asset: string): string {
+  return `streamcut-media://project/${encodeURIComponent(projectId)}/music/${encodeURIComponent(asset)}`
 }
 
 export function createEngineClient(baseUrl: string, token: string, fetchFn: typeof fetch = fetch): EngineClient {
@@ -252,6 +260,8 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     assetUrl: (id, name) => `${baseUrl}${project(id)}/assets/${encodeURIComponent(name)}?token=${encodeURIComponent(token)}`,
     getSafeZones: () => request('GET', '/safezones'),
     getClipEdit: (id, mid) => request('GET', `${project(id)}/clips/${encodeURIComponent(mid)}/edit`),
+    uploadMusic: (id, path) => request('POST', `${project(id)}/music`, { path }),
+    applyClipMusicToAll: (id, mid) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/music/apply-all`),
     getTracks: (id, start, end) => request('GET', `${project(id)}/tracks?start=${start.toFixed(2)}&end=${end.toFixed(2)}`),
     putClipEdit: (id, mid, body) => request('PUT', `${project(id)}/clips/${encodeURIComponent(mid)}/edit`, body),
     getClipSubtitles: (id, mid) => request('GET', `${project(id)}/clips/${encodeURIComponent(mid)}/subtitles.ass`, undefined, true),

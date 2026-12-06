@@ -1,6 +1,6 @@
 // Clip editor state: local edits with undo/redo, debounced saves, the ASS script and the proxy video.
 import { create } from 'zustand'
-import type { ClipComposition, ClipEdit, ClipEditView, Cue, OverlayBox, SubtitleStyle } from '@streamcut/shared'
+import type { ClipComposition, ClipEdit, ClipEditView, ClipMusic, Cue, GainPoint, OverlayBox, SubtitleStyle } from '@streamcut/shared'
 import { toUiError, type UiError } from '../lib/errors'
 import { addCut, keptSegments, pieces, toOut, toSrc, type Seg } from '../lib/editor'
 import { useEngineStore } from './engine'
@@ -12,6 +12,19 @@ export const SAVE_DELAY_MS = 300
 export const HISTORY_LIMIT = 100
 /** Gestures (drags, typing) within this window become one undo step. */
 export const COALESCE_MS = 800
+export const MUSIC_DEFAULTS = { volume: 0.25, duck_db: -12 }
+
+/** Music gain at output time t from the engine's ducking envelope (linear between points, 1 = no ducking). */
+export function gainAt(points: GainPoint[], t: number): number {
+  if (!points.length) return 1
+  if (t <= points[0].t) return points[0].g
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]
+    const b = points[i]
+    if (t <= b.t) return b.t > a.t ? a.g + ((b.g - a.g) * (t - a.t)) / (b.t - a.t) : b.g
+  }
+  return points[points.length - 1].g
+}
 
 export interface Snapshot {
   edit: ClipEdit
@@ -54,6 +67,11 @@ interface EditorStore {
   resetCues(): void
   ensureProxy(): Promise<void>
   render(): Promise<string | null>
+  /** Copy a music file into the project and use it in this clip (keeps the current levels). */
+  uploadMusic(path: string): Promise<void>
+  setMusic(patch: Partial<ClipMusic> | null, coalesceKey?: string): void
+  /** Same music settings for every selected clip. */
+  applyMusicToAll(): Promise<boolean>
   flush(): Promise<void>
 }
 
@@ -270,6 +288,42 @@ export const useEditorStore = create<EditorStore>((set, get) => {
       } catch (err) {
         set({ error: toUiError(err) })
         return null
+      }
+    },
+
+    uploadMusic: async (path) => {
+      const c = client()
+      const { projectId } = get()
+      if (!c || !projectId) return
+      try {
+        const info = await c.uploadMusic(projectId, path)
+        get().setMusic({ asset: info.asset, offset: 0 })
+      } catch (err) {
+        set({ error: toUiError(err) })
+      }
+    },
+
+    setMusic: (patch, coalesceKey) => {
+      get().apply((d) => {
+        if (patch === null) return { ...d, edit: { ...d.edit, music: null } }
+        const prev = d.edit.music ?? { asset: '', volume: MUSIC_DEFAULTS.volume, duck_db: MUSIC_DEFAULTS.duck_db, offset: 0 }
+        const music = { ...prev, ...patch }
+        return music.asset ? { ...d, edit: { ...d.edit, music } } : d
+      }, coalesceKey)
+    },
+
+    applyMusicToAll: async () => {
+      const c = client()
+      const { projectId, momentId } = get()
+      if (!c || !projectId || !momentId) return false
+      await get().flush()
+      try {
+        const view = await c.applyClipMusicToAll(projectId, momentId)
+        if (get().momentId === momentId) set({ view })
+        return true
+      } catch (err) {
+        set({ error: toUiError(err) })
+        return false
       }
     },
 

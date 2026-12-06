@@ -14,6 +14,7 @@ import { useProjectStore } from '../../store/project'
 import { ScreenLayout } from '../ScreenLayout'
 import { CuesPanel } from './CuesPanel'
 import { Player } from './Player'
+import { MusicPanel } from './MusicPanel'
 import { StylePanel } from './StylePanel'
 import { Timeline } from './Timeline'
 
@@ -221,7 +222,10 @@ export function EditorScreen() {
           {view && doc && (
             <>
               <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-                <StylePanel />
+                <div className="flex flex-col gap-4">
+                  <StylePanel />
+                  <MusicPanel />
+                </div>
                 <Player videoRef={setVideo} video={video} playing={playing} togglePlay={togglePlay} seek={seek} bannerAspect={bannerAspect} />
                 <CuesPanel seek={seek} />
               </div>

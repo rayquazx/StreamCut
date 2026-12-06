@@ -28,6 +28,7 @@ from ..schemas import (
     LabelsExportResult,
     ManualMomentCreate,
     MomentMergeRequest,
+    MusicInfo,
     StreamerProfile,
     StreamerProfileUpdate,
     LlmCheckResult,
@@ -722,6 +723,31 @@ async def check_updates(request: Request) -> UpdateInfo:
 async def get_proxy_file(project_id: str, moment_id: str, key: str, request: Request) -> dict[str, str]:
     """Absolute path of a ready proxy (for the app's media protocol; the cache folder may be shared)."""
     return {"path": str(_editor(request).proxy_file(project_id, moment_id, key))}
+
+
+@router.post("/projects/{project_id}/music", response_model=MusicInfo, operation_id="uploadMusic")
+async def upload_music(project_id: str, body: AssetUpload, request: Request) -> MusicInfo:
+    """Copy the user's music file (mp3/wav/m4a/aac/ogg/flac/opus) into the project's assets."""
+    service = _editor(request)
+    return await run_in_thread(lambda _: service.upload_music(project_id, Path(body.path)))
+
+
+@router.post("/projects/{project_id}/clips/{moment_id}/music/apply-all", response_model=ClipEditView,
+             operation_id="applyClipMusicToAll")
+async def apply_clip_music_to_all(project_id: str, moment_id: str, request: Request) -> ClipEditView:
+    """Copy this clip's background music settings to every selected clip."""
+    service = _editor(request)
+    service.apply_music_all(project_id, moment_id)
+    return await service.view(project_id, moment_id)
+
+
+@router.get("/projects/{project_id}/music-file", operation_id="getMusicFile")
+async def get_music_file(project_id: str, name: str, request: Request) -> dict[str, str]:
+    """Absolute path of a music asset (for the app's media protocol)."""
+    path = _composition(request).asset_path(project_id, name)
+    if not path.name.startswith("music-"):
+        raise EngineError("asset_not_found", f"Asset {name} is not music", 404)
+    return {"path": str(path)}
 
 
 # --- export (stage 6) -------------------------------------------------------------

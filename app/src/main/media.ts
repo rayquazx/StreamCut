@@ -1,11 +1,12 @@
 // streamcut-media:// — safe local video playback for the renderer.
 // URL: streamcut-media://project/<encoded project id>/video
 //      streamcut-media://project/<id>/proxy/<moment id>/<proxy key>   (editor preview)
+//      streamcut-media://project/<id>/music/<music asset>              (editor background music)
 // The file path is never taken from the URL: main asks the engine for the
 // project and serves only that project's source video (with HTTP Range, so
 // <video> can seek). Anything else -> 403/404.
 import { createReadStream, statSync } from 'node:fs'
-import { extname } from 'node:path'
+import { basename, extname } from 'node:path'
 import { Readable } from 'node:stream'
 import { SUPPORTED_VIDEO_EXTENSIONS } from '@streamcut/shared'
 
@@ -20,12 +21,24 @@ const MIME: Record<string, string> = {
   '.m2ts': 'video/mp2t',
   '.avi': 'video/x-msvideo',
   '.flv': 'video/x-flv',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.flac': 'audio/flac',
 }
 
-export type MediaTarget = { id: string; kind: 'video' } | { id: string; kind: 'proxy'; momentId: string; key: string }
+export type MediaTarget =
+  | { id: string; kind: 'video' }
+  | { id: string; kind: 'proxy'; momentId: string; key: string }
+  | { id: string; kind: 'music'; name: string }
 
 // moment ids and proxy keys are plain tokens (e.g. "funny-111", 16 hex chars)
 const SAFE_PART = /^[A-Za-z0-9_-]{1,80}$/
+// music assets the engine created: music-<ms>.<ext>
+const MUSIC_NAME = /^music-[A-Za-z0-9_-]{1,80}.(mp3|wav|m4a|aac|ogg|opus|flac)$/
 
 /** Project id from a media URL of the source video, or null if the URL is not an allowed shape. */
 export function parseMediaUrl(raw: string): string | null {
@@ -45,7 +58,8 @@ export function parseMediaTarget(raw: string): MediaTarget | null {
   const parts = url.pathname.split('/').filter(Boolean)
   const isVideo = parts.length === 2 && parts[1] === 'video'
   const isProxy = parts.length === 4 && parts[1] === 'proxy' && SAFE_PART.test(parts[2]) && SAFE_PART.test(parts[3])
-  if (!isVideo && !isProxy) return null
+  const isMusic = parts.length === 3 && parts[1] === 'music' && MUSIC_NAME.test(parts[2])
+  if (!isVideo && !isProxy && !isMusic) return null
   let id: string
   try {
     id = decodeURIComponent(parts[0])
@@ -53,6 +67,7 @@ export function parseMediaTarget(raw: string): MediaTarget | null {
     return null
   }
   if (!id || id === '.' || id === '..' || /[\\/]/.test(id)) return null
+  if (isMusic) return { id, kind: 'music', name: parts[2] }
   return isVideo ? { id, kind: 'video' } : { id, kind: 'proxy', momentId: parts[2], key: parts[3] }
 }
 
@@ -88,6 +103,14 @@ export interface EngineAccess {
 /** Absolute path of the requested file, from the project the engine reports (the source of truth). */
 async function targetPath(engine: EngineAccess, target: MediaTarget, fetchFn: typeof fetch): Promise<string | null> {
   if (!engine.url || !engine.token) return null
+  if (target.kind === 'music') {
+    const r = await fetchFn(
+      `${engine.url}/projects/${encodeURIComponent(target.id)}/music-file?name=${encodeURIComponent(target.name)}`,
+      { headers: { 'X-Engine-Token': engine.token } },
+    )
+    if (!r.ok) return null
+    return ((await r.json()) as { path: string }).path
+  }
   if (target.kind === 'proxy') {
     // the cache may live in a shared folder (Settings): ask the engine where the proxy is
     const r = await fetchFn(
@@ -116,7 +139,8 @@ export async function handleMediaRequest(
   const target = parseMediaTarget(request.url)
   if (!target) return new Response('forbidden', { status: 403 })
   const path = await targetPath(engine, target, fetchFn).catch(() => null)
-  if (!path || !isPlayableVideo(path)) return new Response('not found', { status: 404 })
+  const playable = target.kind === 'music' ? Boolean(path && MUSIC_NAME.test(basename(path))) : Boolean(path && isPlayableVideo(path))
+  if (!path || !playable) return new Response('not found', { status: 404 })
   let size: number
   try {
     size = statSync(path).size

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ClipEdit, ClipEditView, Moment } from '@streamcut/shared'
 import type { EngineClient } from '../../api/engineClient'
-import { SAVE_DELAY_MS, useEditorStore } from '../../store/editor'
+import { SAVE_DELAY_MS, gainAt, useEditorStore } from '../../store/editor'
 import { useEngineStore } from '../../store/engine'
 import { useMomentsStore } from '../../store/moments'
 import { useNavigation } from '../../store/navigation'
@@ -174,5 +174,44 @@ describe('EditorScreen', () => {
     await waitFor(() => expect(useEditorStore.getState().doc?.start).toBe(100.6))
     dragTo(0.3, true)
     await waitFor(() => expect(useEditorStore.getState().doc?.start).toBeCloseTo(100.9, 1))
+  })
+
+  it('gainAt follows the engine envelope linearly', () => {
+    const env = [{ t: 0, g: 1 }, { t: 1, g: 0.2 }, { t: 3, g: 0.2 }, { t: 4, g: 1 }]
+    expect(gainAt([], 5)).toBe(1)
+    expect(gainAt(env, 0.5)).toBeCloseTo(0.6)
+    expect(gainAt(env, 2)).toBeCloseTo(0.2)
+    expect(gainAt(env, 3.5)).toBeCloseTo(0.6)
+    expect(gainAt(env, 9)).toBe(1)
+  })
+
+  it('adds background music, ducks the preview by the engine envelope, applies it to all clips', async () => {
+    const env = [{ t: 0, g: 1 }, { t: 0.85, g: 1 }, { t: 1, g: 0.25 }, { t: 4, g: 0.25 }, { t: 4.4, g: 1 }, { t: 20, g: 1 }]
+    putEdit.mockImplementation(async (_p: string, _m: string, body: { edit: ClipEdit; start: number; end: number }) =>
+      view(body.edit, { start: body.start, end: body.end, music_envelope: body.edit.music ? env : [], music_length: 180 }))
+    const client = useEngineStore.getState().client as unknown as Record<string, ReturnType<typeof vi.fn>>
+    client.uploadMusic = vi.fn(async () => ({ asset: 'music-1.mp3', duration: 180 }))
+    client.applyClipMusicToAll = vi.fn(async () => view())
+    ;(window as unknown as { streamcut: unknown }).streamcut = { pickAssetFile: vi.fn(async () => 'C:/song.mp3'), log: vi.fn() }
+    await ready()
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить трек' }))
+    await waitFor(() => expect(client.uploadMusic).toHaveBeenCalledWith(expect.any(String), 'C:/song.mp3'))
+    await save()
+    await waitFor(() => expect(putEdit).toHaveBeenCalled())
+    expect(putEdit.mock.calls.at(-1)![2].edit.music).toEqual({ asset: 'music-1.mp3', volume: 0.25, duck_db: -12, offset: 0 })
+    const audio = (await screen.findByTestId('editor-music')) as HTMLAudioElement
+    expect(audio.getAttribute('src')).toMatch(/^streamcut-media:\/\/project\/.+\/music\/music-1\.mp3$/)
+    await waitFor(() => expect(screen.getByTestId('music-track').textContent).toContain('3:00'))
+    act(() => useEditorStore.getState().setT(2))
+    expect(audio.volume).toBeCloseTo(0.25 * 0.25) // ducked under speech, as in the export
+    act(() => useEditorStore.getState().setT(10))
+    expect(audio.volume).toBeCloseTo(0.25)
+    fireEvent.change(screen.getByLabelText('Громкость'), { target: { value: '0.5' } })
+    expect(audio.volume).toBeCloseTo(0.5) // live, before the save
+    fireEvent.click(screen.getByRole('button', { name: 'Применить ко всем клипам' }))
+    await waitFor(() => expect(screen.getByTestId('music-applied')).toBeTruthy())
+    expect(client.applyClipMusicToAll).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать' }))
+    expect(screen.queryByTestId('editor-music')).toBeNull()
   })
 })

@@ -55,7 +55,7 @@ export interface StreamcutBridge {
   /** Native file dialog for a video; resolves to null when cancelled. */
   pickVideoFile(): Promise<string | null>
   /** Native dialog for an image (png only when kind is 'banner') or image/video (background). */
-  pickAssetFile(kind: 'banner' | 'background'): Promise<string | null>
+  pickAssetFile(kind: 'banner' | 'background' | 'music'): Promise<string | null>
   /** Choose a folder (export / projects); null when cancelled. */
   pickFolder(current?: string): Promise<string | null>
   /** Open a release page (github.com only) in the browser. */

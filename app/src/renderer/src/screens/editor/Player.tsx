@@ -7,6 +7,7 @@ import { AssCanvas } from '../../components/AssCanvas'
 import { Button, Card, cn } from '../../components/ui'
 import { boxToPx, moveBox, zonesHit, type OverlayName } from '../../lib/composition'
 import { watchVideo } from '../../lib/videoDiagnostics'
+import { MusicTrack } from './MusicTrack'
 import { bannerOut, useEditorStore } from '../../store/editor'
 import { useEngineStore } from '../../store/engine'
 
@@ -118,6 +119,7 @@ export function Player({ videoRef, video, playing, togglePlay, seek, bannerAspec
             </div>
           </>
         )}
+        <MusicTrack projectId={projectId} playing={playing} />
         <AssCanvas ass={ass} frameW={W} frameH={H} video={view.proxy.ready ? video : null} time={now} offset={offset} />
         {view.watermark_url_name && view.watermark && client && (
           // positioned in Composition; shown here as it will be burned in

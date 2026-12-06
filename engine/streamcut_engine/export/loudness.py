@@ -13,7 +13,7 @@ import subprocess
 import threading
 from typing import Any
 
-from ..composition.render import RenderSpec
+from ..composition.render import RenderSpec, music_input_args, music_parts
 from ..errors import EngineError
 from ..media.ffmpeg import Cancelled
 from ..media.tools import NO_WINDOW, require_tool
@@ -21,15 +21,22 @@ from ..resources import governor
 
 
 def _audio_graph(spec: RenderSpec, tail: str) -> str:
-    if spec.has_cuts and spec.segments:
+    """The clip's final audio (after cuts, with the music mixed in, as in the export) -> tail -> [a]."""
+    parts: list[str] = []
+    voice: str | None = None
+    if spec.has_audio and spec.has_cuts and spec.segments:
         n = len(spec.segments)
-        parts = [f"[0:a]asplit={n}" + "".join(f"[s{i}]" for i in range(n))]
+        parts.append(f"[0:a]asplit={n}" + "".join(f"[s{i}]" for i in range(n)))
         for i, (a, b) in enumerate(spec.segments):
             parts.append(f"[s{i}]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS[c{i}]")
         parts.append("".join(f"[c{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[cat]")
-        parts.append(f"[cat]{tail}[a]")
-        return ";".join(parts)
-    return f"[0:a]{tail}[a]"
+        voice = "cat"
+    elif spec.has_audio:
+        voice = "0:a"
+    mparts, label = music_parts(spec, voice, 1)
+    parts.extend(mparts)
+    parts.append(f"[{label}]{tail}[a]")
+    return ";".join(parts)
 
 
 def measure(spec: RenderSpec, target: dict[str, float], cancel: threading.Event) -> dict[str, Any]:
@@ -38,7 +45,7 @@ def measure(spec: RenderSpec, target: dict[str, float], cancel: threading.Event)
     src_dur = spec.segments[-1][1] if spec.has_cuts and spec.segments else spec.end - spec.start
     graph = _audio_graph(spec, f"loudnorm=I={i}:TP={tp}:LRA={lra}:print_format=json")
     cmd = [require_tool("ffmpeg"), "-nostdin", "-hide_banner", "-nostats", "-ss", f"{spec.start:.3f}", "-t", f"{src_dur:.3f}",
-           "-i", str(spec.video), "-filter_complex", graph, "-map", "[a]", "-vn", "-f", "null", "-"]
+           "-i", str(spec.video), *music_input_args(spec), "-filter_complex", graph, "-map", "[a]", "-vn", "-f", "null", "-"]
     governor.wait_if_paused(cancel)
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8",
                             errors="replace", creationflags=NO_WINDOW)

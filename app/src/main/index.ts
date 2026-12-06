@@ -384,7 +384,9 @@ if (!app.requestSingleInstanceLock()) {
     const filters =
       kind === 'banner'
         ? [{ name: 'PNG', extensions: ['png'] }]
-        : [{ name: 'Image / Video', extensions: ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'webm', 'mkv'] }]
+        : kind === 'music'
+          ? [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'opus'] }]
+          : [{ name: 'Image / Video', extensions: ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'webm', 'mkv'] }]
     const options: Electron.OpenDialogOptions = { properties: ['openFile'], filters }
     const res = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
     return res.canceled ? null : (res.filePaths[0] ?? null)

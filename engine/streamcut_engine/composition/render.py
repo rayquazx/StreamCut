@@ -22,7 +22,7 @@ from .geometry import SCALE_FLAGS, even
 
 
 # Bump when the filter graph changes: cached preview frames and proxies are keyed by it.
-GRAPH_VERSION = 5  # 5: watermark overlay
+GRAPH_VERSION = 6  # 5: watermark overlay, 6: background music mix
 
 
 @dataclass
@@ -30,6 +30,13 @@ class BackgroundInput:
     kind: str  # blur | color | image | video
     path: Path | None = None
     color: str = "0x0b0b0f"
+
+
+@dataclass
+class MusicInput:
+    path: Path
+    gain_expr: str  # ffmpeg volume expression of the output time (ducking included)
+    offset: float = 0.0  # start position in the music file
 
 
 @dataclass
@@ -59,6 +66,7 @@ class RenderSpec:
     sar: float = 1.0  # pixel aspect of the decoded source frame
     scale_to: tuple[int, int] | None = None  # previews / proxy: the full frame scaled down at the end
     source_fps: float | None = None  # the export never exceeds it (no duplicated frames)
+    music: MusicInput | None = None  # stream renders only (the editor proxy plays it separately)
 
     @property
     def source(self) -> geo.SourceGeom:
@@ -130,6 +138,44 @@ def view_chain(src: str, view: geo.View, offset: float, label: str) -> str:
 def overlay_px(box: OverlayBox, out_w: int, out_h: int) -> tuple[int, int, int]:
     """(x, y, width) in output pixels from % coordinates."""
     return int(round(box.x / 100 * out_w)), int(round(box.y / 100 * out_h)), even(box.w / 100 * out_w)
+
+
+# --- audio -------------------------------------------------------------------------
+
+MIX_FORMAT = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
+
+
+def music_input_args(spec: RenderSpec) -> list[str]:
+    """Input arguments of the music file (looped, from its offset)."""
+    if spec.music is None:
+        return []
+    return ["-stream_loop", "-1", "-ss", f"{spec.music.offset:.3f}", "-i", str(spec.music.path)]
+
+
+def music_parts(spec: RenderSpec, voice: str | None, idx: int) -> tuple[list[str], str | None]:
+    """Filters mixing the music input `idx` under the voice label; returns (parts, final audio label)."""
+    if spec.music is None:
+        return [], voice
+    parts = [f"[{idx}:a]atrim=0:{spec.duration:.3f},asetpts=PTS-STARTPTS,{MIX_FORMAT},"
+             f"volume='{spec.music.gain_expr}':eval=frame[mus]"]
+    if voice is None:
+        return parts, "mus"
+    parts.append(f"[{voice}]{MIX_FORMAT}[voice]")
+    parts.append("[voice][mus]amix=inputs=2:duration=first:normalize=0[amixed]")
+    return parts, "amixed"
+
+
+def _voice_label(spec: RenderSpec) -> str | None:
+    if not spec.has_audio:
+        return None
+    return "aout" if spec.has_cuts else "0:a"
+
+
+def _audio_out(spec: RenderSpec) -> str | None:
+    """Final audio label of a stream graph before audio_filter."""
+    if spec.music is not None:
+        return "amixed" if spec.has_audio else "mus"
+    return _voice_label(spec)
 
 
 # --- filter graph --------------------------------------------------------------
@@ -275,18 +321,24 @@ def build_graph(
         parts.append(f"[{last}]scale={even(sw)}:{even(sh)}:flags={SCALE_FLAGS}[scaled]")
         last = "scaled"
     parts.append(f"[{last}]format=yuv420p[out]")
-    if stream and audio_filter and spec.has_audio:
-        parts.append(f"[{'aout' if spec.has_cuts else '0:a'}]{audio_filter}[afin]")
+    if stream and spec.music is not None:
+        idx = add_input(music_input_args(spec))
+        mparts, _ = music_parts(spec, _voice_label(spec), idx)
+        parts.extend(mparts)
+    label = _audio_out(spec) if stream else None
+    if stream and audio_filter and label:
+        parts.append(f"[{label}]{audio_filter}[afin]")
     return inputs, ";".join(parts)
 
 
 def audio_label(spec: RenderSpec, audio_filter: str | None) -> list[str]:
     """-map arguments for the audio of a stream render."""
-    if not spec.has_audio:
+    label = _audio_out(spec)
+    if label is None:
         return []
     if audio_filter:
         return ["-map", "[afin]"]
-    return ["-map", "[aout]"] if spec.has_cuts else ["-map", "0:a?"]
+    return ["-map", "0:a?"] if label == "0:a" else ["-map", f"[{label}]"]
 
 
 def render_preview(

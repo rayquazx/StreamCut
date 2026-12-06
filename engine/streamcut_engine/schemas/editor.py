@@ -74,6 +74,25 @@ class StyleOverrides(BaseModel):
     words_per_line: int | None = Field(default=None, ge=2, le=4)
 
 
+class ClipMusic(BaseModel):
+    """Background music of a clip: the user's own file, ducked under speech."""
+
+    asset: str = Field(min_length=1, description="File name in <project>/assets (music-*)")
+    volume: float = Field(default=0.25, ge=0, le=1, description="Music level when nobody speaks (linear)")
+    duck_db: float = Field(default=-12, ge=-40, le=0, description="Extra attenuation while speech is heard")
+    offset: float = Field(default=0, ge=0, description="Start position in the music file, s")
+
+
+class GainPoint(BaseModel):
+    t: float = Field(description="Output seconds")
+    g: float = Field(description="Music gain relative to its volume, 0..1")
+
+
+class MusicInfo(BaseModel):
+    asset: str
+    duration: float
+
+
 class ClipEdit(BaseModel):
     """Editor changes of one clip, kept in project.json -> clip_edits[moment_id]."""
 
@@ -83,6 +102,7 @@ class ClipEdit(BaseModel):
     cuts: list[TimeRange] = Field(default_factory=list, description="Removed parts (source seconds)")
     banner_range: TimeRange | None = Field(default=None, description="Banner visibility (source seconds); null = whole clip")
     hook_text: str | None = Field(default=None, max_length=120, description="Hook title; null = the moment's title")
+    music: ClipMusic | None = Field(default=None, description="Background music; null = none")
 
 
 class ProxyState(BaseModel):
@@ -117,6 +137,9 @@ class ClipEditView(BaseModel):
     watermark_url_name: str | None = Field(default=None, description="Watermark asset file name, if any")
     watermark: OverlayBox | None = None
     watermark_opacity: float = 1.0
+    music_envelope: list[GainPoint] = Field(default_factory=list,
+                                            description="Ducking envelope (piecewise linear), same as the export")
+    music_length: float | None = Field(default=None, description="Music file duration, s (it loops)")
 
 
 class ClipEditPut(BaseModel):

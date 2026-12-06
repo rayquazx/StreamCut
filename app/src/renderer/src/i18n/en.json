@@ -779,6 +779,20 @@
       "wordsPerLine": "Words on screen",
       "resetText": "Restore text from the transcript"
     },
+    "music": {
+      "title": "Music",
+      "hint": "Your own track (mp3, wav, m4a, ogg, flac). It gets quieter under speech, by the transcript words, just like in the exported file.",
+      "add": "Add track",
+      "track": "Track · {{length}} · loops",
+      "volume": "Volume",
+      "duck": "Ducking under speech",
+      "db": "dB",
+      "offset": "Start the track at",
+      "replace": "Replace",
+      "remove": "Remove",
+      "applyAll": "Apply to all clips",
+      "applied": "Music applied to the selected clips."
+    },
     "cues": {
       "title_one": "Lines · {{count}}",
       "title_other": "Lines · {{count}}",

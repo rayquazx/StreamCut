@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from ..composition.render import GRAPH_VERSION, RenderSpec, render_clip
+from ..composition.render import GRAPH_VERSION, MusicInput, RenderSpec, render_clip
 from ..composition.service import CompositionService
 from ..detect.moments import MomentService
 from ..cache import project_cache
@@ -26,6 +26,7 @@ from ..schemas import (
     CropPoint,
     Cue,
     MomentPatch,
+    MusicInfo,
     Project,
     ProxyState,
     SubtitleStyle,
@@ -38,6 +39,7 @@ from ..subtitles import styles as style_lib
 from ..subtitles.ass import Extras, build_ass
 from ..subtitles.timemap import TimeMap
 from ..tasks import TaskManager, ThreadProgress, run_in_thread
+from . import music as music_lib
 from . import tracks
 
 log = logging.getLogger(__name__)
@@ -212,6 +214,40 @@ class EditorService:
         view = await self.composition.view(project_id, moment_id)
         return self.ass_for(self.context(project_id, moment_id), view)
 
+    # --- music -------------------------------------------------------------------
+    def _music_path(self, ctx: Context) -> Path | None:
+        m = ctx.edit.music
+        if m is None:
+            return None
+        path = Path(ctx.p.dir) / "assets" / Path(m.asset).name
+        return path if path.is_file() else None
+
+    def _speech(self, ctx: Context) -> list[tuple[float, float]]:
+        return music_lib.speech_intervals(ctx.cues, ctx.tmap)
+
+    def _music_input(self, ctx: Context) -> MusicInput | None:
+        path = self._music_path(ctx)
+        m = ctx.edit.music
+        if path is None or m is None:
+            return None
+        return MusicInput(path=path, offset=m.offset,
+                          gain_expr=music_lib.volume_expr(self._speech(ctx), m.volume, m.duck_db))
+
+    def upload_music(self, project_id: str, src: Path) -> MusicInfo:
+        return music_lib.import_music(Path(self.store.load(project_id).dir), src)
+
+    def apply_music_all(self, project_id: str, moment_id: str) -> int:
+        """Copy this clip's music settings (or their absence) to every selected clip."""
+        selected = [m.id for m in self.moments.list(project_id).moments if m.selected and m.id != moment_id]
+        with self._lock:
+            p = self.store.load(project_id)
+            music = p.clip_edits.get(moment_id, ClipEdit()).music
+            for mid in selected:
+                edit = p.clip_edits.get(mid, ClipEdit())
+                p.clip_edits[mid] = edit.model_copy(update={"music": music.model_copy() if music else None})
+            self.store.save(p)
+        return len(selected)
+
     # --- render hook (composition previews, proxy, render) ---------------------
     def decorate(self, p: Project, view: ClipCompositionView, spec: RenderSpec) -> RenderSpec:
         ctx = self.context(p.id, view.moment_id)
@@ -230,7 +266,7 @@ class EditorService:
         return replace(
             spec, track=track, subtitles=self._write_ass(p, view.moment_id, ass), fonts_dir=style_lib.fonts_dir(),
             segments=tmap.relative(view.start), banner_range=banner_range,
-            has_audio=self._has_audio(spec.video),
+            has_audio=self._has_audio(spec.video), music=self._music_input(ctx),
         )
 
     def _has_audio(self, video: Path) -> bool:
@@ -264,6 +300,11 @@ class EditorService:
         running = self._job_state(f"proxy/{project_id}/{moment_id}/{key}")
         banner = self.composition._banner_path(ctx.p, cview.clip)
         wm = self.composition._watermark_path(ctx.p)
+        music_path = self._music_path(ctx)
+        envelope, length = [], None
+        if music_path is not None and ctx.edit.music is not None:
+            envelope = music_lib.envelope(self._speech(ctx), ctx.tmap.duration, ctx.edit.music.duck_db)
+            length = music_lib.music_length(music_path)
         return ClipEditView(
             moment_id=moment_id, start=ctx.start, end=ctx.end, auto_start=ctx.auto_start, auto_end=ctx.auto_end,
             duration=round(ctx.tmap.duration, 3),
@@ -278,6 +319,7 @@ class EditorService:
             has_transcript=ctx.has_transcript, hook_enabled=cview.batch.hook_enabled, hook_title=ctx.title,
             watermark_url_name=wm.name if wm is not None else None,
             watermark=cview.clip.watermark if wm is not None else None, watermark_opacity=cview.batch.watermark_opacity,
+            music_envelope=envelope, music_length=length,
         )
 
     async def put(self, project_id: str, moment_id: str, body: ClipEditPut) -> ClipEditView:
@@ -288,6 +330,8 @@ class EditorService:
         if edit.style_id is not None and edit.style_id not in {s.id for s in style_lib.list_styles()}:
             raise EngineError("invalid_style", f"Unknown subtitle style {edit.style_id}", 400)
         edit.cuts = normalize_cuts(edit.cuts, ctx.start, ctx.end)
+        if edit.music is not None:
+            edit.music.asset = Path(edit.music.asset).name  # always a file of <project>/assets
         if edit.banner_range is not None:
             a = max(min(edit.banner_range.start, edit.banner_range.end), ctx.start)
             b = min(max(edit.banner_range.start, edit.banner_range.end), ctx.end)
@@ -316,6 +360,8 @@ class EditorService:
 
             def run(cancel: threading.Event) -> None:
                 spec = self.composition.spec(project_id, view, cancel, PROXY_WIDTH if proxy else None)
+                if proxy:  # the editor plays the music itself (volume changes need no new proxy)
+                    spec = replace(spec, music=None)
                 render_clip(spec, dst, cancel, with_overlays=not proxy,
                             preset="ultrafast" if proxy else "veryfast", crf=26 if proxy else 20,
                             on_progress=lambda v: bridge(v, stage=kind))

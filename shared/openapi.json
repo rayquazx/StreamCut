@@ -950,6 +950,17 @@
             "description": "Hook title; null = the moment's title",
             "title": "Hook Text"
           },
+          "music": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClipMusic"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Background music; null = none"
+          },
           "style": {
             "$ref": "#/components/schemas/StyleOverrides"
           },
@@ -1080,6 +1091,26 @@
             "title": "Moment Id",
             "type": "string"
           },
+          "music_envelope": {
+            "description": "Ducking envelope (piecewise linear), same as the export",
+            "items": {
+              "$ref": "#/components/schemas/GainPoint"
+            },
+            "title": "Music Envelope",
+            "type": "array"
+          },
+          "music_length": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Music file duration, s (it loops)",
+            "title": "Music Length"
+          },
           "proxy": {
             "$ref": "#/components/schemas/ProxyState"
           },
@@ -1172,6 +1203,45 @@
           "has_transcript"
         ],
         "title": "ClipEditView",
+        "type": "object"
+      },
+      "ClipMusic": {
+        "description": "Background music of a clip: the user's own file, ducked under speech.",
+        "properties": {
+          "asset": {
+            "description": "File name in <project>/assets (music-*)",
+            "minLength": 1,
+            "title": "Asset",
+            "type": "string"
+          },
+          "duck_db": {
+            "default": -12,
+            "description": "Extra attenuation while speech is heard",
+            "maximum": 0.0,
+            "minimum": -40.0,
+            "title": "Duck Db",
+            "type": "number"
+          },
+          "offset": {
+            "default": 0,
+            "description": "Start position in the music file, s",
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "number"
+          },
+          "volume": {
+            "default": 0.25,
+            "description": "Music level when nobody speaks (linear)",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Volume",
+            "type": "number"
+          }
+        },
+        "required": [
+          "asset"
+        ],
+        "title": "ClipMusic",
         "type": "object"
       },
       "ClipTracks": {
@@ -2003,6 +2073,26 @@
           }
         },
         "title": "FrameFormat",
+        "type": "object"
+      },
+      "GainPoint": {
+        "properties": {
+          "g": {
+            "description": "Music gain relative to its volume, 0..1",
+            "title": "G",
+            "type": "number"
+          },
+          "t": {
+            "description": "Output seconds",
+            "title": "T",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t",
+          "g"
+        ],
+        "title": "GainPoint",
         "type": "object"
       },
       "GpuAdapter": {
@@ -2993,6 +3083,24 @@
           "move"
         ],
         "title": "MoveRequest",
+        "type": "object"
+      },
+      "MusicInfo": {
+        "properties": {
+          "asset": {
+            "title": "Asset",
+            "type": "string"
+          },
+          "duration": {
+            "title": "Duration",
+            "type": "number"
+          }
+        },
+        "required": [
+          "asset",
+          "duration"
+        ],
+        "title": "MusicInfo",
         "type": "object"
       },
       "OllamaStatus": {
@@ -9660,6 +9768,131 @@
         "summary": "Put Clip Edit"
       }
     },
+    "/projects/{project_id}/clips/{moment_id}/music/apply-all": {
+      "post": {
+        "description": "Copy this clip's background music settings to every selected clip.",
+        "operationId": "applyClipMusicToAll",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipEditView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Apply Clip Music To All"
+      }
+    },
     "/projects/{project_id}/clips/{moment_id}/preview": {
       "get": {
         "description": "One composed frame at t (output seconds). Overlays are drawn by the app on top unless asked for here.",
@@ -12531,6 +12764,261 @@
           }
         },
         "summary": "Get Moment Thumb"
+      }
+    },
+    "/projects/{project_id}/music": {
+      "post": {
+        "description": "Copy the user's music file (mp3/wav/m4a/aac/ogg/flac/opus) into the project's assets.",
+        "operationId": "uploadMusic",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Upload Music"
+      }
+    },
+    "/projects/{project_id}/music-file": {
+      "get": {
+        "description": "Absolute path of a music asset (for the app's media protocol).",
+        "operationId": "getMusicFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Getmusicfile",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Music File"
       }
     },
     "/projects/{project_id}/poster": {

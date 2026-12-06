@@ -342,7 +342,7 @@ class ExportService:
 
         audio_filter = None
         render_share = 1.0
-        if s.loudnorm and spec.has_audio:
+        if s.loudnorm and (spec.has_audio or spec.music is not None):
             target = loudness_target()
             measured = loudness.measure(spec, target, cancel)
             job.loudness_lufs = round(measured["input_i"], 1) if measured["input_i"] > -70 else None

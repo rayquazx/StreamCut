@@ -633,6 +633,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/clips/{moment_id}/music/apply-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Clip Music To All
+         * @description Copy this clip's background music settings to every selected clip.
+         */
+        post: operations["applyClipMusicToAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/clips/{moment_id}/preview": {
         parameters: {
             query?: never;
@@ -1010,6 +1030,46 @@ export interface paths {
         };
         /** Get Moment Thumb */
         get: operations["getMomentThumb"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/music": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Music
+         * @description Copy the user's music file (mp3/wav/m4a/aac/ogg/flac/opus) into the project's assets.
+         */
+        post: operations["uploadMusic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/music-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Music File
+         * @description Absolute path of a music asset (for the app's media protocol).
+         */
+        get: operations["getMusicFile"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1864,6 +1924,8 @@ export interface components {
              * @description Hook title; null = the moment's title
              */
             hook_text?: string | null;
+            /** @description Background music; null = none */
+            music?: components["schemas"]["ClipMusic"] | null;
             style?: components["schemas"]["StyleOverrides"];
             /**
              * Style Id
@@ -1927,6 +1989,16 @@ export interface components {
             hook_title: string;
             /** Moment Id */
             moment_id: string;
+            /**
+             * Music Envelope
+             * @description Ducking envelope (piecewise linear), same as the export
+             */
+            music_envelope?: components["schemas"]["GainPoint"][];
+            /**
+             * Music Length
+             * @description Music file duration, s (it loops)
+             */
+            music_length?: number | null;
             proxy: components["schemas"]["ProxyState"];
             /**
              * Segments
@@ -1956,6 +2028,35 @@ export interface components {
             watermark_url_name?: string | null;
             /** Zones */
             zones: components["schemas"]["SafeZone"][];
+        };
+        /**
+         * ClipMusic
+         * @description Background music of a clip: the user's own file, ducked under speech.
+         */
+        ClipMusic: {
+            /**
+             * Asset
+             * @description File name in <project>/assets (music-*)
+             */
+            asset: string;
+            /**
+             * Duck Db
+             * @description Extra attenuation while speech is heard
+             * @default -12
+             */
+            duck_db: number;
+            /**
+             * Offset
+             * @description Start position in the music file, s
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Volume
+             * @description Music level when nobody speaks (linear)
+             * @default 0.25
+             */
+            volume: number;
         };
         /**
          * ClipTracks
@@ -2368,6 +2469,19 @@ export interface components {
              * @default 1080
              */
             width: number;
+        };
+        /** GainPoint */
+        GainPoint: {
+            /**
+             * G
+             * @description Music gain relative to its volume, 0..1
+             */
+            g: number;
+            /**
+             * T
+             * @description Output seconds
+             */
+            t: number;
         };
         /** GpuAdapter */
         GpuAdapter: {
@@ -2805,6 +2919,13 @@ export interface components {
              * @description New folder; null = default
              */
             path: string | null;
+        };
+        /** MusicInfo */
+        MusicInfo: {
+            /** Asset */
+            asset: string;
+            /** Duration */
+            duration: number;
         };
         /** OllamaStatus */
         OllamaStatus: {
@@ -7118,6 +7239,94 @@ export interface operations {
             };
         };
     };
+    applyClipMusicToAll: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipEditView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getClipPreview: {
         parameters: {
             query?: {
@@ -9105,6 +9314,188 @@ export interface operations {
                 };
                 content: {
                     "image/jpeg": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    uploadMusic: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetUpload"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getMusicFile: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Bad Request */

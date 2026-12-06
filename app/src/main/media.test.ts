@@ -37,6 +37,20 @@ describe('parseMediaTarget', () => {
     }
     expect(parseMediaUrl('streamcut-media://project/abc/proxy/m/k')).toBeNull() // not the source video
   })
+
+  it('accepts only engine-made music asset names', () => {
+    expect(parseMediaTarget('streamcut-media://project/abc/music/music-1733.mp3')).toEqual({
+      id: 'abc', kind: 'music', name: 'music-1733.mp3',
+    })
+    for (const bad of [
+      'streamcut-media://project/abc/music/banner-1.png',
+      'streamcut-media://project/abc/music/..%2Fproject.json',
+      'streamcut-media://project/abc/music/music-1.exe',
+      'streamcut-media://project/abc/music/music-1.mp3/x',
+    ]) {
+      expect(parseMediaTarget(bad), bad).toBeNull()
+    }
+  })
 })
 
 describe('parseRange', () => {
