@@ -206,3 +206,47 @@ def test_disk_full_is_checked_before_start(exp, monkeypatch):
     monkeypatch.setattr(storage, "free_bytes", lambda _p: 1000)
     r = c.post(f"/projects/{pid}/export", json={})
     assert r.status_code == 507 and r.json()["code"] == "disk_full"
+
+
+def test_srt_builder_times_cuts_and_lines():
+    from streamcut_engine.schemas import Cue, OverlayBox, SubWord, TimeRange
+    from streamcut_engine.subtitles import styles as style_lib
+    from streamcut_engine.subtitles.srt import build_srt, srt_time
+    from streamcut_engine.subtitles.timemap import TimeMap
+
+    assert srt_time(3725.4567) == "01:02:05,457"
+
+    def cue(cid, text, start):
+        ws = text.split()
+        return Cue(id=cid, start=start, end=start + 0.4 * len(ws),
+                   words=[SubWord(w=w, s=start + 0.4 * i, e=start + 0.4 * i + 0.3) for i, w in enumerate(ws)])
+
+    style = style_lib.get_style("caps").model_copy(update={"max_lines": 2, "words_per_line": 2})
+    tmap = TimeMap.build(100, 110, [TimeRange(start=101, end=102)])
+    text = build_srt([cue("a", "Привет всем ну что", 100.5), cue("b", "это был самый странный", 103)], style,
+                     OverlayBox(x=8, y=52, w=84, h=9), 1080, 1920, tmap)
+    blocks = text.strip().split("\n\n")
+    # original case (not the style's caps); the cut 101-102 s splits the first phrase in two entries
+    assert blocks[0] == "1\n00:00:00,500 --> 00:00:01,000\nПривет всем\nну что"
+    assert blocks[1] == "2\n00:00:01,000 --> 00:00:01,100\nПривет всем\nну что"
+    assert blocks[2] == "3\n00:00:02,000 --> 00:00:03,600\nэто был самый\nстранный", "two lines as on screen"
+    assert build_srt([], style, None, 1080, 1920, tmap) == ""
+
+
+def test_export_writes_srt_next_to_the_clip(exp):
+    c, pid, ids = exp
+    v = c.get(f"/projects/{pid}/clips/{ids[0]}/edit").json()
+    s = v["start"]
+    cues = [{"id": "x1", "start": s + 0.2, "end": s + 1.5,
+             "words": [{"w": "Смотри", "s": s + 0.2, "e": s + 0.7}, {"w": "сюда", "s": s + 0.8, "e": s + 1.4}]}]
+    c.put(f"/projects/{pid}/clips/{ids[0]}/edit", json={"edit": {"cues": cues}, "start": v["start"], "end": v["end"]})
+    es = c.get(f"/projects/{pid}/export/settings").json()
+    assert es["srt"] is False
+    c.put(f"/projects/{pid}/export/settings", json=es | {"srt": True, "loudnorm": False})
+    c.post(f"/projects/{pid}/export", json={"moment_ids": ids[:1]})
+    job = wait_export(c, pid)["jobs"][0]
+    assert job["status"] == "done", job
+    clip, srt = Path(job["file"]), Path(job["srt_file"])
+    assert srt == clip.with_suffix(".srt") and srt.is_file()
+    assert srt.read_text(encoding="utf-8") == "1\n00:00:00,200 --> 00:00:01,500\nСмотри сюда\n"
+    assert not list(clip.parent.glob("*.part*"))

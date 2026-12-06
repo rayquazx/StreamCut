@@ -68,6 +68,10 @@ function SettingsPanel({ disabled }: { disabled: boolean }) {
         <input type="checkbox" className="mt-1" checked={s.loudnorm} onChange={(e) => set({ loudnorm: e.target.checked })} />
         <span>{k('loudnorm')}<span className="block text-[11px] text-subtle">{k('loudnormHint')}</span></span>
       </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={s.srt} onChange={(e) => set({ srt: e.target.checked })} />
+        <span>{k('srt')}<span className="block text-[11px] text-subtle">{k('srtHint')}</span></span>
+      </label>
       <label className="flex flex-col gap-1">
         <span className="text-xs text-muted">{k('name')}</span>
         <input value={s.name_template} aria-label={k('name')} onChange={(e) => e.target.value.trim() && set({ name_template: e.target.value })}

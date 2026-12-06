@@ -20,7 +20,7 @@ const PRESETS: ExportPreset[] = [
 function state(patch: Partial<ExportState> = {}): ExportState {
   return {
     project_id: 'Мой стрим', output_dir: 'C:/Videos/StreamCut/клипы/Мой_стрим', task_id: null, running: false, paused: false, interrupted: false,
-    settings: { preset: 'tiktok', container: 'mp4', codec: 'h264', resolution: '1080p', fps: 30, quality: 'high', loudnorm: true, name_template: '{номер}_{тема}', output_dir: null },
+    settings: { preset: 'tiktok', container: 'mp4', codec: 'h264', resolution: '1080p', fps: 30, quality: 'high', loudnorm: true, name_template: '{номер}_{тема}', output_dir: null, srt: false },
     jobs: [
       { moment_id: 'funny-1', index: 1, title: '«Бужи, бля, Let\'s go!»', duration: 16, status: 'queued', progress: 0, eta_s: null, file: null, size_bytes: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: false },
       { moment_id: 'rage-2', index: 2, title: '«Второй»', duration: 200, status: 'queued', progress: 0, eta_s: null, file: null, size_bytes: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: true },
@@ -35,6 +35,7 @@ describe('export store logic', () => {
     expect(applyPatch(s, { preset: 'shorts' }, PRESETS)).toMatchObject({ preset: 'shorts', fps: 60 })
     expect(applyPatch(s, { fps: 60 }, PRESETS)).toMatchObject({ preset: 'custom', fps: 60 })
     expect(applyPatch(s, { loudnorm: false }, PRESETS).preset).toBe('tiktok') // not a preset field
+    expect(applyPatch(s, { srt: true }, PRESETS).preset).toBe('tiktok') // .srt never makes the settings custom
     expect(applyPatch({ ...s, container: 'mov', codec: 'prores' }, { container: 'mp4' }, PRESETS).codec).toBe('h264')
   })
 
@@ -83,9 +84,10 @@ describe('ExportScreen', () => {
     await waitFor(() => expect(screen.getByTestId('name-example')).toBeTruthy())
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Формат' })).getByRole('radio', { name: 'WebM' }))
     expect(screen.getByTestId('name-example').textContent).toContain('.webm')
+    fireEvent.click(screen.getByRole('checkbox', { name: /Субтитры \.srt/ }))
     await act(async () => void vi.advanceTimersByTime(SAVE_DELAY_MS + 10))
     await waitFor(() => expect(putExportSettings).toHaveBeenCalledTimes(1))
-    expect(putExportSettings.mock.calls[0][1]).toMatchObject({ container: 'webm', preset: 'custom' })
+    expect(putExportSettings.mock.calls[0][1]).toMatchObject({ container: 'webm', preset: 'custom', srt: true })
   })
 
   it('an export cut off by closing the app offers to continue only the rest', async () => {

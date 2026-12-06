@@ -21,6 +21,7 @@ class ExportSettings(BaseModel):
     loudnorm: bool = Field(default=True, description="Normalise to -14 LUFS, true peak -1 dBTP")
     name_template: str = Field(default="{номер}_{тема}", min_length=1, max_length=120)
     output_dir: str | None = Field(default=None, description="null = <export folder from Settings>/<project>")
+    srt: bool = Field(default=False, description="Also write <clip name>.srt next to each clip")
 
 
 class ExportPreset(BaseModel):
@@ -44,6 +45,7 @@ class ExportJob(BaseModel):
     progress: float = 0.0
     eta_s: float | None = None
     file: str | None = Field(default=None, description="Final file path (when done)")
+    srt_file: str | None = Field(default=None, description="Subtitles written next to the clip (.srt)")
     size_bytes: int | None = None
     encoder: str | None = Field(default=None, description="Encoder label, e.g. NVENC / CPU")
     fell_back: bool = Field(default=False, description="Hardware encoder failed, re-encoded on the CPU")

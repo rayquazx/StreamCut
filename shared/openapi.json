@@ -1845,6 +1845,18 @@
             ],
             "title": "Size Bytes"
           },
+          "srt_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Subtitles written next to the clip (.srt)",
+            "title": "Srt File"
+          },
           "status": {
             "default": "queued",
             "enum": [
@@ -2044,6 +2056,12 @@
             ],
             "title": "Resolution",
             "type": "string"
+          },
+          "srt": {
+            "default": false,
+            "description": "Also write <clip name>.srt next to each clip",
+            "title": "Srt",
+            "type": "boolean"
           }
         },
         "title": "ExportSettings",

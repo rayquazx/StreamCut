@@ -182,7 +182,7 @@ class ExportService:
         if not todo:
             raise EngineError("no_clips", "Nothing left to export", 400)
         out = self.output_dir(p)
-        for ext in ("mp4", "mov", "webm"):  # half-written clips of the killed run
+        for ext in ("mp4", "mov", "webm", "srt"):  # half-written clips / subtitles of the killed run
             for part in out.glob(f"*.part.{ext}"):
                 try:
                     part.unlink()
@@ -304,6 +304,8 @@ class ExportService:
         try:
             view = await self.composition.view(run.project_id, mid)
             await run_in_thread(lambda cancel: self._render(run, job, view, dst, cancel))
+            if s.srt:
+                job.srt_file = self._write_srt(run.project_id, view, dst)
             job.status, job.progress, job.eta_s, job.file = "done", 1.0, None, str(dst)
             log.info("exported %s -> %s (%s)", mid, dst, job.encoder)
         except asyncio.CancelledError:
@@ -319,6 +321,17 @@ class ExportService:
                 run.taken.discard(dst.name.lower())  # the name is free again
             self._persist(run)
             self._push(run, progress)
+
+    def _write_srt(self, project_id: str, view: Any, dst: Path) -> str | None:
+        """<clip>.srt next to the clip (same name); nothing when the clip has no phrases."""
+        text = self.editor.srt_for(project_id, view)
+        if not text.strip():
+            return None
+        out = dst.with_suffix(".srt")
+        tmp = out.with_name(out.stem + ".part.srt")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(out)
+        return str(out)
 
     def _category(self, run: Run, mid: str) -> str:
         m = next((x for x in self.moments.list(run.project_id).moments if x.id == mid), None)

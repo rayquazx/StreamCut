@@ -38,6 +38,7 @@ from ..subtitles import cues as cue_lib
 from ..subtitles import emoji as emoji_lib
 from ..subtitles import styles as style_lib
 from ..subtitles.ass import Extras, build_ass
+from ..subtitles.srt import build_srt
 from ..subtitles.timemap import TimeMap
 from ..tasks import TaskManager, ThreadProgress, run_in_thread
 from . import music as music_lib
@@ -200,6 +201,11 @@ class EditorService:
             progress=view.batch.progress, duration=ctx.tmap.duration,
         )
         return build_ass(ctx.cues if on else [], ctx.style, box, w, h, ctx.tmap, extras)
+
+    def srt_for(self, project_id: str, view: ClipCompositionView) -> str:
+        """SubRip of the clip's phrases in output time (empty without phrases)."""
+        ctx = self.context(project_id, view.moment_id)
+        return build_srt(ctx.cues, ctx.style, view.clip.subtitles, view.frame.width, view.frame.height, ctx.tmap)
 
     def emoji_placed(self, ctx: Context, view: ClipCompositionView) -> list[emoji_lib.Placed]:
         """Emoji over the phrases (only with emoji on and the subtitles shown, like the ASS)."""

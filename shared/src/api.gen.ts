@@ -2425,6 +2425,11 @@ export interface components {
             /** Size Bytes */
             size_bytes?: number | null;
             /**
+             * Srt File
+             * @description Subtitles written next to the clip (.srt)
+             */
+            srt_file?: string | null;
+            /**
              * Status
              * @default queued
              * @enum {string}
@@ -2538,6 +2543,12 @@ export interface components {
              * @enum {string}
              */
             resolution: "1080p" | "4k";
+            /**
+             * Srt
+             * @description Also write <clip name>.srt next to each clip
+             * @default false
+             */
+            srt: boolean;
         };
         /** ExportState */
         ExportState: {

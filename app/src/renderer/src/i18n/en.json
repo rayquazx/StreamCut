@@ -861,6 +861,8 @@
       "standard": "Standard",
       "loudnorm": "Loudness −14 LUFS",
       "loudnormHint": "Evens out loudness to the platforms' recommendations (peak −1 dBTP)",
+      "srt": "Subtitles .srt next to each clip",
+      "srtHint": "The same text that is burned in, to upload as captions on the platform",
       "name": "File name",
       "nameHint": "Variables: {n}, {title}, {category}, {project}, {date} (Russian names work too)",
       "example": "Example: {{name}}",
