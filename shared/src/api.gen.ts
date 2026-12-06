@@ -1259,6 +1259,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/subtitle-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Subtitle Preset
+         * @description Save a style + overrides as the user's own preset (shared by all projects).
+         */
+        post: operations["createSubtitlePreset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/subtitle-presets/{preset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Subtitle Preset
+         * @description Delete a saved preset; returns all styles. Clips that used it fall back to the default style.
+         */
+        delete: operations["deleteSubtitlePreset"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/subtitle-styles": {
         parameters: {
             query?: never;
@@ -3512,8 +3552,24 @@ export interface components {
         StyleOverrides: {
             /** Accent Color */
             accent_color?: string | null;
+            /** Animation */
+            animation?: ("none" | "karaoke" | "highlight" | "pop" | "word" | "bounce") | null;
+            /** Bold */
+            bold?: boolean | null;
             /** Color */
             color?: string | null;
+            /** Font */
+            font?: string | null;
+            /** Max Lines */
+            max_lines?: number | null;
+            /** Outline */
+            outline?: number | null;
+            /** Outline Color */
+            outline_color?: string | null;
+            /** Shadow */
+            shadow?: number | null;
+            /** Shadow Color */
+            shadow_color?: string | null;
             /** Size */
             size?: number | null;
             /** Uppercase */
@@ -3534,6 +3590,20 @@ export interface components {
             s: number;
             /** W */
             w: string;
+        };
+        /**
+         * SubtitlePresetCreate
+         * @description Save the current look (a style + overrides) as the user's own preset.
+         */
+        SubtitlePresetCreate: {
+            /**
+             * Base
+             * @description Style id the overrides apply to
+             */
+            base: string;
+            /** Name */
+            name: string;
+            overrides?: components["schemas"]["StyleOverrides"];
         };
         /** SubtitleStyle */
         SubtitleStyle: {
@@ -3587,6 +3657,12 @@ export interface components {
              * @default false
              */
             italic: boolean;
+            /**
+             * Max Lines
+             * @description Lines per phrase (a long phrase wraps onto a second line)
+             * @default 1
+             */
+            max_lines: number;
             /** Name */
             name: string;
             /**
@@ -3623,7 +3699,14 @@ export interface components {
              */
             uppercase: boolean;
             /**
+             * User
+             * @description Saved by the user (subtitle_presets.json)
+             * @default false
+             */
+            user: boolean;
+            /**
              * Words Per Line
+             * @description Words per line
              * @default 3
              */
             words_per_line: number;
@@ -10638,6 +10721,182 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createSubtitlePreset: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitlePresetCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleStyle"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteSubtitlePreset: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleStyle"][];
                 };
             };
             /** @description Bad Request */

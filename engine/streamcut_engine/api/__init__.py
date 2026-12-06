@@ -29,6 +29,7 @@ from ..schemas import (
     ManualMomentCreate,
     MomentMergeRequest,
     MusicInfo,
+    SubtitlePresetCreate,
     StreamerProfile,
     StreamerProfileUpdate,
     LlmCheckResult,
@@ -492,6 +493,19 @@ def _editor(request: Request) -> EditorService:
 
 @router.get("/subtitle-styles", response_model=list[SubtitleStyle], operation_id="listSubtitleStyles")
 async def list_subtitle_styles() -> list[SubtitleStyle]:
+    return sub_styles.list_styles()
+
+
+@router.post("/subtitle-presets", response_model=SubtitleStyle, operation_id="createSubtitlePreset")
+async def create_subtitle_preset(body: SubtitlePresetCreate) -> SubtitleStyle:
+    """Save a style + overrides as the user's own preset (shared by all projects)."""
+    return sub_styles.save_preset(body)
+
+
+@router.delete("/subtitle-presets/{preset_id}", response_model=list[SubtitleStyle], operation_id="deleteSubtitlePreset")
+async def delete_subtitle_preset(preset_id: str) -> list[SubtitleStyle]:
+    """Delete a saved preset; returns all styles. Clips that used it fall back to the default style."""
+    sub_styles.delete_preset(preset_id)
     return sub_styles.list_styles()
 
 

@@ -28,7 +28,7 @@ def test_edit_view_builds_phrases_from_transcript(comp):  # noqa: F811
     assert v["proxy"]["ready"] is False and v["edit"]["cues"] is None
     for cue in v["cues"]:
         assert 1 <= len(cue["words"]) <= 3 and v["start"] <= cue["start"] < cue["end"] <= v["end"] + 0.01
-    assert len(c.get("/subtitle-styles").json()) == 12
+    assert len(c.get("/subtitle-styles").json()) == 14
     fonts = c.get("/fonts").json()
     assert any(f["name"] == "Montserrat Black" for f in fonts)
     assert c.get(f"/fonts/{fonts[0]['file']}").status_code == 200
@@ -212,3 +212,24 @@ def test_watermark_upload_render_and_library(comp):  # noqa: F811
     r, g, b = (int(v) for v in img[10, 10])
     assert r > 150 and g < 110 and b < 110, "the red logo is burned into the top-left corner"
     assert c.delete(f"/projects/{pid}/watermark").json()["watermark_asset"] is None
+
+
+def test_presets_api_and_max_lines_regroup(comp):  # noqa: F811
+    c, pid, mid, _ = comp
+    v = c.get(f"/projects/{pid}/clips/{mid}/edit").json()
+    words = [w["w"] for cue in v["cues"] for w in cue["words"]]
+    r = c.put(f"/projects/{pid}/clips/{mid}/edit",
+              json={"edit": {"cues": v["cues"], "style": {"words_per_line": 2, "max_lines": 2}}}).json()
+    assert r["style"]["max_lines"] == 2 and all(len(cue["words"]) <= 4 for cue in r["cues"])
+    assert [w["w"] for cue in r["cues"] for w in cue["words"]] == words, "regrouped, nothing lost"
+
+    preset = c.post("/subtitle-presets", json={"name": "Мой", "base": "classic",
+                                               "overrides": {"font": "Rubik Bold", "outline": 3}}).json()
+    assert preset["user"] and preset["font"] == "Rubik Bold"
+    assert any(s["id"] == preset["id"] for s in c.get("/subtitle-styles").json())
+    r = c.put(f"/projects/{pid}/clips/{mid}/edit", json={"edit": {"style_id": preset["id"]}})
+    assert r.status_code == 200 and r.json()["style"]["font"] == "Rubik Bold"
+    left = c.delete(f"/subtitle-presets/{preset['id']}").json()
+    assert all(s["id"] != preset["id"] for s in left)
+    assert c.get(f"/projects/{pid}/clips/{mid}/edit").json()["style"]["id"] == "classic", "falls back to the default"
+    assert c.delete("/subtitle-presets/nope").status_code == 404

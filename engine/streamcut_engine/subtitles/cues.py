@@ -1,4 +1,4 @@
-"""Transcript words -> on-screen phrases of 2-4 words with one accent word."""
+"""Transcript words -> on-screen phrases (1-2 lines of 2-5 words) with one accent word."""
 
 from __future__ import annotations
 
@@ -29,9 +29,13 @@ def clip_words(segments: list[dict[str, Any]], start: float, end: float) -> list
 
 
 def max_chars(style: SubtitleStyle, frame_w: int, frame_h: int, line_width: float) -> int:
-    """How many characters fit on one line (rough average glyph width)."""
+    """How many characters fit on one line (average glyph width, kept on the safe side).
+
+    Measured on the widest bundled fonts (Montserrat ExtraBold caps ~0.49 of the size per
+    character with the outline); ~15 % margin so a line never wraps on its own in libass.
+    """
     font_px = style.size / 100 * frame_h
-    glyph = font_px * (0.68 if style.uppercase else 0.58)
+    glyph = font_px * (0.56 if style.uppercase else 0.5)
     return max(8, int(line_width * frame_w / glyph))
 
 
@@ -103,7 +107,8 @@ def build_cues(segments: list[dict[str, Any]], start: float, end: float, style: 
                frame_w: int, frame_h: int, cfg: dict[str, Any]) -> list[Cue]:
     words = clip_words(segments, start, end)
     cues = group(
-        words, style.words_per_line, max_chars(style, frame_w, frame_h, float(cfg.get("max_line_width", 0.84))),
+        words, style.words_per_line * style.max_lines,
+        max_chars(style, frame_w, frame_h, float(cfg.get("max_line_width", 0.84))) * style.max_lines,
         max_pause=float(cfg.get("max_pause_s", 0.35)), hold=float(cfg.get("hold_s", 0.4)),
         min_duration=float(cfg.get("min_duration_s", 0.5)), clip_end=end,
     )
@@ -112,11 +117,25 @@ def build_cues(segments: list[dict[str, Any]], start: float, end: float, style: 
 
 def regroup(cues: list[Cue], style: SubtitleStyle, frame_w: int, frame_h: int, cfg: dict[str, Any],
             clip_end: float) -> list[Cue]:
-    """Re-split edited phrases with a new words-per-line value, keeping word text, timing and accents."""
+    """Re-split edited phrases with new words-per-line / lines values, keeping word text, timing and accents."""
     words = [w for c in sorted(cues, key=lambda c: c.start) for w in c.words]
     out = group(
-        words, style.words_per_line, max_chars(style, frame_w, frame_h, float(cfg.get("max_line_width", 0.84))),
+        words, style.words_per_line * style.max_lines,
+        max_chars(style, frame_w, frame_h, float(cfg.get("max_line_width", 0.84))) * style.max_lines,
         max_pause=float(cfg.get("max_pause_s", 0.35)), hold=float(cfg.get("hold_s", 0.4)),
         min_duration=float(cfg.get("min_duration_s", 0.5)), clip_end=clip_end,
     )
     return mark_accents(out)
+
+
+def line_break(words: list[str], style: SubtitleStyle, chars: int) -> int | None:
+    """Index of the first word of the second line, or None for one line.
+
+    A phrase wraps when it has more words than one line holds or is wider than the line;
+    the split point balances the two lines' widths.
+    """
+    if style.max_lines < 2 or len(words) < 2:
+        return None
+    if len(words) <= style.words_per_line and len(" ".join(words)) <= chars:
+        return None
+    return min(range(1, len(words)), key=lambda i: (max(len(" ".join(words[:i])), len(" ".join(words[i:]))), -i))

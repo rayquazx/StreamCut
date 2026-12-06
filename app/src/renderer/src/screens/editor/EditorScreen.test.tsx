@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ClipEdit, ClipEditView, Moment } from '@streamcut/shared'
 import type { EngineClient } from '../../api/engineClient'
 import { SAVE_DELAY_MS, gainAt, useEditorStore } from '../../store/editor'
@@ -213,5 +213,37 @@ describe('EditorScreen', () => {
     expect(client.applyClipMusicToAll).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Убрать' }))
     expect(screen.queryByTestId('editor-music')).toBeNull()
+  })
+
+  it('full style overrides, two lines, save and delete a preset of my own', async () => {
+    const client = useEngineStore.getState().client as unknown as Record<string, ReturnType<typeof vi.fn>>
+    client.listFonts = vi.fn(async () => [{ name: 'Inter ExtraBold', file: 'Inter-ExtraBold.ttf' }, { name: 'Rubik Bold', file: 'Rubik-Bold.ttf' }])
+    const mine = { ...STYLE, id: 'user-1', name: 'Мой', font: 'Rubik Bold', user: true }
+    client.createSubtitlePreset = vi.fn(async () => mine)
+    client.deleteSubtitlePreset = vi.fn(async () => [STYLE])
+    await ready()
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Rubik Bold' })).toBeTruthy())
+    fireEvent.change(screen.getByLabelText('Шрифт'), { target: { value: 'Rubik Bold' } })
+    fireEvent.change(screen.getByLabelText('Обводка'), { target: { value: '4' } })
+    fireEvent.change(screen.getByLabelText('Анимация'), { target: { value: 'bounce' } })
+    fireEvent.click(screen.getByRole('radio', { name: '5' }))
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Строк' })).getByRole('radio', { name: '2' }))
+    await save()
+    await waitFor(() => expect(putEdit).toHaveBeenCalled())
+    expect(putEdit.mock.calls.at(-1)![2].edit.style).toEqual({
+      font: 'Rubik Bold', bold: false, outline: 4, animation: 'bounce', words_per_line: 5, max_lines: 2,
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить как пресет' }))
+    fireEvent.change(screen.getByLabelText('Название пресета'), { target: { value: 'Мой' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() => expect(screen.getByTestId('my-presets')).toBeTruthy())
+    expect(client.createSubtitlePreset).toHaveBeenCalledWith(expect.objectContaining({ name: 'Мой', base: 'classic' }))
+    expect(useEditorStore.getState().doc!.edit.style_id).toBe('user-1') // the clip switches to the new preset
+    expect(useEditorStore.getState().doc!.edit.style).toEqual({})
+
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить пресет «Мой»' }))
+    await waitFor(() => expect(screen.queryByTestId('my-presets')).toBeNull())
+    expect(useEditorStore.getState().doc!.edit.style_id).toBeNull()
   })
 })

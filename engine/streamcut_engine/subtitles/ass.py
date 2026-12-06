@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..schemas import Cue, OverlayBox, ProgressBar, SubtitleStyle
+from .cues import line_break, max_chars
 from .timemap import TimeMap
 
 PER_WORD = {"highlight", "pop", "word", "bounce"}
@@ -127,7 +128,14 @@ def _words(cue: Cue, style: SubtitleStyle) -> list[str]:
     return [escape(w.w.upper() if style.uppercase else w.w) for w in cue.words]
 
 
-def _state_text(cue: Cue, style: SubtitleStyle, current: int, first: bool) -> str:
+def _join(parts: list[str], brk: int | None) -> str:
+    """Words joined by spaces; a hard line break (\\N) before word `brk`."""
+    if not brk:
+        return " ".join(parts)
+    return " ".join(parts[:brk]) + "\\N" + " ".join(parts[brk:])
+
+
+def _state_text(cue: Cue, style: SubtitleStyle, current: int, first: bool, brk: int | None = None) -> str:
     """Phrase text for the state where word `current` is being spoken (-1 = none yet)."""
     base, acc = _inline(style.color), _inline(style.accent_color)
     texts = _words(cue, style)
@@ -151,10 +159,11 @@ def _state_text(cue: Cue, style: SubtitleStyle, current: int, first: bool) -> st
             parts.append("{" + "".join(tags) + "}" + word + "{" + "".join(reset) + "}")
         else:
             parts.append(word)
-    return " ".join(parts)
+    return _join(parts, brk)
 
 
-def _karaoke_text(cue: Cue, style: SubtitleStyle, piece_start: float, to_out: Callable[[float], float]) -> str:
+def _karaoke_text(cue: Cue, style: SubtitleStyle, piece_start: float, to_out: Callable[[float], float],
+                  brk: int | None = None) -> str:
     texts = _words(cue, style)
     t = piece_start
     parts: list[str] = []
@@ -170,7 +179,7 @@ def _karaoke_text(cue: Cue, style: SubtitleStyle, piece_start: float, to_out: Ca
         else:
             parts.append(f"{tag}{{\\kf{int(round(dur * 100))}}}{word}")
         t = max(t, we)
-    return " ".join(parts)
+    return _join(parts, brk)
 
 
 def _hook_event(text: str, box: OverlayBox | None, style: SubtitleStyle, until: float, w: int, h: int) -> str:
@@ -197,6 +206,7 @@ def _progress_event(bar: ProgressBar, duration: float, w: int, h: int) -> str:
 def build_ass(cues: list[Cue], style: SubtitleStyle, box: OverlayBox | None, w: int, h: int, tmap: TimeMap,
               extras: Extras | None = None) -> str:
     cx, cy, ml, mr = anchor(box, style, w, h)
+    chars = max_chars(style, w, h, (box.w if box is not None else 84) / 100)
     fs = font_px(style, h)
     lead = f"\\pos({cx},{cy})"
     if style.glow:
@@ -211,6 +221,7 @@ def build_ass(cues: list[Cue], style: SubtitleStyle, box: OverlayBox | None, w: 
         if not cue.words:
             continue
         anim = style.animation
+        brk = line_break([sw.w for sw in cue.words], style, chars)
         if anim in PER_WORD:
             # states in source time: before the first word, then from each word start to the next
             bounds = [cue.start] + [max(w.s, cue.start) for w in cue.words] + [cue.end]
@@ -220,16 +231,16 @@ def build_ass(cues: list[Cue], style: SubtitleStyle, box: OverlayBox | None, w: 
                     continue
                 for j, (oa, ob) in enumerate(tmap.visible(a, b)):
                     first = j == 0
-                    text = _state_text(cue, style, k, first)
+                    text = _state_text(cue, style, k, first, brk)
                     if anim == "bounce" and first and a <= cue.start + 1e-6:
                         text = "{\\fscx70\\fscy70\\t(0,110,\\fscx108\\fscy108)\\t(110,190,\\fscx100\\fscy100)}" + text
                     event(oa, ob, text)
         elif anim == "karaoke":
             for oa, ob in tmap.visible(cue.start, cue.end):
-                event(oa, ob, _karaoke_text(cue, style, oa, tmap.to_out))
+                event(oa, ob, _karaoke_text(cue, style, oa, tmap.to_out, brk))
         else:
             for oa, ob in tmap.visible(cue.start, cue.end):
-                event(oa, ob, _state_text(cue, style, -1, False))
+                event(oa, ob, _state_text(cue, style, -1, False, brk))
     if extras and extras.hook_text and extras.hook_text.strip() and extras.hook_until > 0:
         lines.append(_hook_event(extras.hook_text.strip(), extras.hook_box, style, extras.hook_until, w, h))
     if extras and extras.progress and extras.progress.enabled and extras.duration > 0:

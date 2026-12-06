@@ -6,6 +6,8 @@
 # animation - none | karaoke (fill word by word) | highlight (current word in the
 #             accent colour) | pop (current word pops) | word (words appear one by
 #             one) | bounce (the phrase jumps in, current word in accent colour)
+# words_per_line - words on one line; max_lines - 1 or 2 (a longer phrase wraps, split
+#             where the two lines are most even)
 # Every style colours the phrase's accent word (emotional / longest) with accent_color.
 
 defaults:
@@ -124,3 +126,26 @@ styles:
     outline: 15
     accent_color: "#FDE047"
     animation: pop
+  - id: bold_accent
+    name: Жирный акцент
+    font: Montserrat Black
+    size: 6.4
+    uppercase: true
+    color: "#FFFFFF"
+    outline: 14
+    accent_color: "#FACC15"
+    animation: pop
+    words_per_line: 3
+    max_lines: 1
+  - id: blockbuster
+    name: Блокбастер
+    font: Montserrat ExtraBold
+    size: 7.2
+    uppercase: true
+    color: "#FFFFFF"
+    outline: 12
+    shadow: 10
+    accent_color: "#FDE047"
+    animation: bounce
+    words_per_line: 3
+    max_lines: 2

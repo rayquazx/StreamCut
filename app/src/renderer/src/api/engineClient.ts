@@ -17,6 +17,7 @@ import {
   type ClipEditPut,
   type ClipEditView,
   type MusicInfo,
+  type SubtitlePresetCreate,
   type ClipTracks,
   type AppSettings,
   type EncoderInfo,
@@ -138,6 +139,8 @@ export interface EngineClient {
   renderClip(id: string, momentId: string): Promise<TaskInfo>
   listSubtitleStyles(): Promise<SubtitleStyle[]>
   listFonts(): Promise<FontInfo[]>
+  createSubtitlePreset(body: SubtitlePresetCreate): Promise<SubtitleStyle>
+  deleteSubtitlePreset(presetId: string): Promise<SubtitleStyle[]>
   fontUrl(file: string): string
   // stage 6: settings, system, export
   getSettings(): Promise<SettingsView>
@@ -269,6 +272,8 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     renderClip: (id, mid) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/render`),
     listSubtitleStyles: () => request('GET', '/subtitle-styles'),
     listFonts: () => request('GET', '/fonts'),
+    createSubtitlePreset: (body) => request('POST', '/subtitle-presets', body),
+    deleteSubtitlePreset: (presetId) => request('DELETE', `/subtitle-presets/${encodeURIComponent(presetId)}`),
     getSettings: () => request('GET', '/settings'),
     putSettings: (settings) => request('PUT', '/settings', settings),
     getSystem: () => request('GET', '/system'),

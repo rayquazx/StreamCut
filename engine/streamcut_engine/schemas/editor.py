@@ -61,17 +61,35 @@ class SubtitleStyle(BaseModel):
     uppercase: bool = False
     italic: bool = False
     animation: Animation = "none"
-    words_per_line: int = Field(default=3, ge=2, le=4)
+    words_per_line: int = Field(default=3, ge=2, le=5, description="Words per line")
+    max_lines: int = Field(default=1, ge=1, le=2, description="Lines per phrase (a long phrase wraps onto a second line)")
+    user: bool = Field(default=False, description="Saved by the user (subtitle_presets.json)")
 
 
 class StyleOverrides(BaseModel):
     """User tweaks on top of the chosen style (null = keep the style's value)."""
 
+    font: str | None = None
+    bold: bool | None = None
     size: float | None = Field(default=None, ge=2, le=20)
     color: str | None = None
     accent_color: str | None = None
+    outline: float | None = Field(default=None, ge=0, le=20)
+    outline_color: str | None = None
+    shadow: float | None = Field(default=None, ge=0, le=20)
+    shadow_color: str | None = None
     uppercase: bool | None = None
-    words_per_line: int | None = Field(default=None, ge=2, le=4)
+    animation: Animation | None = None
+    words_per_line: int | None = Field(default=None, ge=2, le=5)
+    max_lines: int | None = Field(default=None, ge=1, le=2)
+
+
+class SubtitlePresetCreate(BaseModel):
+    """Save the current look (a style + overrides) as the user's own preset."""
+
+    name: str = Field(min_length=1, max_length=40)
+    base: str = Field(description="Style id the overrides apply to")
+    overrides: StyleOverrides = Field(default_factory=StyleOverrides)
 
 
 class ClipMusic(BaseModel):

@@ -4435,6 +4435,36 @@
             ],
             "title": "Accent Color"
           },
+          "animation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "karaoke",
+                  "highlight",
+                  "pop",
+                  "word",
+                  "bounce"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Animation"
+          },
+          "bold": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bold"
+          },
           "color": {
             "anyOf": [
               {
@@ -4445,6 +4475,78 @@
               }
             ],
             "title": "Color"
+          },
+          "font": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Font"
+          },
+          "max_lines": {
+            "anyOf": [
+              {
+                "maximum": 2.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Lines"
+          },
+          "outline": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outline"
+          },
+          "outline_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outline Color"
+          },
+          "shadow": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shadow"
+          },
+          "shadow_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shadow Color"
           },
           "size": {
             "anyOf": [
@@ -4473,7 +4575,7 @@
           "words_per_line": {
             "anyOf": [
               {
-                "maximum": 4.0,
+                "maximum": 5.0,
                 "minimum": 2.0,
                 "type": "integer"
               },
@@ -4514,6 +4616,31 @@
           "e"
         ],
         "title": "SubWord",
+        "type": "object"
+      },
+      "SubtitlePresetCreate": {
+        "description": "Save the current look (a style + overrides) as the user's own preset.",
+        "properties": {
+          "base": {
+            "description": "Style id the overrides apply to",
+            "title": "Base",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "overrides": {
+            "$ref": "#/components/schemas/StyleOverrides"
+          }
+        },
+        "required": [
+          "name",
+          "base"
+        ],
+        "title": "SubtitlePresetCreate",
         "type": "object"
       },
       "SubtitleStyle": {
@@ -4579,6 +4706,14 @@
             "title": "Italic",
             "type": "boolean"
           },
+          "max_lines": {
+            "default": 1,
+            "description": "Lines per phrase (a long phrase wraps onto a second line)",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Max Lines",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -4622,9 +4757,16 @@
             "title": "Uppercase",
             "type": "boolean"
           },
+          "user": {
+            "default": false,
+            "description": "Saved by the user (subtitle_presets.json)",
+            "title": "User",
+            "type": "boolean"
+          },
           "words_per_line": {
             "default": 3,
-            "maximum": 4.0,
+            "description": "Words per line",
+            "maximum": 5.0,
             "minimum": 2.0,
             "title": "Words Per Line",
             "type": "integer"
@@ -14526,6 +14668,243 @@
           }
         },
         "summary": "Probe Link"
+      }
+    },
+    "/subtitle-presets": {
+      "post": {
+        "description": "Save a style + overrides as the user's own preset (shared by all projects).",
+        "operationId": "createSubtitlePreset",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubtitlePresetCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtitleStyle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Create Subtitle Preset"
+      }
+    },
+    "/subtitle-presets/{preset_id}": {
+      "delete": {
+        "description": "Delete a saved preset; returns all styles. Clips that used it fall back to the default style.",
+        "operationId": "deleteSubtitlePreset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preset_id",
+            "required": true,
+            "schema": {
+              "title": "Preset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubtitleStyle"
+                  },
+                  "title": "Response Deletesubtitlepreset",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Delete Subtitle Preset"
       }
     },
     "/subtitle-styles": {

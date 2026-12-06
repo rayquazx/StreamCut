@@ -339,7 +339,7 @@ class EditorService:
         if edit.cues is not None:
             edit.cues = normalize_cues(edit.cues)
             new_style = style_lib.effective_style(edit.style_id or ctx.p.composition.subtitle_style, edit.style)
-            if new_style.words_per_line != ctx.style.words_per_line:
+            if (new_style.words_per_line, new_style.max_lines) != (ctx.style.words_per_line, ctx.style.max_lines):
                 w, h = self._frame(ctx.p)
                 edit.cues = cue_lib.regroup(edit.cues, new_style, w, h, style_lib.defaults(), ctx.end)
         with self._lock:

@@ -72,6 +72,9 @@ interface EditorStore {
   setMusic(patch: Partial<ClipMusic> | null, coalesceKey?: string): void
   /** Same music settings for every selected clip. */
   applyMusicToAll(): Promise<boolean>
+  /** Save the current style + overrides as the user's preset and switch the clip to it. */
+  saveStylePreset(name: string): Promise<void>
+  deleteStylePreset(id: string): Promise<void>
   flush(): Promise<void>
 }
 
@@ -310,6 +313,34 @@ export const useEditorStore = create<EditorStore>((set, get) => {
         const music = { ...prev, ...patch }
         return music.asset ? { ...d, edit: { ...d.edit, music } } : d
       }, coalesceKey)
+    },
+
+    saveStylePreset: async (name) => {
+      const c = client()
+      const { view, doc } = get()
+      if (!c || !view || !doc) return
+      try {
+        const preset = await c.createSubtitlePreset({
+          name, base: doc.edit.style_id ?? view.style.id, overrides: doc.edit.style ?? {},
+        })
+        set((s) => ({ styles: [...s.styles, preset] }))
+        get().apply((d) => ({ ...d, edit: { ...d.edit, style_id: preset.id, style: {} } }))
+      } catch (err) {
+        set({ error: toUiError(err) })
+      }
+    },
+
+    deleteStylePreset: async (id) => {
+      const c = client()
+      if (!c) return
+      try {
+        const styles = await c.deleteSubtitlePreset(id)
+        set({ styles })
+        // the engine falls back to the default style; say so in the document too
+        if (get().doc?.edit.style_id === id) get().apply((d) => ({ ...d, edit: { ...d.edit, style_id: null } }))
+      } catch (err) {
+        set({ error: toUiError(err) })
+      }
     },
 
     applyMusicToAll: async () => {

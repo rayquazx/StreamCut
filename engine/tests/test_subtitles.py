@@ -86,10 +86,11 @@ def test_regroup_keeps_text_timing_and_accents():
 # --- styles / fonts ----------------------------------------------------------------
 
 
-def test_twelve_styles_with_bundled_fonts():
+def test_builtin_styles_with_bundled_fonts():
     styles = style_lib.list_styles()
-    assert len(styles) == 12
-    assert {s.name for s in styles} >= {"Классика", "Караоке", "Неон", "Плашка", "КАПС", "Рукописный", "Обводка"}
+    assert len(styles) == 14
+    assert {s.name for s in styles} >= {"Классика", "Караоке", "Неон", "Плашка", "КАПС", "Рукописный", "Обводка",
+                                        "Жирный акцент", "Блокбастер"}
     fonts = {f.name.lower() for f in style_lib.list_fonts()}
     for s in styles:  # every style's font is bundled (full name or family + Bold)
         assert s.font.lower() in fonts or f"{s.font} bold".lower() in fonts, s.font
@@ -207,3 +208,65 @@ def test_render_clip_with_cut_banner_range_and_subtitles(plain_video, tmp_path):
 
     assert red_at(0.5) > 1000  # banner visible inside its range
     assert red_at(3.0) == 0  # and gone after it
+
+
+# --- phase 3: overrides, line breaking, user presets ------------------------------------
+
+
+def test_full_overrides_reach_the_ass_header():
+    ov = style_lib.StyleOverrides(font="Oswald Bold", bold=False, outline=4, outline_color="#FF0000", shadow=7,
+                                  shadow_color="#00FF00", animation="karaoke")
+    s = style_lib.effective_style("classic", ov)
+    assert (s.font, s.bold, s.outline, s.outline_color, s.animation) == ("Oswald Bold", False, 4, "#FF0000", "karaoke")
+    ass = build_ass([], s, None, 1080, 1920, TimeMap.build(0, 5))
+    default = next(l for l in ass.splitlines() if l.startswith("Style: Default"))
+    f = default.split(",")
+    assert f[1] == "Oswald Bold" and f[5] == ass_color("#FF0000") and f[7] == "0"
+    fs = int(f[2])
+    assert float(f[16]) == pytest.approx(round(4 / 100 * fs, 1)) and float(f[17]) == pytest.approx(round(7 / 100 * fs, 1))
+
+
+def test_line_break_balances_two_lines():
+    two = style_lib.get_style("classic").model_copy(update={"max_lines": 2, "words_per_line": 3})
+    one = two.model_copy(update={"max_lines": 1})
+    ws = ["Это", "был", "самый", "странный", "момент"]
+    assert cue_lib.line_break(ws, one, 30) is None
+    assert cue_lib.line_break(ws[:3], two, 30) is None, "fits one line"
+    assert cue_lib.line_break(ws, two, 30) == 3, "'Это был самый' / 'странный момент'"
+    assert cue_lib.line_break(["оченьдлинноеслово", "ещё"], two, 12) == 1, "too wide for one line"
+
+
+def test_two_line_phrases_in_grouping_and_ass():
+    style = style_lib.get_style("classic").model_copy(update={"max_lines": 2, "words_per_line": 3})
+    ws = words(*[(f"слово{i}", i * 0.3, i * 0.3 + 0.25) for i in range(12)])
+    cues = cue_lib.group(ws, style.words_per_line * style.max_lines, 200)
+    assert [len(c.words) for c in cues] == [6, 6]
+    ass = build_ass(cues, style, OverlayBox(x=8, y=52, w=84, h=9), 1080, 1920, TimeMap.build(0, 4))
+    events = [l for l in ass.splitlines() if l.startswith("Dialogue: 0")]
+    assert events and all(e.count(r"\N") == 1 for e in events)
+    assert r"слово2\Nслово3" in events[0]
+    one_line = build_ass(cues, style.model_copy(update={"max_lines": 1}), None, 1080, 1920, TimeMap.build(0, 4))
+    assert r"\N" not in one_line
+
+
+def test_user_presets_crud(tmp_path):
+    from streamcut_engine.schemas import SubtitlePresetCreate
+
+    saved = style_lib.save_preset(SubtitlePresetCreate(
+        name="  Мой жёлтый ", base="classic", overrides=style_lib.StyleOverrides(color="#FFFF00", max_lines=2)))
+    assert saved.id.startswith("user-") and saved.user and saved.name == "Мой жёлтый"
+    assert saved.color == "#FFFF00" and saved.max_lines == 2 and saved.font == "Inter ExtraBold"
+    assert style_lib.presets_file().is_file()
+    got = style_lib.get_style(saved.id)
+    assert got.user and got.color == "#FFFF00", "a preset works as a style id"
+    assert len(style_lib.list_styles()) == 15
+    with pytest.raises(Exception) as bad:
+        style_lib.save_preset(SubtitlePresetCreate(name="x", base="nope"))
+    assert getattr(bad.value, "code", "") == "invalid_style"
+    style_lib.delete_preset(saved.id)
+    assert len(style_lib.list_styles()) == 14
+    with pytest.raises(Exception) as missing:
+        style_lib.delete_preset("classic")
+    assert getattr(missing.value, "code", "") == "preset_not_found"
+    style_lib.presets_file().write_text("{broken", encoding="utf-8")
+    assert len(style_lib.list_styles()) == 14, "a broken presets file never breaks the editor"
