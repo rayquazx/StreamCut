@@ -43,7 +43,7 @@ from ..schemas import (
 from ..tasks import ProgressFn, TaskManager, ThreadProgress, run_in_thread
 from . import wav
 from ..signals.audio import EventDetector, analyze_audio
-from .cache import StepStore, file_sig, fingerprint
+from .cache import SharedResults, StepStore, content_sig, file_sig, fingerprint
 from ..signals.chat_signals import analyze_chat
 from ..detect.llm_detector import CLASSIFY_VERSION, run_classify
 from ..detect.moments import MomentService, read_scoring, run_scoring, scoring_fingerprint
@@ -151,9 +151,11 @@ class _Tracker:
         self.etas: dict[str, float | None] = {}
         self.lock = threading.Lock()
 
-    def start(self, name: str) -> None:
+    def start(self, *names: str) -> None:
         with self.lock:
-            self.started[name] = time.monotonic()
+            now = time.monotonic()
+            for name in names:
+                self.started.setdefault(name, now)
         self._push(force=True)
 
     def finish(self, name: str) -> None:
@@ -229,38 +231,42 @@ class AnalysisService:
         return cfg
 
     # --- fingerprints --------------------------------------------------------
-    def _fingerprints(self, p: Project, cfg: dict[str, Any], model: str, cache: StepStore) -> dict[str, str]:
-        """Downstream steps depend on the actual upstream result files (size + mtime)."""
+    def _fingerprints(self, p: Project, cfg: dict[str, Any], model: str, cache: StepStore,
+                      sig: Callable[[Path | None], Any] = content_sig) -> dict[str, str]:
+        """Downstream steps depend on the content of the actual upstream result files.
+        sig=file_sig gives the fingerprints caches written before content signatures carry."""
         audio = self.store.resolve(p, p.paths.audio)
         chat = self.store.resolve(p, p.paths.chat)
         tcfg = {k: v for k, v in cfg.get("transcribe", {}).items() if k not in ("device", "cpu_threads", "model", "batch_size")}
         fps = {
-            "transcribe": fingerprint(v=VERSIONS["transcribe"], cfg=tcfg, model=model, wav=file_sig(audio)),
-            "audio": fingerprint(v=VERSIONS["audio"], cfg=cfg.get("audio", {}), wav=file_sig(audio)),
+            "transcribe": fingerprint(v=VERSIONS["transcribe"], cfg=tcfg, model=model, wav=sig(audio)),
+            "audio": fingerprint(v=VERSIONS["audio"], cfg=cfg.get("audio", {}), wav=sig(audio)),
             "chat": fingerprint(
                 v=VERSIONS["chat"], cfg=cfg.get("chat", {}), emotes=emotes_hash(), own=stable_hash(self.profile_emotes(p)),
-                chat=file_sig(chat), wav=file_sig(audio),
+                chat=sig(chat), wav=sig(audio),
             ),
         }
         fps["text"] = fingerprint(
-            v=VERSIONS["text"], cfg=cfg.get("text", {}), lex=lexicons_hash(), transcript=file_sig(cache.path("transcribe"))
+            v=VERSIONS["text"], cfg=cfg.get("text", {}), lex=lexicons_hash(), transcript=sig(cache.path("transcribe"))
         )
         fps["timeline"] = fingerprint(
-            v=VERSIONS["timeline"], parts=[file_sig(cache.path(s)) for s in UPSTREAM["timeline"]]
+            v=VERSIONS["timeline"], parts=[sig(cache.path(s)) for s in UPSTREAM["timeline"]]
         )
         fps["classify"] = fingerprint(
             v=CLASSIFY_VERSION, prompt=PROMPT_VERSION, cand=stable_hash(load_yaml("candidates.yaml")),
             scoring=stable_hash(merge_weights(load_yaml("scoring.yaml"), p.scoring_overrides)),
-            parts=[file_sig(cache.path(s)) for s in UPSTREAM["classify"]],
+            parts=[sig(cache.path(s)) for s in UPSTREAM["classify"]],
         )
-        fps["scoring"] = scoring_fingerprint(p, cache)
+        fps["scoring"] = scoring_fingerprint(p, cache, sig)
         return fps
 
     def _pending(self, p: Project, cfg: dict[str, Any], model: str, cache: StepStore) -> list[str]:
         fps = self._fingerprints(p, cfg, model, cache)
+        legacy = self._fingerprints(p, cfg, model, cache, file_sig)  # caches from before content signatures
         pending: list[str] = []
         for step in STEPS:
-            if not cache.is_done(step, fps[step]) or any(u in pending for u in UPSTREAM.get(step, [])):
+            stored = cache.fingerprint_of(step)
+            if stored not in (fps[step], legacy[step]) or any(u in pending for u in UPSTREAM.get(step, [])):
                 pending.append(step)
         return pending
 
@@ -362,6 +368,15 @@ class AnalysisService:
         log.info("analysis %s: model=%s pending=%s downloads=%s", project_id, model, pending, downloads)
 
         up = {s: tracker.updater(s) for s in plan}
+        shared = SharedResults(content_sig(wav_path))
+
+        async def reuse(step: str, key: str) -> bool:
+            """The same audio was analysed before (another project, re-import): copy the result."""
+            if not await run_in_thread(lambda _c: shared.fetch(step, key, cache.path(step))):
+                return False
+            perf.timings[step], perf.devices[step] = 0.0, "cache"
+            tracker.finish(step)
+            return True
 
         async def timed(step: str, fn: Callable[[threading.Event], Any]) -> Any:
             tracker.start(step)
@@ -384,7 +399,7 @@ class AnalysisService:
         # transcribe -> text on one branch; audio and chat do not need the transcript and run beside it
         # (YAMNet takes 2 ONNX threads, chat is pure Python, so a CPU whisper keeps most of the cores)
         async def speech_branch() -> None:
-            if "transcribe" in pending:
+            if "transcribe" in pending and not await reuse("transcribe", fp("transcribe")):
                 def transcribe(cancel: threading.Event) -> None:
                     engine = engines.transcriber(model, cfg.get("transcribe", {}))
                     perf.devices["transcribe"] = getattr(engine, "device", "cpu")
@@ -397,6 +412,7 @@ class AnalysisService:
                     (cache.dir / PARTIAL_FILE).unlink(missing_ok=True)
 
                 await timed("transcribe", transcribe)
+                shared.publish("transcribe", fp("transcribe"), cache.path("transcribe"))
             if "text" in pending:
                 transcript = cache.load("transcribe")
 
@@ -409,12 +425,13 @@ class AnalysisService:
                 await timed("text", text)
 
         async def audio_branch() -> None:
-            if "audio" in pending:
+            if "audio" in pending and not await reuse("audio", fp("audio")):
                 def audio(cancel: threading.Event) -> None:
                     data = analyze_audio(wav_path, cfg.get("audio", {}), engines.events(), cancel, up["audio"])
                     cache.save("audio", fp("audio"), {"columns": data})
 
                 await timed("audio", audio)
+                shared.publish("audio", fp("audio"), cache.path("audio"))
 
         async def chat_branch() -> None:
             if "chat" in pending:
@@ -425,6 +442,7 @@ class AnalysisService:
 
                 await timed("chat", chat)
 
+        tracker.start(*(st for st in ("transcribe", "audio", "chat") if st in pending))  # one moment: stage order holds
         await _all(speech_branch(), audio_branch(), chat_branch())
         transcript = cache.load("transcribe")
         language = transcript.get("language")
@@ -436,6 +454,13 @@ class AnalysisService:
 
             await timed("timeline", timeline)
 
+        # AI verdicts depend on the model and the streamer's corrections too: both are in the shared key
+        classify_key = fingerprint(
+            fp=fp("classify") if "classify" in pending else None, model=client.model if client is not None else "rules",
+            examples=stable_hash(self.examples(p)),
+        )
+        if "classify" in pending and not reclassify and await reuse("classify", classify_key):
+            pending = [s for s in pending if s != "classify"]
         if "classify" in pending:
             def classify(cancel: threading.Event) -> None:
                 previous = cache.load("classify") if cache.path("classify").is_file() else None
@@ -456,6 +481,8 @@ class AnalysisService:
                                 project_id, data["failures"], len(data.get("candidates", [])))
 
             await timed("classify", classify)
+            if not cache.load("classify").get("failures"):  # failed ones are retried next time, do not share
+                shared.publish("classify", classify_key, cache.path("classify"))
 
         if "scoring" in pending:
             old = read_scoring(cache)

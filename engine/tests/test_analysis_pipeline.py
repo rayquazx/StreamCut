@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import threading
 import time
@@ -217,6 +218,31 @@ def test_failure_in_one_branch_stops_the_others(projects_dir, cfg_dir):
         pipeline_mod.analyze_chat = original
 
 
+def test_caches_written_before_content_signatures_stay_valid(projects_dir, cfg_dir):
+    """Projects analysed by older versions carry size+mtime fingerprints: they must not be re-analysed."""
+    from streamcut_engine.analysis.cache import StepStore, file_sig
+
+    pid = make_ready_project(projects_dir, speechy(20))
+    holder = Holder(FakeTranscriber())
+    with client_for(projects_dir, holder) as c, c.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.receive_text()
+        wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
+        svc = c.app.state.analysis
+        p = svc.store.load(pid)
+        cache = StepStore(Path(p.dir))
+        legacy = svc._fingerprints(p, svc._cfg(), "small", cache, file_sig)
+        for step, fp in legacy.items():  # as an old version wrote them (keep each file's mtime)
+            path = cache.path(step)
+            st = path.stat()
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["_meta"]["fingerprint"] = fp
+            path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+        assert svc._fingerprints(p, svc._cfg(), "small", cache, file_sig) == legacy  # same size and mtime
+        steps = {s["name"]: s["done"] for s in c.get(f"/projects/{pid}/analysis").json()["steps"]}
+        assert all(steps.values()), steps
+
+
 def test_analysis_requires_ready_source(projects_dir, cfg_dir):
     store = ProjectStore(projects_dir)
     p = store.create("X", ProjectSource(kind=SourceKind.file), ProjectMetadata(title="X"))
@@ -253,8 +279,44 @@ def test_new_transcript_reruns_dependent_steps(projects_dir, cfg_dir):
         (projects_dir / pid / "analysis" / "transcribe.json").unlink()
         steps = {s["name"]: s["done"] for s in c.get(f"/projects/{pid}/analysis").json()["steps"]}
         assert steps == {"transcribe": False, "audio": True, "text": False, "chat": True, "timeline": False, "classify": False, "scoring": False}
+        calls = len(holder.tr.calls)
         updates = wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
-        assert {u["stage"] for u in updates if u["stage"]} == {"transcribe", "text", "timeline", "classify", "scoring"}
+        # the same audio was transcribed before: the shared cache gives the identical transcript back,
+        # the AI verdicts too; only the cheap steps after it run again
+        assert len(holder.tr.calls) == calls
+        stages = {u["stage"] for u in updates if u["stage"]}
+        assert {"text", "timeline", "scoring"} <= stages <= {"transcribe", "text", "timeline", "scoring"}
+        perf = c.get(f"/projects/{pid}/analysis").json()["analysis"]["perf"]
+        assert perf["steps"]["transcribe"]["device"] == "cache" and perf["steps"]["classify"]["device"] == "cache"
+
+
+def test_same_vod_in_another_project_reuses_the_costly_steps(projects_dir, cfg_dir):
+    audio = np.concatenate([speechy(20), tone(2, amp=0.9), speechy(10)])
+    first, second = make_ready_project(projects_dir, audio), make_ready_project(projects_dir, audio)
+    holder = Holder(FakeTranscriber())
+    with client_for(projects_dir, holder) as c, c.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.receive_text()
+        assert wait_task(ws, c.post(f"/projects/{first}/analysis", json={}).json()["id"])[-1]["status"] == "done"
+        calls = len(holder.tr.calls)
+        assert wait_task(ws, c.post(f"/projects/{second}/analysis", json={}).json()["id"])[-1]["status"] == "done"
+        assert len(holder.tr.calls) == calls  # not transcribed again
+        a, b = (json.loads((projects_dir / x / "analysis" / "transcribe.json").read_bytes()) for x in (first, second))
+        assert a == b
+        steps = c.get(f"/projects/{second}/analysis").json()["analysis"]["perf"]["steps"]
+        assert steps["transcribe"]["device"] == steps["audio"]["device"] == "cache"
+        assert [m["start"] for m in c.get(f"/projects/{first}/moments").json()["moments"]] ==             [m["start"] for m in c.get(f"/projects/{second}/moments").json()["moments"]]
+
+
+def test_touching_the_audio_keeps_the_cache(projects_dir, cfg_dir):
+    pid = make_ready_project(projects_dir, speechy(20))
+    holder = Holder(FakeTranscriber())
+    with client_for(projects_dir, holder) as c, c.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.receive_text()
+        wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
+        wav_file = projects_dir / pid / "audio.wav"
+        os.utime(wav_file, (time.time() + 100, time.time() + 100))  # same bytes, new mtime (copy, backup tool)
+        steps = {s["name"]: s["done"] for s in c.get(f"/projects/{pid}/analysis").json()["steps"]}
+        assert all(steps.values())
 
 
 def test_auto_analyze_chains_import_into_the_analysis_queue(projects_dir, cfg_dir, sample_video):

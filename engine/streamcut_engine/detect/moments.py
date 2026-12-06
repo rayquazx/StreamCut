@@ -22,7 +22,7 @@ from ..projects import ProjectStore
 from ..schemas import (ClipEdit, LabelsExportResult, ManualMoment, ManualMomentCreate, Moment, MomentEdit,
                        MomentMergeRequest, MomentPatch, MomentReason, MomentsResponse, Project, TimeRange)
 from ..tasks import run_in_thread
-from ..analysis.cache import StepStore, file_sig, fingerprint, write_json_atomic
+from ..analysis.cache import StepStore, content_sig, fingerprint, write_json_atomic
 from ..analysis.config import load_yaml, stable_hash
 from .base import get_detector
 from .llm_detector import annotate_rules, build_llm_moments
@@ -45,15 +45,16 @@ def moment_id(d: Draft) -> str:
     return f"{d.category}-{int(d.peak)}"
 
 
-def scoring_fingerprint(p: Project, cache: StepStore) -> str:
+def scoring_fingerprint(p: Project, cache: StepStore, sig: Callable[[Path], Any] = content_sig) -> str:
+    """sig=file_sig recomputes the fingerprint a cache written before content signatures carries."""
     return fingerprint(
         v=SCORING_VERSION,
         cfg=stable_hash(load_yaml("scoring.yaml")),
         overrides=p.scoring_overrides,
-        timeline=file_sig(cache.path("timeline")),
-        transcript=file_sig(cache.path("transcribe")),
-        chat=file_sig(cache.path("chat")),
-        classify=file_sig(cache.path("classify")),
+        timeline=sig(cache.path("timeline")),
+        transcript=sig(cache.path("transcribe")),
+        chat=sig(cache.path("chat")),
+        classify=sig(cache.path("classify")),
         cand=stable_hash(load_yaml("candidates.yaml")),
     )
 

@@ -2,7 +2,9 @@
 
 By default it lives inside each project (<project>/analysis/<kind>); Settings can move it to a
 shared folder (<cache dir>/<project id>/<kind>). Analysis results are never cache: they stay in
-the project and are not touched by «Очистить кэш».
+the project and are not touched by «Очистить кэш». Their shared copies between projects
+(analysis.cache.SharedResults, keyed by the audio's content) are: clearing them only means the
+next import of the same VOD is analysed again.
 """
 
 from __future__ import annotations
@@ -46,9 +48,16 @@ def _dirs(projects_root: Path) -> list[Path]:
     return [d for d in out if d.is_dir()]
 
 
+def _shared_results() -> list[Path]:
+    from .analysis.cache import shared_root
+
+    root = shared_root()
+    return [root] if root.is_dir() else []
+
+
 def size(projects_root: Path) -> tuple[int, int]:
     total = files = 0
-    for d in _dirs(projects_root):
+    for d in _dirs(projects_root) + _shared_results():
         for f in d.rglob("*"):
             if f.is_file():
                 try:
@@ -62,9 +71,7 @@ def size(projects_root: Path) -> tuple[int, int]:
 def clear(projects_root: Path) -> int:
     """Delete regenerable files; returns freed bytes. Files in use (a playing proxy) are skipped."""
     freed = 0
-    for d in _dirs(projects_root):
-        if d.name not in CLEARABLE:
-            continue
+    for d in [x for x in _dirs(projects_root) if x.name in CLEARABLE] + _shared_results():
         for f in d.rglob("*"):
             if f.is_file():
                 try:
