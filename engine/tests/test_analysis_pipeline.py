@@ -81,7 +81,10 @@ def test_full_analysis_then_cached(projects_dir, cfg_dir):
         updates = wait_task(ws, task["id"])
         assert updates[-1]["status"] == "done", updates[-1]
         stages = [u["stage"] for u in updates if u["stage"]]
-        assert stages.index("transcribe") < stages.index("audio") < stages.index("timeline")
+        assert stages[0] == "transcribe" and stages.index("transcribe") < stages.index("timeline")
+        order = ["transcribe", "audio", "text", "chat", "timeline", "classify", "scoring"]
+        seen = [order.index(st) for st in stages if st in order]
+        assert seen == sorted(seen)  # the reported stage only moves forward
         progress = [u["progress"] for u in updates]
         assert progress == sorted(progress)
 
@@ -167,6 +170,51 @@ def test_cancel_mid_transcription_then_resume(projects_dir, cfg_dir):
         assert starts == sorted(starts) and len(starts) == len(set(starts))
         assert starts[-1] > 60
         assert not partial.exists()
+
+
+def test_audio_and_chat_finish_while_transcription_runs(projects_dir, cfg_dir):
+    chat = {"comments": [{"t": 10.0 + i * 0.1, "user": "u", "text": "KEKW", "emotes": ["KEKW"]} for i in range(20)]}
+    pid = make_ready_project(projects_dir, speechy(30), chat)
+    gate = threading.Event()
+    holder = Holder(FakeTranscriber(gate=gate, block_after_calls=0))  # holds the first chunk until released
+    folder = projects_dir / pid / "analysis"
+    with client_for(projects_dir, holder) as c, c.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.receive_text()
+        task = c.post(f"/projects/{pid}/analysis", json={}).json()
+        released = []
+
+        def release_when_side_steps_done(t):
+            if not released and (folder / "audio.json").is_file() and (folder / "chat.json").is_file():
+                assert not (folder / "transcribe.json").exists()  # transcription is still blocked
+                released.append(True)
+                gate.set()
+
+        updates = wait_task(ws, task["id"], release_when_side_steps_done)
+        assert released, "audio/chat did not finish while transcription was blocked"
+        assert updates[-1]["status"] == "done"
+        perf = c.get(f"/projects/{pid}/analysis").json()["analysis"]["perf"]
+        assert perf["steps"]["transcribe"]["seconds"] >= perf["steps"]["audio"]["seconds"]
+
+
+def test_failure_in_one_branch_stops_the_others(projects_dir, cfg_dir):
+    pid = make_ready_project(projects_dir, speechy(30))
+    holder = Holder(FakeTranscriber(block_after_calls=0))  # would block forever without a cancel
+
+    def broken_chat(*args, **kwargs):
+        raise RuntimeError("chat exploded")
+
+    import streamcut_engine.analysis.pipeline as pipeline_mod
+    original = pipeline_mod.analyze_chat
+    pipeline_mod.analyze_chat = broken_chat
+    try:
+        with client_for(projects_dir, holder) as c, c.websocket_connect(f"/ws?token={TOKEN}") as ws:
+            ws.receive_text()
+            updates = wait_task(ws, c.post(f"/projects/{pid}/analysis", json={}).json()["id"])
+            assert updates[-1]["status"] == "failed"
+            a = c.get(f"/projects/{pid}/analysis").json()["analysis"]
+            assert a["status"] == "failed" and "chat exploded" in a["error"]["message"]
+    finally:
+        pipeline_mod.analyze_chat = original
 
 
 def test_analysis_requires_ready_source(projects_dir, cfg_dir):

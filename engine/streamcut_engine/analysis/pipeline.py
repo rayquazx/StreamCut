@@ -1,6 +1,8 @@
 """Analysis pipeline: cached, resumable steps run as one background task.
 
-    models -> transcribe -> audio -> text -> chat -> timeline -> classify -> scoring
+    models -> (transcribe -> text | audio | chat) -> timeline -> classify -> scoring
+
+transcribe, audio and chat run at the same time (text waits for the transcript).
 
 Each step writes analysis/<step>.json with a fingerprint of everything it
 depends on; unchanged steps are skipped. Transcription additionally resumes
@@ -133,36 +135,58 @@ class _Perf:
 
 
 class _Tracker:
-    """Maps per-step progress onto one 0..1 bar with an overall ETA."""
+    """Maps the progress of steps (several may run at once) onto one 0..1 bar with an overall ETA.
+
+    The reported stage is the earliest running step in plan order, so it only moves forward
+    (transcribe while audio and chat run beside it, then whatever is still running).
+    """
 
     def __init__(self, progress: ThreadProgress, plan: list[str]) -> None:
         self.progress = progress
         total = sum(WEIGHTS[s] for s in plan) or 1.0
         self.weights = {s: WEIGHTS[s] / total for s in plan}
         self.plan = plan
-        self.base = 0.0
-        self.current: str | None = None
-        self.step_started = time.monotonic()
+        self.frac = {s: 0.0 for s in plan}
+        self.started: dict[str, float] = {}  # running steps -> start time
+        self.etas: dict[str, float | None] = {}
+        self.lock = threading.Lock()
 
-    def stage(self, name: str) -> None:
-        if self.current is not None:
-            self.base += self.weights[self.current]
-        self.current = name
-        self.step_started = time.monotonic()
-        self.progress(self.base, stage=name, force=True)
+    def start(self, name: str) -> None:
+        with self.lock:
+            self.started[name] = time.monotonic()
+        self._push(force=True)
 
-    def update(self, frac: float, eta: float | None = None, transfer: TaskTransfer | None = None) -> None:
-        assert self.current is not None
-        w = self.weights[self.current]
-        later = sum(self.weights[s] for s in self.plan[self.plan.index(self.current) + 1 :] if s != "models")
-        elapsed = time.monotonic() - self.step_started
-        if eta is None and frac > 0.02 and elapsed > 2:
-            eta = elapsed / frac * (1 - frac)
-        total_eta = None
-        if eta is not None and self.current != "models":
-            per_weight = (elapsed + eta) / w if w else 0
-            total_eta = eta + later * per_weight * 0.5  # later steps are much cheaper per weight
-        self.progress(self.base + w * min(max(frac, 0.0), 1.0), stage=self.current, transfer=transfer, eta_s=total_eta)
+    def finish(self, name: str) -> None:
+        with self.lock:
+            self.frac[name] = 1.0
+            self.started.pop(name, None)
+
+    def updater(self, name: str) -> Callable[..., None]:
+        def update(frac: float, eta: float | None = None, transfer: TaskTransfer | None = None) -> None:
+            with self.lock:
+                self.frac[name] = max(self.frac[name], min(max(frac, 0.0), 1.0))
+                self.etas[name] = eta
+            self._push(transfer=transfer)
+        return update
+
+    def _push(self, force: bool = False, transfer: TaskTransfer | None = None) -> None:
+        with self.lock:
+            value = sum(self.weights[s] * f for s, f in self.frac.items())
+            running = [s for s in self.plan if s in self.started]
+            stage = running[0] if running else None
+            total_eta = None
+            if stage is not None and stage != "models":
+                frac, eta = self.frac[stage], self.etas.get(stage)
+                elapsed = time.monotonic() - self.started[stage]
+                if eta is None and frac > 0.02 and elapsed > 2:
+                    eta = elapsed / frac * (1 - frac)
+                if eta is not None:
+                    w = self.weights[stage]
+                    per_weight = (elapsed + eta) / w if w else 0
+                    later = sum(self.weights[s] for s in self.plan
+                                if s not in self.started and self.frac[s] == 0 and s != "models")
+                    total_eta = eta + later * per_weight * 0.5  # later steps are much cheaper per weight
+        self.progress(value, stage=stage, transfer=transfer, eta_s=total_eta, force=force)
 
 
 class AnalysisService:
@@ -337,11 +361,14 @@ class AnalysisService:
         language: str | None = None
         log.info("analysis %s: model=%s pending=%s downloads=%s", project_id, model, pending, downloads)
 
+        up = {s: tracker.updater(s) for s in plan}
+
         async def timed(step: str, fn: Callable[[threading.Event], Any]) -> Any:
-            tracker.stage(step)
+            tracker.start(step)
             started = time.monotonic()
             result = await run_in_thread(fn)
             perf.timings[step] = round(time.monotonic() - started, 1)
+            tracker.finish(step)
             return result
 
         if downloads:
@@ -349,50 +376,58 @@ class AnalysisService:
                 for i, mid in enumerate(downloads):
                     def cb(done: int, total: int | None, i: int = i) -> None:
                         frac = (i + (done / total if total else 0)) / len(downloads)
-                        tracker.update(frac, transfer=TaskTransfer(downloaded_bytes=done, total_bytes=total))
+                        up["models"](frac, transfer=TaskTransfer(downloaded_bytes=done, total_bytes=total))
                     ensure_model(mid, cancel, cb)
 
             await timed("models", fetch)
 
-        if "transcribe" in pending:
-            def transcribe(cancel: threading.Event) -> None:
-                engine = engines.transcriber(model, cfg.get("transcribe", {}))
-                perf.devices["transcribe"] = getattr(engine, "device", "cpu")
-                result = run_transcription(
-                    wav_path, cache.dir, engine, cfg.get("transcribe", {}), fp("transcribe"), cancel,
-                    lambda frac, eta: tracker.update(frac, eta),
-                )
-                perf.batch_size = getattr(engine, "batch_size", None)  # after: halved on out-of-memory
-                cache.save("transcribe", fp("transcribe"), {"model": model, **result})
-                (cache.dir / PARTIAL_FILE).unlink(missing_ok=True)
+        # transcribe -> text on one branch; audio and chat do not need the transcript and run beside it
+        # (YAMNet takes 2 ONNX threads, chat is pure Python, so a CPU whisper keeps most of the cores)
+        async def speech_branch() -> None:
+            if "transcribe" in pending:
+                def transcribe(cancel: threading.Event) -> None:
+                    engine = engines.transcriber(model, cfg.get("transcribe", {}))
+                    perf.devices["transcribe"] = getattr(engine, "device", "cpu")
+                    result = run_transcription(
+                        wav_path, cache.dir, engine, cfg.get("transcribe", {}), fp("transcribe"), cancel,
+                        up["transcribe"],
+                    )
+                    perf.batch_size = getattr(engine, "batch_size", None)  # after: halved on out-of-memory
+                    cache.save("transcribe", fp("transcribe"), {"model": model, **result})
+                    (cache.dir / PARTIAL_FILE).unlink(missing_ok=True)
 
-            await timed("transcribe", transcribe)
+                await timed("transcribe", transcribe)
+            if "text" in pending:
+                transcript = cache.load("transcribe")
+
+                def text(cancel: threading.Event) -> None:
+                    tcfg = cfg.get("text", {})
+                    model_ = engines.sentiment() if tcfg.get("sentiment", True) else None
+                    data = analyze_text(transcript, n_seconds, merged_lexicons(), tcfg, model_, cancel, up["text"])
+                    cache.save("text", fp("text"), {"columns": data})
+
+                await timed("text", text)
+
+        async def audio_branch() -> None:
+            if "audio" in pending:
+                def audio(cancel: threading.Event) -> None:
+                    data = analyze_audio(wav_path, cfg.get("audio", {}), engines.events(), cancel, up["audio"])
+                    cache.save("audio", fp("audio"), {"columns": data})
+
+                await timed("audio", audio)
+
+        async def chat_branch() -> None:
+            if "chat" in pending:
+                def chat(cancel: threading.Event) -> None:
+                    raw = json.loads(chat_path.read_text(encoding="utf-8")) if chat_path and chat_path.is_file() else None
+                    data = analyze_chat(raw, n_seconds, self._emotes(p), cfg.get("chat", {}), load_contextual_emotes())
+                    cache.save("chat", fp("chat"), {"has_chat": raw is not None, "columns": data})
+
+                await timed("chat", chat)
+
+        await _all(speech_branch(), audio_branch(), chat_branch())
         transcript = cache.load("transcribe")
         language = transcript.get("language")
-
-        if "audio" in pending:
-            def audio(cancel: threading.Event) -> None:
-                data = analyze_audio(wav_path, cfg.get("audio", {}), engines.events(), cancel, tracker.update)
-                cache.save("audio", fp("audio"), {"columns": data})
-
-            await timed("audio", audio)
-
-        if "text" in pending:
-            def text(cancel: threading.Event) -> None:
-                tcfg = cfg.get("text", {})
-                model_ = engines.sentiment() if tcfg.get("sentiment", True) else None
-                data = analyze_text(transcript, n_seconds, merged_lexicons(), tcfg, model_, cancel, tracker.update)
-                cache.save("text", fp("text"), {"columns": data})
-
-            await timed("text", text)
-
-        if "chat" in pending:
-            def chat(cancel: threading.Event) -> None:
-                raw = json.loads(chat_path.read_text(encoding="utf-8")) if chat_path and chat_path.is_file() else None
-                data = analyze_chat(raw, n_seconds, self._emotes(p), cfg.get("chat", {}), load_contextual_emotes())
-                cache.save("chat", fp("chat"), {"has_chat": raw is not None, "columns": data})
-
-            await timed("chat", chat)
 
         if "timeline" in pending:
             def timeline(cancel: threading.Event) -> None:
@@ -411,7 +446,7 @@ class AnalysisService:
                 data = run_classify(
                     cache.load("timeline"), transcript, raw, bool(cache.load("chat").get("has_chat")), scfg,
                     load_yaml("candidates.yaml"), self._emotes(fresh), client, self.examples(fresh), previous, cancel,
-                    lambda i, n: tracker.update(i / n if n else 1.0),
+                    lambda i, n: up["classify"](i / n if n else 1.0),
                     lambda partial: cache.save("classify", "partial", partial),
                 )
                 cache.save("classify", key, data)
@@ -435,6 +470,18 @@ class AnalysisService:
         except Exception:
             log.warning("analysis %s: streamer profile not updated", project_id, exc_info=True)
         return language
+
+
+async def _all(*coros: Any) -> None:
+    """Runs the branches together; the first failure (or a cancel) stops the others and is re-raised."""
+    tasks = [asyncio.ensure_future(c) for c in coros]
+    try:
+        await asyncio.gather(*tasks)
+    except BaseException:
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
 
 
 def _finish(a: ProjectAnalysis, status: AnalysisState, perf: _Perf, error: ProjectError | None = None) -> None:
