@@ -60,6 +60,7 @@ from .editor import (
     SubtitleStyle,
     TimeRange,
 )
+from .templates import LookTemplate, TemplateApplied, TemplateApply, TemplateCreate, TemplateUndo
 from .posts import ClipPosts, PostDraft, PostLimits, PostPut, PostsGenerate
 from .export import (
     ApprovedProject,
@@ -217,6 +218,11 @@ __all__ = [
     "ExportAllRequest",
     "ExportJob",
     "ClipPosts",
+    "LookTemplate",
+    "TemplateApplied",
+    "TemplateApply",
+    "TemplateCreate",
+    "TemplateUndo",
     "PostDraft",
     "PostLimits",
     "PostPut",

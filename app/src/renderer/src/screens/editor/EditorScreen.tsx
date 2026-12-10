@@ -17,6 +17,7 @@ import { CuesPanel } from './CuesPanel'
 import { Player } from './Player'
 import { MusicPanel } from './MusicPanel'
 import { PublishPanel } from './PublishPanel'
+import { TemplatesCard } from '../../components/TemplatesCard'
 import { StylePanel } from './StylePanel'
 import { Timeline } from './Timeline'
 
@@ -233,6 +234,7 @@ export function EditorScreen() {
                   <StylePanel />
                   <MusicPanel />
                   {projectId && momentId && <PublishPanel key={`${projectId}/${momentId}`} projectId={projectId} momentId={momentId} />}
+                  {projectId && momentId && <TemplatesCard projectId={projectId} momentId={momentId} />}
                 </div>
                 <Player videoRef={setVideo} video={video} playing={playing} togglePlay={togglePlay} seek={seek} bannerAspect={bannerAspect} />
                 <CuesPanel seek={seek} />

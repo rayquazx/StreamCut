@@ -269,7 +269,11 @@
         "button": "Watch",
         "importLatest": "Also take the latest broadcasts now:",
         "none": "no, only new ones"
-      }
+      },
+      "template": "Template",
+      "templateHint": "Applied to the channel's new projects after their analysis",
+      "noTemplate": "none",
+      "templateMissing": "deleted template"
     },
     "history": {
       "title": "History",
@@ -1227,5 +1231,27 @@
       "cloudPrivacy": "This provider receives transcript excerpts and a chat summary (never the video). A free local server (LM Studio) works too.",
       "anthropicCheckOnly": "Key check only: Claude is not used for finding moments."
     }
+  },
+  "templates": {
+    "title": "Templates",
+    "empty": "No templates yet. Set up a clip and save its look to reuse it on other clips and projects.",
+    "saveAs": "Save as template",
+    "name": "Template name",
+    "namePlaceholder": "e.g. “My TikTok look”",
+    "parts": "What to save",
+    "part": {
+      "layout": "Layout",
+      "subtitles": "Subtitles",
+      "overlays": "Overlays",
+      "music": "Music"
+    },
+    "save": "Save",
+    "applyClip": "To this clip",
+    "applyAll": "To all selected",
+    "applied_one": "“{{name}}” applied to {{count}} clip",
+    "applied_other": "“{{name}}” applied to {{count}} clips",
+    "skipped": "Frame format, background, hook, progress bar and watermark are batch-wide: “To all selected” applies them.",
+    "undo": "Undo",
+    "remove": "Delete template “{{name}}”"
   }
 }

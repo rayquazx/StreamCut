@@ -7,6 +7,7 @@ import { Badge, Button, Card, CardTitle, StatusDot, cn } from '../../components/
 import { errorText } from '../../lib/errors'
 import { useChannelsStore } from '../../store/channels'
 import { useEngineStore } from '../../store/engine'
+import { useTemplatesStore } from '../../store/templates'
 import { ScreenLayout } from '../ScreenLayout'
 
 const IMPORT_CHOICES = [0, 1, 3, 5]
@@ -25,7 +26,10 @@ export function ChannelsScreen() {
   const { view, loading, checking, load, checkAll } = useChannelsStore()
 
   useEffect(() => {
-    if (client) void load()
+    if (client) {
+      void load()
+      void useTemplatesStore.getState().load() // a channel can give its new projects a look
+    }
   }, [client, load])
 
   const channels = view?.channels ?? []
@@ -119,6 +123,7 @@ function AddChannelCard() {
 function ChannelRow({ ch }: { ch: WatchedChannel }) {
   const { t, i18n } = useTranslation()
   const { checking, patch, remove, check } = useChannelsStore()
+  const templates = useTemplatesStore((s) => s.items)
   const busy = checking.includes(ch.id)
   const tone = !ch.enabled ? 'idle' : ch.last_error ? 'error' : 'ok'
   return (
@@ -171,6 +176,20 @@ function ChannelRow({ ch }: { ch: WatchedChannel }) {
                 {m === 0 ? t('screens.channels.anyLength') : t('screens.channels.minutes', { count: m })}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2" title={t('screens.channels.templateHint')}>
+          {t('screens.channels.template')}
+          <select
+            value={ch.template_id ?? ''}
+            onChange={(e) => void patch(ch.id, e.target.value ? { template_id: e.target.value } : { clear_template: true })}
+            className="rounded-lg border border-border bg-bg px-2 py-1 text-xs text-fg"
+          >
+            <option value="">{t('screens.channels.noTemplate')}</option>
+            {templates.map((tpl) => <option key={tpl.id} value={tpl.id}>{tpl.name}</option>)}
+            {ch.template_id && !templates.some((tpl) => tpl.id === ch.template_id) && (
+              <option value={ch.template_id}>{t('screens.channels.templateMissing')}</option>
+            )}
           </select>
         </label>
       </div>

@@ -13,6 +13,10 @@ import {
   type LibraryPage,
   type ApprovedSummary,
   type ClipPosts,
+  type LookTemplate,
+  type TemplateApplied,
+  type TemplateCreate,
+  type TemplateUndo,
   type PostPut,
   type PostsGenerate,
   type LibraryQuery,
@@ -192,6 +196,13 @@ export interface EngineClient {
   resumeExport(id: string): Promise<ExportState>
   /** «Trim to the limit»: the clip ends in the last pause between words within maxS seconds. */
   fitClipToLimit(id: string, momentId: string, maxS: number): Promise<ExportState>
+  /** Look templates: layout + subtitle style + overlays + music, saved once, applied to any clip. */
+  listTemplates(): Promise<LookTemplate[]>
+  createTemplate(req: TemplateCreate): Promise<LookTemplate>
+  deleteTemplate(id: string): Promise<LookTemplate[]>
+  templateThumbUrl(id: string): string
+  applyTemplate(projectId: string, templateId: string, scope: 'clip' | 'selected', momentId?: string): Promise<TemplateApplied>
+  restoreTemplate(projectId: string, undo: TemplateUndo): Promise<unknown>
   /** Title / caption / hashtags per platform (saved drafts, else template drafts). */
   getClipPosts(id: string, momentId: string): Promise<ClipPosts>
   /** New drafts: local model (Ollama) if available, else templates; edited drafts stay unless force. */
@@ -352,6 +363,13 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     resumeExport: (id) => request('POST', `${project(id)}/export/resume`),
     fitClipToLimit: (id, mid, maxS) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/fit`, { max_s: maxS }),
     approvedClips: () => request('GET', '/exports/approved'),
+    listTemplates: () => request('GET', '/templates'),
+    createTemplate: (req) => request('POST', '/templates', req),
+    deleteTemplate: (id) => request('DELETE', `/templates/${encodeURIComponent(id)}`),
+    templateThumbUrl: (id) => `${baseUrl}/templates/${encodeURIComponent(id)}/thumb?token=${encodeURIComponent(token)}`,
+    applyTemplate: (pid, tid, scope, mid) =>
+      request('POST', `${project(pid)}/templates/${encodeURIComponent(tid)}/apply`, { scope, ...(mid ? { moment_id: mid } : {}) }),
+    restoreTemplate: (pid, undo) => request('POST', `${project(pid)}/templates/restore`, undo, true),
     getClipPosts: (id, mid) => request('GET', `${project(id)}/clips/${encodeURIComponent(mid)}/posts`),
     generateClipPosts: (id, mid, req = {}) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/posts/generate`, req),
     putClipPost: (id, mid, platform, body) =>

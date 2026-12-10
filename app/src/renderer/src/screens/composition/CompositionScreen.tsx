@@ -1,3 +1,4 @@
+import { TemplatesCard } from '../../components/TemplatesCard'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
@@ -88,6 +89,11 @@ export function CompositionScreen() {
               <LeftPanel />
               <CanvasPanel bannerAspect={bannerAspect} watermarkAspect={watermarkAspect} />
               <OverlayPanel bannerAspect={bannerAspect} watermarkAspect={watermarkAspect} />
+            </div>
+          )}
+          {view && projectId && momentId && (
+            <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)_300px]">
+              <div className="xl:col-start-3"><TemplatesCard projectId={projectId} momentId={momentId} /></div>
             </div>
           )}
         </div>

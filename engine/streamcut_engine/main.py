@@ -35,6 +35,7 @@ from .events import EventBus
 from .watch.service import Watcher
 from .library.index import LibraryIndex
 from .posts.service import PostsService
+from .templates.service import TemplateService
 from .resources.metrics import Monitor
 from .settings import SettingsStore
 from .llm import LlmKeys
@@ -134,12 +135,14 @@ def create_app(
     app.state.analysis.classifier = classifier
     app.state.posts = PostsService(app.state.projects, app.state.moments, app.state.editor, classifier)
     app.state.export.posts = app.state.posts
+    app.state.templates = TemplateService(app.state.projects, app.state.moments, app.state.composition)
     profiles = app.state.profiles = ProfileStore()
     app.state.moments.on_feedback = profiles.record_feedback
     app.state.analysis.examples = profiles.examples
     app.state.analysis.profile_emotes = profiles.custom_emotes
     app.state.analysis.on_analyzed = lambda p, columns: profiles.record_baseline(p, columns, p.id)
     app.state.tasks.on_finished(lambda info: _chain_analysis(app, info))
+    app.state.tasks.on_finished(lambda info: _channel_template(app, info))
 
     app.add_middleware(
         CORSMiddleware,
@@ -166,6 +169,23 @@ def create_app(
 
     app.openapi = openapi  # type: ignore[method-assign]
     return app
+
+
+def _channel_template(app: FastAPI, info: TaskInfo) -> None:
+    """Analysis done for a project of a watched channel with a default look -> apply it to the batch."""
+    if info.kind != "analysis" or info.status != TaskStatus.done or not info.ref:
+        return
+    try:
+        p = app.state.projects.load(info.ref)
+        platform = p.source.platform.value if p.source.platform else None
+        tid = app.state.watcher.template_for(platform, p.metadata.channel)
+        if tid:
+            from .schemas import TemplateApply
+
+            app.state.templates.apply(p.id, tid, TemplateApply(scope="selected"))
+            log.info("applied the channel template %s to %s", tid, p.id)
+    except Exception as exc:  # noqa: BLE001 - the analysis succeeded; the look can be applied by hand
+        log.warning("channel template for %s not applied: %s", info.ref, exc)
 
 
 def _chain_analysis(app: FastAPI, info: TaskInfo) -> None:

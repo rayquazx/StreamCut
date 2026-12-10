@@ -24,6 +24,7 @@ def _isolated_user_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("STREAMCUT_ANALYSIS_CACHE_DIR", str(tmp_path / "user" / "analysis-cache"))
     monkeypatch.setenv("STREAMCUT_CHANNELS_FILE", str(tmp_path / "user" / "channels.json"))
     monkeypatch.setenv("STREAMCUT_LIBRARY_DB", str(tmp_path / "user" / "library.db"))
+    monkeypatch.setenv("STREAMCUT_TEMPLATES_DIR", str(tmp_path / "user" / "templates"))
     yield
     from streamcut_engine import cache
 

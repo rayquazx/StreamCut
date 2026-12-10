@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import secrets
 from typing import Annotated, Any, Literal
@@ -24,6 +25,11 @@ from ..subtitles import styles as sub_styles
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    LookTemplate,
+    TemplateApplied,
+    TemplateApply,
+    TemplateCreate,
+    TemplateUndo,
     ClipPosts,
     PostPut,
     PostsGenerate,
@@ -148,6 +154,7 @@ _errors = {
     507: {"model": ErrorResponse},
 }
 router = APIRouter(dependencies=[Depends(require_token)], responses=_errors)
+log = logging.getLogger(__name__)
 
 
 @router.get("/health", response_model=HealthResponse, operation_id="getHealth")
@@ -923,6 +930,59 @@ async def retry_export_clip(project_id: str, moment_id: str, request: Request) -
 async def fit_clip_to_limit(project_id: str, moment_id: str, body: FitRequest, request: Request) -> ExportState:
     """«Trim to the limit»: the clip ends in the last pause between words that fits max_s."""
     return _export(request).fit(project_id, moment_id, body.max_s)
+
+
+# --- look templates (phase 5) -------------------------------------------------
+
+
+def _templates(request: Request):
+    return request.app.state.templates
+
+
+@router.get("/templates", response_model=list[LookTemplate], operation_id="listTemplates")
+async def list_templates(request: Request) -> list[LookTemplate]:
+    return _templates(request).list()
+
+
+@router.post("/templates", response_model=LookTemplate, operation_id="createTemplate")
+async def create_template(body: TemplateCreate, request: Request) -> LookTemplate:
+    """Save the clip's look (chosen parts); its files are copied, a preview frame becomes the thumbnail."""
+    templates = _templates(request)
+    t = await run_in_thread(lambda _: templates.create(body))
+    try:
+        frame = await request.app.state.composition.preview(body.project_id, body.moment_id, 1.0,
+                                                            with_banner=True, with_subtitles=True)
+        t = templates.set_thumb(t.id, frame)
+    except Exception as exc:  # noqa: BLE001 - no thumbnail (video piece not downloaded yet, ...) is fine
+        log.info("template %s saved without a thumbnail: %s", t.id, exc)
+    return t
+
+
+@router.delete("/templates/{template_id}", response_model=list[LookTemplate], operation_id="deleteTemplate")
+async def delete_template(template_id: str, request: Request) -> list[LookTemplate]:
+    return _templates(request).delete(template_id)
+
+
+@router.get("/templates/{template_id}/thumb", response_class=FileResponse,
+            responses={200: {"content": {"image/jpeg": {}}}}, operation_id="getTemplateThumb")
+async def get_template_thumb(template_id: str, request: Request) -> FileResponse:
+    path = _templates(request).thumb_path(template_id)
+    if not path.is_file():
+        raise EngineError("template_not_found", "No thumbnail", 404)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
+
+@router.post("/projects/{project_id}/templates/{template_id}/apply", response_model=TemplateApplied,
+             operation_id="applyTemplate")
+async def apply_template(project_id: str, template_id: str, body: TemplateApply, request: Request) -> TemplateApplied:
+    """Apply a look to one clip or to the batch + every selected clip; `undo` puts the old look back."""
+    templates = _templates(request)
+    return await run_in_thread(lambda _: templates.apply(project_id, template_id, body))
+
+
+@router.post("/projects/{project_id}/templates/restore", status_code=204, operation_id="restoreTemplate")
+async def restore_template(project_id: str, body: TemplateUndo, request: Request) -> None:
+    _templates(request).restore(project_id, body)
 
 
 def _posts(request: Request):
