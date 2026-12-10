@@ -230,6 +230,12 @@
             "title": "Check Updates",
             "type": "boolean"
           },
+          "close_to_tray": {
+            "default": false,
+            "description": "Closing the window hides it in the tray (the channel watcher keeps checking)",
+            "title": "Close To Tray",
+            "type": "boolean"
+          },
           "cpu_limit": {
             "default": 100,
             "description": "% of logical cores used for processing threads",
@@ -410,6 +416,14 @@
             ],
             "title": "Update Channel",
             "type": "string"
+          },
+          "watch_interval_min": {
+            "default": 60,
+            "description": "How often watched channels are checked",
+            "maximum": 360.0,
+            "minimum": 15.0,
+            "title": "Watch Interval Min",
+            "type": "integer"
           },
           "whisper_model": {
             "default": "small",
@@ -686,6 +700,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Error Code"
           },
           "error_message": {
@@ -697,6 +712,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Error Message"
           },
           "project_id": {
@@ -708,6 +724,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Project Id"
           },
           "status": {
@@ -727,7 +744,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "default": null
           },
           "url": {
             "title": "Url",
@@ -6056,6 +6074,320 @@
         "title": "ViewGeometryPart",
         "type": "object"
       },
+      "WatchCheckResult": {
+        "properties": {
+          "channel_id": {
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "channel_id"
+        ],
+        "title": "WatchCheckResult",
+        "type": "object"
+      },
+      "WatchView": {
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/WatchedChannel"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "interval_min": {
+            "title": "Interval Min",
+            "type": "integer"
+          },
+          "next_check_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Check At"
+          },
+          "running": {
+            "description": "The periodic check is on (off without network: STREAMCUT_OFFLINE)",
+            "title": "Running",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "channels",
+          "interval_min",
+          "running"
+        ],
+        "title": "WatchView",
+        "type": "object"
+      },
+      "WatchedChannel": {
+        "properties": {
+          "added_at": {
+            "description": "Epoch seconds; VODs published before it are not imported by themselves",
+            "title": "Added At",
+            "type": "number"
+          },
+          "auto_analyze": {
+            "default": true,
+            "title": "Auto Analyze",
+            "type": "boolean"
+          },
+          "channel": {
+            "description": "Channel name / handle as recognized from the link",
+            "title": "Channel",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "fast_mode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = automatic (on for VODs longer than 30 min)",
+            "title": "Fast Mode"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_checked": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error code of the last check, if it failed",
+            "title": "Last Error"
+          },
+          "last_queued": {
+            "default": 0,
+            "description": "VODs queued by the last check",
+            "title": "Last Queued",
+            "type": "integer"
+          },
+          "min_duration_min": {
+            "default": 10,
+            "description": "Shorter VODs are ignored",
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Min Duration Min",
+            "type": "integer"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "seeded": {
+            "default": false,
+            "description": "The VODs present when it was added are known (marked seen)",
+            "title": "Seeded",
+            "type": "boolean"
+          },
+          "seen": {
+            "description": "VOD ids already handled (queued, skipped or refused)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Seen",
+            "type": "array"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Look applied to its new projects after the analysis",
+            "title": "Template Id"
+          },
+          "total_queued": {
+            "default": 0,
+            "title": "Total Queued",
+            "type": "integer"
+          },
+          "url": {
+            "description": "The channel link as the user gave it",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "platform",
+          "channel",
+          "added_at"
+        ],
+        "title": "WatchedChannel",
+        "type": "object"
+      },
+      "WatchedChannelCreate": {
+        "properties": {
+          "auto_analyze": {
+            "default": true,
+            "title": "Auto Analyze",
+            "type": "boolean"
+          },
+          "fast_mode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fast Mode"
+          },
+          "import_latest": {
+            "default": 0,
+            "description": "Also queue this many of its latest VODs now",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Import Latest",
+            "type": "integer"
+          },
+          "min_duration_min": {
+            "default": 10,
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Min Duration Min",
+            "type": "integer"
+          },
+          "url": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "WatchedChannelCreate",
+        "type": "object"
+      },
+      "WatchedChannelPatch": {
+        "properties": {
+          "auto_analyze": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Analyze"
+          },
+          "clear_fast_mode": {
+            "default": false,
+            "description": "Back to automatic fast mode",
+            "title": "Clear Fast Mode",
+            "type": "boolean"
+          },
+          "clear_template": {
+            "default": false,
+            "title": "Clear Template",
+            "type": "boolean"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "fast_mode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fast Mode"
+          },
+          "min_duration_min": {
+            "anyOf": [
+              {
+                "maximum": 600.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Duration Min"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          }
+        },
+        "title": "WatchedChannelPatch",
+        "type": "object"
+      },
       "WhisperModelName": {
         "enum": [
           "small",
@@ -6153,6 +6485,43 @@
           "task"
         ],
         "title": "WsTaskUpdate",
+        "type": "object"
+      },
+      "WsWatch": {
+        "description": "Server -> client: the watcher queued new VODs of a channel.",
+        "properties": {
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "channel_id": {
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "queued": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItem"
+            },
+            "title": "Queued",
+            "type": "array"
+          },
+          "type": {
+            "const": "watch",
+            "default": "watch",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel_id",
+          "channel",
+          "platform",
+          "queued"
+        ],
+        "title": "WsWatch",
         "type": "object"
       }
     }
@@ -6936,6 +7305,337 @@
         "summary": "Clear Cache"
       }
     },
+    "/channels": {
+      "get": {
+        "operationId": "listWatchedChannels",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "List Watched Channels"
+      },
+      "post": {
+        "description": "Start watching a channel. Its current VODs are marked known; `import_latest` of them are queued now.",
+        "operationId": "addWatchedChannel",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchedChannelCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchCheckResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Add Watched Channel"
+      }
+    },
+    "/channels/check-all": {
+      "post": {
+        "operationId": "checkAllChannels",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WatchCheckResult"
+                  },
+                  "title": "Response Checkallchannels",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Check All Channels"
+      }
+    },
     "/channels/vods": {
       "post": {
         "description": "A channel's latest past broadcasts (flat listing, nothing downloaded); marks the ones already imported.",
@@ -7051,6 +7751,352 @@
           }
         },
         "summary": "List Channel Vods"
+      }
+    },
+    "/channels/{channel_id}": {
+      "delete": {
+        "operationId": "removeWatchedChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "title": "Channel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Remove Watched Channel"
+      },
+      "patch": {
+        "operationId": "patchWatchedChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "title": "Channel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchedChannelPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchedChannel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Patch Watched Channel"
+      }
+    },
+    "/channels/{channel_id}/check": {
+      "post": {
+        "operationId": "checkChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel_id",
+            "required": true,
+            "schema": {
+              "title": "Channel Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchCheckResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Check Channel"
       }
     },
     "/emoji": {

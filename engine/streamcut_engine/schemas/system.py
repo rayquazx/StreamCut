@@ -30,6 +30,9 @@ class AppSettings(BaseModel):
     check_updates: bool = True
     update_channel: Literal["stable", "beta"] = "beta"
     background_render: bool = Field(default=True, description="Keep exporting in the tray when the window is closed")
+    close_to_tray: bool = Field(
+        default=False, description="Closing the window hides it in the tray (the channel watcher keeps checking)")
+    watch_interval_min: int = Field(default=60, ge=15, le=360, description="How often watched channels are checked")
     ai_device: Literal["auto", "cpu", "cuda"] = Field(
         default="auto", description="Whisper on the NVIDIA GPU (needs the CUDA libraries, downloaded on demand) or the CPU")
     llm_provider: Literal["auto", "off", "ollama", "openai_compatible", "anthropic"] = Field(

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { SystemSnapshot, TaskInfo, WsServerMessage } from '@streamcut/shared'
+import type { SystemSnapshot, TaskInfo, WsServerMessage, WsWatch } from '@streamcut/shared'
 import type { EngineStatus } from '../../../preload/api'
 import { createEngineClient, type EngineClient } from '../api/engineClient'
 
@@ -10,6 +10,8 @@ interface EngineStore {
   tasks: Record<string, TaskInfo>
   /** Live CPU/RAM/GPU/disk snapshot (WebSocket, every ~2 s). */
   system: SystemSnapshot | null
+  /** The channel watcher's latest "new VODs queued" event (seq grows with each one). */
+  lastWatch: (WsWatch & { seq: number }) | null
   client: EngineClient | null
   setStatus(status: EngineStatus): void
   setConnected(connected: boolean): void
@@ -23,6 +25,7 @@ export const useEngineStore = create<EngineStore>((set) => ({
   connected: false,
   tasks: {},
   system: null,
+  lastWatch: null,
   client: null,
   setStatus: (status) =>
     set({
@@ -36,6 +39,7 @@ export const useEngineStore = create<EngineStore>((set) => ({
         return { tasks: Object.fromEntries(msg.tasks.map((t) => [t.id, t])) }
       }
       if (msg.type === 'system') return { system: msg.system }
+      if (msg.type === 'watch') return { lastWatch: { ...msg, seq: (s.lastWatch?.seq ?? 0) + 1 } }
       return { tasks: { ...s.tasks, [msg.task.id]: msg.task } }
     }),
   addTask: (task) => set((s) => (s.tasks[task.id] ? s : { tasks: { ...s.tasks, [task.id]: task } })),

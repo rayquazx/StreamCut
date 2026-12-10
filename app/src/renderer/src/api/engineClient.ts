@@ -5,6 +5,11 @@ import {
   type BatchRequest,
   type BatchResponse,
   type ChannelVods,
+  type WatchCheckResult,
+  type WatchedChannel,
+  type WatchedChannelCreate,
+  type WatchedChannelPatch,
+  type WatchView,
   type DemoTaskRequest,
   type ErrorResponse,
   type HealthResponse,
@@ -84,6 +89,13 @@ export interface EngineClient {
   createProjectFromFile(path: string, autoAnalyze?: boolean): Promise<ProjectTaskResponse>
   /** A channel's latest past broadcasts (nothing downloaded); imported ones carry their project id. */
   listChannelVods(url: string, limit: number): Promise<ChannelVods>
+  /** Channel watcher: favourite channels checked for new VODs while the app runs. */
+  listWatchedChannels(): Promise<WatchView>
+  addWatchedChannel(req: Pick<WatchedChannelCreate, 'url'> & Partial<WatchedChannelCreate>): Promise<WatchCheckResult>
+  patchWatchedChannel(id: string, patch: Partial<WatchedChannelPatch>): Promise<WatchedChannel>
+  removeWatchedChannel(id: string): Promise<unknown>
+  checkChannel(id: string): Promise<WatchCheckResult>
+  checkAllChannels(): Promise<WatchCheckResult[]>
   /** One project per link, queued in order; VODs that already have a project are skipped. */
   queueBatch(req: Pick<BatchRequest, 'urls'> & Partial<BatchRequest>): Promise<BatchResponse>
   retryProject(id: string): Promise<ProjectTaskResponse>
@@ -227,6 +239,12 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     createProjectFromUrl: (req) => request('POST', '/projects/from-url', req),
     createProjectFromFile: (path, autoAnalyze = false) => request('POST', '/projects/from-file', { path, auto_analyze: autoAnalyze }),
     listChannelVods: (url, limit) => request('POST', '/channels/vods', { url, limit }),
+    listWatchedChannels: () => request('GET', '/channels'),
+    addWatchedChannel: (req) => request('POST', '/channels', req),
+    patchWatchedChannel: (id, patch) => request('PATCH', `/channels/${encodeURIComponent(id)}`, patch),
+    removeWatchedChannel: (id) => request('DELETE', `/channels/${encodeURIComponent(id)}`, undefined, true),
+    checkChannel: (id) => request('POST', `/channels/${encodeURIComponent(id)}/check`),
+    checkAllChannels: () => request('POST', '/channels/check-all'),
     queueBatch: (req) => request('POST', '/batch', req),
     retryProject: (id) => request('POST', `${project(id)}/retry`),
     downloadFullVideo: (id) => request('POST', `${project(id)}/full-video`),

@@ -80,6 +80,11 @@ from ..schemas import (
     BatchResponse,
     ChannelVods,
     ChannelVodsRequest,
+    WatchCheckResult,
+    WatchedChannel,
+    WatchedChannelCreate,
+    WatchedChannelPatch,
+    WatchView,
     DemoTaskRequest,
     ErrorResponse,
     HealthResponse,
@@ -209,6 +214,40 @@ async def list_channel_vods(body: ChannelVodsRequest, request: Request) -> Chann
 async def queue_batch(body: BatchRequest, request: Request) -> BatchResponse:
     """One project per link, queued in order (download, then the analysis); known VODs are skipped."""
     return await request.app.state.batch.enqueue(body)
+
+
+# --- channel watcher ---------------------------------------------------------
+
+
+@router.get("/channels", response_model=WatchView, operation_id="listWatchedChannels")
+async def list_watched_channels(request: Request) -> WatchView:
+    return request.app.state.watcher.view()
+
+
+@router.post("/channels", response_model=WatchCheckResult, operation_id="addWatchedChannel")
+async def add_watched_channel(body: WatchedChannelCreate, request: Request) -> WatchCheckResult:
+    """Start watching a channel. Its current VODs are marked known; `import_latest` of them are queued now."""
+    return await request.app.state.watcher.add(body)
+
+
+@router.post("/channels/check-all", response_model=list[WatchCheckResult], operation_id="checkAllChannels")
+async def check_all_channels(request: Request) -> list[WatchCheckResult]:
+    return await request.app.state.watcher.check_all()
+
+
+@router.patch("/channels/{channel_id}", response_model=WatchedChannel, operation_id="patchWatchedChannel")
+async def patch_watched_channel(channel_id: str, body: WatchedChannelPatch, request: Request) -> WatchedChannel:
+    return request.app.state.watcher.patch(channel_id, body)
+
+
+@router.delete("/channels/{channel_id}", status_code=204, operation_id="removeWatchedChannel")
+async def remove_watched_channel(channel_id: str, request: Request) -> None:
+    request.app.state.watcher.remove(channel_id)
+
+
+@router.post("/channels/{channel_id}/check", response_model=WatchCheckResult, operation_id="checkChannel")
+async def check_channel(channel_id: str, request: Request) -> WatchCheckResult:
+    return await request.app.state.watcher.check(channel_id)
 
 
 @router.get("/projects/{project_id}", response_model=Project, operation_id="getProject")
@@ -926,6 +965,7 @@ async def events(ws: WebSocket) -> None:
         return
     manager: TaskManager = ws.app.state.tasks
     queue = manager.subscribe()
+    events = ws.app.state.events.subscribe()
     receiver: asyncio.Task[None] | None = None
     try:
         await ws.accept()
@@ -934,11 +974,15 @@ async def events(ws: WebSocket) -> None:
         receiver = asyncio.create_task(_drain(ws))
         ticker = asyncio.create_task(_system_snapshot(ws, delay=0.0))
         getter = asyncio.create_task(queue.get())
+        event = asyncio.create_task(events.get())
         while not receiver.done():
-            done, _ = await asyncio.wait({getter, receiver, ticker}, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait({getter, receiver, ticker, event}, return_when=asyncio.FIRST_COMPLETED)
             if getter in done:
                 await ws.send_text(WsTaskUpdate(task=getter.result()).model_dump_json())
                 getter = asyncio.create_task(queue.get())
+            if event in done:
+                await ws.send_text(event.result().model_dump_json())
+                event = asyncio.create_task(events.get())
             if ticker in done:
                 snap = ticker.result()
                 if snap is not None:
@@ -946,10 +990,12 @@ async def events(ws: WebSocket) -> None:
                 ticker = asyncio.create_task(_system_snapshot(ws, delay=SYSTEM_PUSH_S))
         getter.cancel()
         ticker.cancel()
+        event.cancel()
     except (WebSocketDisconnect, RuntimeError):
         pass  # client went away mid-send
     finally:
         manager.unsubscribe(queue)
+        ws.app.state.events.unsubscribe(events)
         if receiver is not None:
             receiver.cancel()
 

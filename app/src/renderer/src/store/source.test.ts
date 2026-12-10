@@ -124,7 +124,7 @@ describe('several links at once', () => {
   })
 
   it('queues the links through the engine; failed and skipped ones are marked, a retry sends only the failed', async () => {
-    const queueBatch = vi.fn(async (req: BatchRequest) => ({
+    const queueBatch = vi.fn(async (req: Pick<BatchRequest, 'urls'>) => ({
       items: req.urls.map((url) =>
         url.includes('bad')
           ? { url, status: 'failed' as const, error_code: 'vod_private' }
@@ -133,7 +133,7 @@ describe('several links at once', () => {
             : { url, status: 'queued' as const, project_id: 'p', task: makeTask({ id: `t-${url}`, status: 'queued' }) },
       ),
     }))
-    useEngineStore.setState({ client: mockClient({ queueBatch, listProjects: vi.fn(async () => []) }) })
+    useEngineStore.setState({ client: mockClient({ queueBatch: queueBatch as unknown as EngineClient['queueBatch'], listProjects: vi.fn(async () => []) }) })
     expect(useSourceStore.getState().takeBatch(
       'https://youtu.be/one1111111\nhttps://youtu.be/bad1111111\nhttps://youtu.be/old1111111\nhttps://youtu.be/two2222222',
     )).toBe(true)
@@ -153,13 +153,13 @@ describe('several links at once', () => {
       { url: 'https://www.twitch.tv/videos/1', video_id: '1', title: 'Oldest', published_at: 1 },
     ]
     const listChannelVods = vi.fn(async () => ({ platform: 'twitch' as const, channel: 'streamer', url: 'x', vods }))
-    const queueBatch = vi.fn(async (req: BatchRequest) => ({
+    const queueBatch = vi.fn(async (req: Pick<BatchRequest, 'urls'>) => ({
       items: req.urls.map((url) => ({ url, status: 'queued' as const, task: makeTask({ id: url, status: 'queued' }) })),
     }))
     const probeLink = vi.fn(async () => {
       throw new EngineApiError('channel_link', 'channel', 400, { platform: 'twitch', channel: 'streamer' })
     })
-    useEngineStore.setState({ client: mockClient({ probeLink, listChannelVods, queueBatch, listProjects: vi.fn(async () => []) }) })
+    useEngineStore.setState({ client: mockClient({ probeLink, listChannelVods, queueBatch: queueBatch as unknown as EngineClient['queueBatch'], listProjects: vi.fn(async () => []) }) })
     await useSourceStore.getState().check('https://www.twitch.tv/streamer')
     await vi.waitFor(() => expect(useSourceStore.getState().channel?.loading).toBe(false))
     const s = useSourceStore.getState()

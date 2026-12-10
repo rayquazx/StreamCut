@@ -63,6 +63,40 @@ export function LanguageCard() {
   )
 }
 
+/** Channel watcher in the background: close to the tray, check interval, start with the OS. */
+export function BackgroundCard() {
+  const { t } = useTranslation()
+  const { view, update } = useSettingsStore()
+  const [atLogin, setAtLogin] = useState<boolean | null>(null)
+  useEffect(() => {
+    window.streamcut?.loginItem
+      .get()
+      .then(setAtLogin)
+      .catch((err) => notifyError(err, 'settings.loginItem', { silent: true }))
+  }, [])
+  if (!view) return null
+  const s = view.settings
+  const k = (key: string) => t(`settingsCards.background.${key}`)
+  return (
+    <Card className="flex flex-col gap-4">
+      <CardTitle>{k('title')}</CardTitle>
+      <Toggle label={k('tray')} hint={k('trayHint')} checked={s.close_to_tray} onChange={(close_to_tray) => update({ close_to_tray })} />
+      {atLogin !== null && (
+        <Toggle label={k('login')} hint={k('loginHint')} checked={atLogin}
+          onChange={(on) => {
+            window.streamcut?.loginItem
+              .set(on)
+              .then(setAtLogin)
+              .catch((err) => notifyError(err, 'settings.loginItem'))
+          }} />
+      )}
+      {row(k('interval'), <Segmented label={k('interval')} value={s.watch_interval_min}
+        options={[[15, '15'], [30, '30'], [60, '60'], [180, '180'], [360, '360']]}
+        onChange={(watch_interval_min) => update({ watch_interval_min })} />)}
+    </Card>
+  )
+}
+
 export function LimitsCard() {
   const { t } = useTranslation()
   const { view, update } = useSettingsStore()

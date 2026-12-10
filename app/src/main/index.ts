@@ -232,7 +232,10 @@ function createWindow(): void {
     },
   })
 
-  mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.once('ready-to-show', () => {
+    if (startHidden) showTray()
+    else mainWindow?.show()
+  })
   mainWindow.on('close', (e) => {
     if (quitting || keepRunningChecked) return
     e.preventDefault()
@@ -298,6 +301,9 @@ function logGpu(): void {
 let quitting = false
 let keepRunningChecked = false
 let tray: Tray | null = null
+let trayHintShown = false
+/** Started with the OS (login item): stay in the tray until the user opens the window. */
+const startHidden = process.argv.includes('--hidden')
 
 async function engineGet<T>(path: string): Promise<T | null> {
   const st = engine.getStatus()
@@ -310,13 +316,33 @@ async function engineGet<T>(path: string): Promise<T | null> {
   }
 }
 
+async function enginePost(path: string): Promise<void> {
+  const st = engine.getStatus()
+  if (!st.url || !st.token) return
+  try {
+    await fetch(`${st.url}${path}`, { method: 'POST', headers: { 'X-Engine-Token': st.token } })
+  } catch (err) {
+    log.warn(`engine ${path} failed: ${String(err)}`)
+  }
+}
+
 async function exportRunning(): Promise<boolean> {
   const tasks = await engineGet<Array<{ kind: string; status: string }>>('/tasks')
   return Boolean(tasks?.some((t) => t.kind === 'export' && (t.status === 'running' || t.status === 'queued')))
 }
 
 async function closeOrHide(): Promise<void> {
-  const settings = await engineGet<{ settings: { background_render: boolean } }>('/settings')
+  const settings = await engineGet<{ settings: { background_render: boolean; close_to_tray?: boolean } }>('/settings')
+  if (settings?.settings.close_to_tray) {
+    // resident mode: the window hides, the engine keeps watching channels and processing the queue
+    mainWindow?.hide()
+    showTray()
+    if (!trayHintShown) {
+      trayHintShown = true
+      new Notification({ title: 'StreamCut', body: 'StreamCut свёрнут в трей и продолжает следить за каналами.' }).show()
+    }
+    return
+  }
   if (settings?.settings.background_render && (await exportRunning())) {
     mainWindow?.hide()
     showTray()
@@ -339,9 +365,11 @@ function showTray(): void {
   if (tray) return
   const icon = nativeImage.createFromPath(join(process.resourcesPath, 'icon.png'))
   tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon.resize({ width: 16, height: 16 }))
-  tray.setToolTip('StreamCut — идёт рендер')
+  tray.setToolTip('StreamCut')
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Открыть StreamCut', click: () => { mainWindow?.show(); keepRunningChecked = false } },
+    { label: 'Проверить каналы', click: () => void enginePost('/channels/check-all') },
+    { type: 'separator' },
     { label: 'Выйти', click: () => app.quit() },
   ]))
   tray.on('click', () => mainWindow?.show())
@@ -352,6 +380,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => {
     if (mainWindow?.isMinimized()) mainWindow.restore()
+    mainWindow?.show() // also from the tray
     mainWindow?.focus()
   })
 
@@ -372,6 +401,23 @@ if (!app.requestSingleInstanceLock()) {
     return status
   })
   ipcMain.handle(IPC.readClipboard, () => clipboard.readText())
+  ipcMain.handle(IPC.notify, (_e, title: unknown, body: unknown) => {
+    if (typeof title !== 'string' || typeof body !== 'string') return
+    if (mainWindow?.isVisible() && mainWindow.isFocused()) return // the in-app toast is enough
+    const n = new Notification({ title: title.slice(0, 120), body: body.slice(0, 400) })
+    n.on('click', () => {
+      mainWindow?.show()
+      mainWindow?.focus()
+    })
+    n.show()
+  })
+  ipcMain.handle(IPC.loginItemGet, () => app.getLoginItemSettings().openAtLogin)
+  ipcMain.handle(IPC.loginItemSet, (_e, on: unknown) => {
+    // changed only by the user's toggle in Settings; starts hidden in the tray
+    app.setLoginItemSettings({ openAtLogin: on === true, args: ['--hidden'] })
+    log.info(`start with the OS: ${on === true ? 'on' : 'off'}`)
+    return app.getLoginItemSettings().openAtLogin
+  })
   ipcMain.handle(IPC.pickVideoFile, async () => {
     const options: Electron.OpenDialogOptions = {
       properties: ['openFile'],

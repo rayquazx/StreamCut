@@ -9,6 +9,7 @@
     "composition": "Composition",
     "editor": "Clip editor",
     "export": "Export",
+    "channels": "Channels",
     "history": "History",
     "settings": "Settings",
     "lockedHint": "Prepare the source first"
@@ -200,6 +201,37 @@
       "subtitle": "Render queue and finished files",
       "hint": "Finished clips appear in the export folder right away. The pause button in the header pauses export too."
     },
+    "channels": {
+      "title": "Channels",
+      "subtitle": "Favourite streamers: new broadcasts queue themselves",
+      "hint": "Channels are checked while StreamCut runs. To keep watching in the background, turn on “Close to the tray” in Settings.",
+      "checkAll": "Check all",
+      "check": "Check",
+      "remove": "Stop watching",
+      "empty": "No channels yet. Add a Twitch, Kick or YouTube channel link.",
+      "schedule": "Checked every {{interval}} min · next: {{next}}",
+      "offline": "Automatic checks are off (offline mode). Check channels by hand.",
+      "enabled": "Watch",
+      "minDuration": "At least",
+      "anyLength": "any length",
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "notChecked": "Not checked yet",
+      "lastChecked_one": "Checked {{time}} · new broadcasts: {{count}}",
+      "lastChecked_other": "Checked {{time}} · new broadcasts: {{count}}",
+      "lastError": "The last check failed: {{error}}",
+      "totalQueued_one": "{{count}} broadcast queued",
+      "totalQueued_other": "{{count}} broadcasts queued",
+      "newVods_one": "{{channel}}: {{count}} new broadcast was queued",
+      "newVods_other": "{{channel}}: {{count}} new broadcasts were queued",
+      "add": {
+        "title": "Add a channel",
+        "placeholder": "twitch.tv/name, kick.com/name or youtube.com/@name",
+        "button": "Watch",
+        "importLatest": "Also take the latest broadcasts now:",
+        "none": "no, only new ones"
+      }
+    },
     "history": {
       "title": "History",
       "subtitle": "Recent projects and exports",
@@ -288,6 +320,8 @@
     "live_not_supported": "This is a live stream. Paste a link to the recording (VOD).",
     "channel_link": "This is a channel link: pick broadcasts from the list.",
     "channel_not_found": "This is not a channel link.",
+    "channel_exists": "This channel is already on the list.",
+    "too_many_channels": "Too many channels (at most {{max}}).",
     "channel_listing_unsupported": "Could not read this channel's broadcasts. Paste the VOD links one by one.",
     "vod_private": "The video is private — only the author has access.",
     "vod_not_found": "The video was deleted or does not exist.",
@@ -961,6 +995,14 @@
     "rendering": "Rendering · {{done}} of {{total}}"
   },
   "settingsCards": {
+    "background": {
+      "title": "Background and channels",
+      "tray": "Close to the tray",
+      "trayHint": "The window hides while StreamCut keeps watching channels and processing the queue.",
+      "login": "Start with the system",
+      "loginHint": "Starts hidden in the tray. Only turned on here.",
+      "interval": "Check channels every (min)"
+    },
     "report": {
       "title": "Report a problem",
       "description": "Packs the logs, StreamCut and Windows versions, graphics card and settings into one zip on the Desktop. Personal data (user name, profile paths, tokens) is removed. Send this file to the author.",

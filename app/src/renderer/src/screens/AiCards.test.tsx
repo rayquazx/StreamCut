@@ -11,7 +11,7 @@ const view: SettingsView = {
   settings: {
     language: 'ru', speech_language: 'auto', whisper_model: 'small', projects_dir: null, cache_dir: null, export_dir: null,
     encoder: 'auto', gpu: 'auto', cpu_limit: 100, ram_limit_gb: null, priority: 'normal', parallel_exports: 1,
-    max_parallel_downloads: 2, max_parallel_analyses: 1, check_updates: true, update_channel: 'beta', background_render: true,
+    max_parallel_downloads: 2, max_parallel_analyses: 1, check_updates: true, update_channel: 'beta', background_render: true, close_to_tray: false, watch_interval_min: 60,
     ai_device: 'auto', llm_provider: 'off', llm_base_url: null, llm_model: null, ollama_url: 'http://127.0.0.1:11434', ollama_model: 'qwen2.5:7b-instruct',
   },
   projects_dir: 'C:/p', export_dir: 'C:/e', cache_dir: null, cpu_count: 16, ram_total_gb: 31.6, threads: 16,

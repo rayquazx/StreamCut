@@ -22,6 +22,7 @@ def _isolated_user_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("STREAMCUT_LLM", "off")  # never the real local Ollama
     monkeypatch.setenv("STREAMCUT_PROFILES_DIR", str(tmp_path / "user" / "profiles"))
     monkeypatch.setenv("STREAMCUT_ANALYSIS_CACHE_DIR", str(tmp_path / "user" / "analysis-cache"))
+    monkeypatch.setenv("STREAMCUT_CHANNELS_FILE", str(tmp_path / "user" / "channels.json"))
     yield
     from streamcut_engine import cache
 

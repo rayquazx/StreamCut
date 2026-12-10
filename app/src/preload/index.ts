@@ -30,6 +30,11 @@ const bridge: StreamcutBridge = {
   openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),
   openNotices: () => ipcRenderer.invoke(IPC.openNotices),
   readClipboardText: () => ipcRenderer.invoke(IPC.readClipboard),
+  notify: (title, body) => ipcRenderer.invoke(IPC.notify, title, body),
+  loginItem: {
+    get: () => ipcRenderer.invoke(IPC.loginItemGet),
+    set: (on) => ipcRenderer.invoke(IPC.loginItemSet, on),
+  },
   getPathForFile: (file) => webUtils.getPathForFile(file),
   showInFolder: (path) => ipcRenderer.invoke(IPC.showInFolder, path),
   createReport: () => ipcRenderer.invoke(IPC.createReport),

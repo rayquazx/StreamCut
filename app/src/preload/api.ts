@@ -63,6 +63,13 @@ export interface StreamcutBridge {
   /** Open THIRD_PARTY_NOTICES.md (licences of bundled components). */
   openNotices(): Promise<void>
   readClipboardText(): Promise<string>
+  /** A system notification, shown only while the window is hidden or not focused. */
+  notify(title: string, body: string): Promise<void>
+  /** Start with the OS (hidden, in the tray). Only changed by the user's toggle. */
+  loginItem: {
+    get(): Promise<boolean>
+    set(on: boolean): Promise<boolean>
+  }
   /** Absolute path of a File from drag-n-drop (File.path is gone in modern Electron). */
   getPathForFile(file: File): string
   /** Open a folder (or reveal a file) in Explorer / Finder. */
@@ -103,4 +110,7 @@ export const IPC = {
   updateState: 'update:state',
   secretsStatus: 'secrets:status',
   secretsSetLlmKey: 'secrets:set-llm-key',
+  notify: 'notify:show',
+  loginItemGet: 'login-item:get',
+  loginItemSet: 'login-item:set',
 } as const

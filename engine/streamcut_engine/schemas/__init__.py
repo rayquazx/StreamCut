@@ -91,6 +91,14 @@ from .system import (
     SettingsView,
     SystemSnapshot,
 )
+from .watch import (
+    WatchCheckResult,
+    WatchedChannel,
+    WatchedChannelCreate,
+    WatchedChannelPatch,
+    WatchView,
+    WsWatch,
+)
 from .source import (
     ModelInfo,
     Moment,
@@ -186,10 +194,10 @@ class WsSystem(BaseModel):
     system: SystemSnapshot
 
 
-WsServerMessage = Annotated[Union[WsHello, WsTaskUpdate, WsSystem], Field(discriminator="type")]
+WsServerMessage = Annotated[Union[WsHello, WsTaskUpdate, WsSystem, WsWatch], Field(discriminator="type")]
 
 # Models that are not used by any REST route but belong to the contract.
-WS_MODELS: list[type[BaseModel]] = [WsHello, WsTaskUpdate, WsSystem]
+WS_MODELS: list[type[BaseModel]] = [WsHello, WsTaskUpdate, WsSystem, WsWatch]
 
 __all__ = [
     "CacheInfo",
@@ -329,4 +337,10 @@ __all__ = [
     "WsServerMessage",
     "WsTaskUpdate",
     "WsSystem",
+    "WsWatch",
+    "WatchCheckResult",
+    "WatchedChannel",
+    "WatchedChannelCreate",
+    "WatchedChannelPatch",
+    "WatchView",
 ]

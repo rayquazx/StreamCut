@@ -7,9 +7,11 @@ import { useEngineConnection } from './hooks/useEngineConnection'
 import { useMomentsSync } from './hooks/useMomentsSync'
 import { useProjectSync } from './hooks/useProjectSync'
 import { useTaskFailureToasts } from './hooks/useTaskFailureToasts'
+import { useWatchNotifications } from './hooks/useWatchNotifications'
 import { useNavigation, type Screen } from './store/navigation'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { HistoryScreen } from './screens/stubs'
+import { ChannelsScreen } from './screens/channels/ChannelsScreen'
 import { ExportScreen } from './screens/export/ExportScreen'
 import { useEngineStore } from './store/engine'
 import { useSettingsStore } from './store/settings'
@@ -26,6 +28,7 @@ const SCREENS: Record<Screen, ComponentType> = {
   composition: CompositionScreen,
   editor: EditorScreen,
   export: ExportScreen,
+  channels: ChannelsScreen,
   history: HistoryScreen,
   settings: SettingsScreen,
 }
@@ -36,6 +39,7 @@ export function App() {
   useProjectSync()
   useMomentsSync()
   useTaskFailureToasts()
+  useWatchNotifications()
   useFirstSetupCheck()
   const screen = useNavigation((s) => s.screen)
   const setup = useSetupStore((s) => (s.phase === 'needed' || s.phase === 'downloading' || s.phase === 'failed') && !s.skipped)

@@ -116,6 +116,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Watched Channels */
+        get: operations["listWatchedChannels"];
+        put?: never;
+        /**
+         * Add Watched Channel
+         * @description Start watching a channel. Its current VODs are marked known; `import_latest` of them are queued now.
+         */
+        post: operations["addWatchedChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/check-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check All Channels */
+        post: operations["checkAllChannels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/channels/vods": {
         parameters: {
             query?: never;
@@ -130,6 +168,41 @@ export interface paths {
          * @description A channel's latest past broadcasts (flat listing, nothing downloaded); marks the ones already imported.
          */
         post: operations["listChannelVods"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/{channel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Watched Channel */
+        delete: operations["removeWatchedChannel"];
+        options?: never;
+        head?: never;
+        /** Patch Watched Channel */
+        patch: operations["patchWatchedChannel"];
+        trace?: never;
+    };
+    "/channels/{channel_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Channel */
+        post: operations["checkChannel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1705,6 +1778,12 @@ export interface components {
              */
             check_updates: boolean;
             /**
+             * Close To Tray
+             * @description Closing the window hides it in the tray (the channel watcher keeps checking)
+             * @default false
+             */
+            close_to_tray: boolean;
+            /**
              * Cpu Limit
              * @description % of logical cores used for processing threads
              * @default 100
@@ -1804,6 +1883,12 @@ export interface components {
              * @enum {string}
              */
             update_channel: "stable" | "beta";
+            /**
+             * Watch Interval Min
+             * @description How often watched channels are checked
+             * @default 60
+             */
+            watch_interval_min: number;
             /**
              * Whisper Model
              * @default small
@@ -1943,18 +2028,28 @@ export interface components {
         };
         /** BatchItem */
         BatchItem: {
-            /** Error Code */
-            error_code?: string | null;
-            /** Error Message */
-            error_message?: string | null;
-            /** Project Id */
-            project_id?: string | null;
+            /**
+             * Error Code
+             * @default null
+             */
+            error_code: string | null;
+            /**
+             * Error Message
+             * @default null
+             */
+            error_message: string | null;
+            /**
+             * Project Id
+             * @default null
+             */
+            project_id: string | null;
             /**
              * Status
              * @enum {string}
              */
             status: "queued" | "skipped" | "failed";
-            task?: components["schemas"]["TaskInfo"] | null;
+            /** @default null */
+            task: components["schemas"]["TaskInfo"] | null;
             /** Url */
             url: string;
         };
@@ -4399,6 +4494,152 @@ export interface components {
              */
             window_w: number;
         };
+        /** WatchCheckResult */
+        WatchCheckResult: {
+            /** Channel Id */
+            channel_id: string;
+            /** Error Code */
+            error_code?: string | null;
+            /** Items */
+            items?: components["schemas"]["BatchItem"][];
+        };
+        /** WatchView */
+        WatchView: {
+            /** Channels */
+            channels: components["schemas"]["WatchedChannel"][];
+            /** Interval Min */
+            interval_min: number;
+            /** Next Check At */
+            next_check_at?: number | null;
+            /**
+             * Running
+             * @description The periodic check is on (off without network: STREAMCUT_OFFLINE)
+             */
+            running: boolean;
+        };
+        /** WatchedChannel */
+        WatchedChannel: {
+            /**
+             * Added At
+             * @description Epoch seconds; VODs published before it are not imported by themselves
+             */
+            added_at: number;
+            /**
+             * Auto Analyze
+             * @default true
+             */
+            auto_analyze: boolean;
+            /**
+             * Channel
+             * @description Channel name / handle as recognized from the link
+             */
+            channel: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Fast Mode
+             * @description null = automatic (on for VODs longer than 30 min)
+             */
+            fast_mode?: boolean | null;
+            /** Id */
+            id: string;
+            /** Last Checked */
+            last_checked?: number | null;
+            /**
+             * Last Error
+             * @description Error code of the last check, if it failed
+             */
+            last_error?: string | null;
+            /**
+             * Last Queued
+             * @description VODs queued by the last check
+             * @default 0
+             */
+            last_queued: number;
+            /**
+             * Min Duration Min
+             * @description Shorter VODs are ignored
+             * @default 10
+             */
+            min_duration_min: number;
+            platform: components["schemas"]["Platform"];
+            /**
+             * Seeded
+             * @description The VODs present when it was added are known (marked seen)
+             * @default false
+             */
+            seeded: boolean;
+            /**
+             * Seen
+             * @description VOD ids already handled (queued, skipped or refused)
+             */
+            seen?: string[];
+            /**
+             * Template Id
+             * @description Look applied to its new projects after the analysis
+             */
+            template_id?: string | null;
+            /**
+             * Total Queued
+             * @default 0
+             */
+            total_queued: number;
+            /**
+             * Url
+             * @description The channel link as the user gave it
+             */
+            url: string;
+        };
+        /** WatchedChannelCreate */
+        WatchedChannelCreate: {
+            /**
+             * Auto Analyze
+             * @default true
+             */
+            auto_analyze: boolean;
+            /** Fast Mode */
+            fast_mode?: boolean | null;
+            /**
+             * Import Latest
+             * @description Also queue this many of its latest VODs now
+             * @default 0
+             */
+            import_latest: number;
+            /**
+             * Min Duration Min
+             * @default 10
+             */
+            min_duration_min: number;
+            /** Url */
+            url: string;
+        };
+        /** WatchedChannelPatch */
+        WatchedChannelPatch: {
+            /** Auto Analyze */
+            auto_analyze?: boolean | null;
+            /**
+             * Clear Fast Mode
+             * @description Back to automatic fast mode
+             * @default false
+             */
+            clear_fast_mode: boolean;
+            /**
+             * Clear Template
+             * @default false
+             */
+            clear_template: boolean;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Fast Mode */
+            fast_mode?: boolean | null;
+            /** Min Duration Min */
+            min_duration_min?: number | null;
+            /** Template Id */
+            template_id?: string | null;
+        };
         /**
          * WhisperModelName
          * @enum {string}
@@ -4457,6 +4698,25 @@ export interface components {
              * @constant
              */
             type: "task";
+        };
+        /**
+         * WsWatch
+         * @description Server -> client: the watcher queued new VODs of a channel.
+         */
+        WsWatch: {
+            /** Channel */
+            channel: string;
+            /** Channel Id */
+            channel_id: string;
+            platform: components["schemas"]["Platform"];
+            /** Queued */
+            queued: components["schemas"]["BatchItem"][];
+            /**
+             * Type
+             * @default watch
+             * @constant
+             */
+            type: "watch";
         };
     };
     responses: never;
@@ -5072,6 +5332,265 @@ export interface operations {
             };
         };
     };
+    listWatchedChannels: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addWatchedChannel: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchedChannelCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchCheckResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    checkAllChannels: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchCheckResult"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     listChannelVods: {
         parameters: {
             query?: never;
@@ -5094,6 +5613,269 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChannelVods"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    removeWatchedChannel: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    patchWatchedChannel: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchedChannelPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchedChannel"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    checkChannel: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchCheckResult"];
                 };
             };
             /** @description Bad Request */

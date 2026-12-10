@@ -8,7 +8,7 @@ import { Badge, Button, Card, CardTitle, ProgressBar, type BadgeTone } from '../
 import { isActive, useEngineStore } from '../store/engine'
 import { ScreenLayout } from './ScreenLayout'
 import { AiDeviceCard, LlmCard } from './AiCards'
-import { AboutCard, FoldersCard, GpuCard, HotkeysCard, LanguageCard, LimitsCard, ReportCard } from './SettingsCards'
+import { AboutCard, BackgroundCard, FoldersCard, GpuCard, HotkeysCard, LanguageCard, LimitsCard, ReportCard } from './SettingsCards'
 
 const statusTone: Record<TaskInfo['status'], BadgeTone> = {
   queued: 'neutral',
@@ -29,6 +29,7 @@ export function SettingsScreen() {
         <AiDeviceCard />
         <LlmCard />
         <FoldersCard />
+        <BackgroundCard />
         <HotkeysCard />
         <AboutCard />
         <ReportCard />

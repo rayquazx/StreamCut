@@ -31,6 +31,8 @@ from .projects import ProjectStore
 from .source.sections import SectionService
 from .source.service import SourceService
 from .batch.service import BatchService
+from .events import EventBus
+from .watch.service import Watcher
 from .resources.metrics import Monitor
 from .settings import SettingsStore
 from .llm import LlmKeys
@@ -81,7 +83,9 @@ def create_app(
 
             app.state.update_check = asyncio.create_task(check())
         app.state.monitor.start()
+        app.state.watcher.start()
         yield
+        await app.state.watcher.stop()
         app.state.monitor.stop()
         await app.state.tasks.shutdown()
 
@@ -105,6 +109,8 @@ def create_app(
         app.state.settings.on_change(lambda s: setattr(app.state.projects, 'root', app.state.settings.projects_dir()))
     app.state.source = SourceService(app.state.projects, app.state.tasks)
     app.state.batch = BatchService(app.state.projects, app.state.source)
+    app.state.events = EventBus()
+    app.state.watcher = Watcher(app.state.batch, lambda: app.state.settings.current, app.state.events)
     app.state.moments = MomentService(app.state.projects)
     app.state.composition = CompositionService(app.state.projects, app.state.moments, face_detector)
     app.state.sections = app.state.composition.sections = SectionService(app.state.projects, app.state.tasks)
