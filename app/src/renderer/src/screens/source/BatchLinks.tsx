@@ -1,7 +1,7 @@
 // Several links pasted at once -> one project each, downloaded and analysed through the job queue.
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ListPlus, Loader2, TriangleAlert, Zap } from 'lucide-react'
+import { Check, CircleSlash, ListPlus, Loader2, TriangleAlert, Zap } from 'lucide-react'
 import { Button } from '../../components/ui'
 import { platformOfUrl } from '../../lib/platform'
 import { fastModeFor, useSourceStore, type BatchLink } from '../../store/source'
@@ -41,6 +41,7 @@ const ICON: Record<BatchLink['state'], ReactNode> = {
   pending: null,
   adding: <Loader2 className="size-3.5 animate-spin text-muted" aria-hidden />,
   added: <Check className="size-3.5 text-success" aria-hidden />,
+  skipped: <CircleSlash className="size-3.5 text-subtle" aria-hidden />,
   failed: <TriangleAlert className="size-3.5 text-danger" aria-hidden />,
 }
 
@@ -49,7 +50,8 @@ export function BatchLinks() {
   const batch = useSourceStore((s) => s.batch)
   const starting = useSourceStore((s) => s.starting)
   const queueBatch = useSourceStore((s) => s.queueBatch)
-  const left = batch.filter((b) => b.state !== 'added').length
+  const left = batch.filter((b) => b.state !== 'added' && b.state !== 'skipped').length
+  const skipped = batch.filter((b) => b.state === 'skipped').length
   return (
     <div className="flex flex-col gap-3" data-testid="batch-links">
       <p className="text-sm text-fg">{t('screens.source.batch.found', { count: batch.length })}</p>
@@ -58,11 +60,14 @@ export function BatchLinks() {
           <li key={b.url} className="flex items-center gap-2 text-xs" data-state={b.state}>
             <span className="w-14 shrink-0 text-subtle">{t(`platform.${platformOfUrl(b.url) ?? 'twitch'}`)}</span>
             <span className="num min-w-0 flex-1 truncate text-muted" title={b.url}>{b.url}</span>
+            {b.state === 'skipped' && <span className="text-subtle">{t('screens.source.batch.skipped')}</span>}
+            {b.state === 'failed' && b.error && <span className="truncate text-danger">{t(`errors.${b.error.code}`, { defaultValue: t('errors.unknown') })}</span>}
             {ICON[b.state]}
           </li>
         ))}
       </ul>
       <p className="text-xs text-subtle">{t('screens.source.batch.hint')}</p>
+      {skipped > 0 && <p className="text-xs text-muted">{t('screens.source.batch.skippedHint', { count: skipped })}</p>}
       {/* lengths are unknown before each probe: without a saved choice every link's own length decides */}
       <FastModeToggle />
       <Button variant="primary" size="lg" disabled={starting || left === 0} onClick={() => void queueBatch()}>

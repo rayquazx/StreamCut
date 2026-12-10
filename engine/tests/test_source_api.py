@@ -113,8 +113,9 @@ def test_probe_rejects_invalid_and_live_links(client):
     for url, code in [
         ("https://vimeo.com/123", "unsupported_platform"),
         ("hello world", "unsupported_platform"),
-        ("https://www.youtube.com/@somechannel", "invalid_url"),
-        ("https://www.twitch.tv/somechannel", "live_not_supported"),
+        ("https://www.youtube.com/feed/trending", "invalid_url"),
+        ("https://player.twitch.tv/?channel=somechannel", "live_not_supported"),
+        ("https://www.twitch.tv/somechannel", "channel_link"),
     ]:
         r = client.post("/source/probe", json={"url": url})
         assert r.status_code == 400, url

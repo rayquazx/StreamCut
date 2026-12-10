@@ -2,6 +2,9 @@
 import {
   ENGINE_TOKEN_HEADER,
   type CreateFromUrlRequest,
+  type BatchRequest,
+  type BatchResponse,
+  type ChannelVods,
   type DemoTaskRequest,
   type ErrorResponse,
   type HealthResponse,
@@ -79,6 +82,10 @@ export interface EngineClient {
   getProject(id: string): Promise<Project>
   createProjectFromUrl(req: CreateFromUrlRequest): Promise<ProjectTaskResponse>
   createProjectFromFile(path: string, autoAnalyze?: boolean): Promise<ProjectTaskResponse>
+  /** A channel's latest past broadcasts (nothing downloaded); imported ones carry their project id. */
+  listChannelVods(url: string, limit: number): Promise<ChannelVods>
+  /** One project per link, queued in order; VODs that already have a project are skipped. */
+  queueBatch(req: Pick<BatchRequest, 'urls'> & Partial<BatchRequest>): Promise<BatchResponse>
   retryProject(id: string): Promise<ProjectTaskResponse>
   /** Fast mode -> regular: the whole video in the chosen quality (task ref `video:<id>`). */
   downloadFullVideo(id: string): Promise<TaskInfo>
@@ -219,6 +226,8 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     getProject: (id) => request('GET', project(id)),
     createProjectFromUrl: (req) => request('POST', '/projects/from-url', req),
     createProjectFromFile: (path, autoAnalyze = false) => request('POST', '/projects/from-file', { path, auto_analyze: autoAnalyze }),
+    listChannelVods: (url, limit) => request('POST', '/channels/vods', { url, limit }),
+    queueBatch: (req) => request('POST', '/batch', req),
     retryProject: (id) => request('POST', `${project(id)}/retry`),
     downloadFullVideo: (id) => request('POST', `${project(id)}/full-video`),
     posterUrl: (id, version = 0) =>

@@ -76,6 +76,10 @@ from ..schemas import (
     StartAnalysisRequest,
     CreateFromFileRequest,
     CreateFromUrlRequest,
+    BatchRequest,
+    BatchResponse,
+    ChannelVods,
+    ChannelVodsRequest,
     DemoTaskRequest,
     ErrorResponse,
     HealthResponse,
@@ -193,6 +197,18 @@ async def create_project_from_url(body: CreateFromUrlRequest, request: Request) 
 @router.post("/projects/from-file", response_model=ProjectTaskResponse, operation_id="createProjectFromFile")
 async def create_project_from_file(body: CreateFromFileRequest, request: Request) -> ProjectTaskResponse:
     return await _source(request).create_from_file(body)
+
+
+@router.post("/channels/vods", response_model=ChannelVods, operation_id="listChannelVods")
+async def list_channel_vods(body: ChannelVodsRequest, request: Request) -> ChannelVods:
+    """A channel's latest past broadcasts (flat listing, nothing downloaded); marks the ones already imported."""
+    return await request.app.state.batch.channel_vods(body.url, body.limit)
+
+
+@router.post("/batch", response_model=BatchResponse, operation_id="queueBatch")
+async def queue_batch(body: BatchRequest, request: Request) -> BatchResponse:
+    """One project per link, queued in order (download, then the analysis); known VODs are skipped."""
+    return await request.app.state.batch.enqueue(body)
 
 
 @router.get("/projects/{project_id}", response_model=Project, operation_id="getProject")

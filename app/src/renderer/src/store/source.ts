@@ -1,6 +1,6 @@
 // Source screen state: link input, metadata probe, quality choice, project start.
 import { create } from 'zustand'
-import type { LinkInfo } from '@streamcut/shared'
+import type { ChannelVods, LinkInfo } from '@streamcut/shared'
 import { toUiError, type UiError } from '../lib/errors'
 import { notifyError } from '../lib/notify'
 import { extractLinks, looksLikeLink } from '../lib/platform'
@@ -27,6 +27,11 @@ interface SourceStore {
   /** Detects several links in pasted text; returns true when it switched to batch mode. */
   takeBatch(text: string): boolean
   queueBatch(): Promise<void>
+  /** A channel link: its latest past broadcasts to pick from. */
+  channel: ChannelPick | null
+  loadChannel(url: string, limit?: number): Promise<void>
+  toggleChannelVod(url: string): void
+  queueChannel(): Promise<void>
   setUrl(url: string): void
   check(url?: string): Promise<void>
   selectQuality(id: string): void
@@ -39,10 +44,23 @@ interface SourceStore {
 
 export interface BatchLink {
   url: string
-  state: 'pending' | 'adding' | 'added' | 'failed'
+  state: 'pending' | 'adding' | 'added' | 'skipped' | 'failed'
+  error?: UiError
 }
 
+export interface ChannelPick {
+  url: string
+  limit: number
+  loading: boolean
+  error: UiError | null
+  data: ChannelVods | null
+  /** VOD urls ticked for the queue */
+  picked: string[]
+}
+
+export const CHANNEL_DEFAULT_LIMIT = 5
 let probeSeq = 0
+let channelSeq = 0
 const AUTO_ANALYZE_KEY = 'streamcut.autoAnalyze'
 
 function savedAutoAnalyze(): boolean {
@@ -93,6 +111,7 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
   autoAnalyze: savedAutoAnalyze(),
   fastMode: savedFastMode(),
   batch: [],
+  channel: null,
 
   setFastMode: (on) => {
     set({ fastMode: on })
@@ -116,7 +135,7 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
     const links = extractLinks(text)
     if (links.length < 2) return false
     probeSeq++
-    set({ url: '', probe: null, probeError: null, probing: false, qualityId: null, startError: null,
+    set({ url: '', probe: null, probeError: null, probing: false, qualityId: null, startError: null, channel: null,
       batch: links.map((url) => ({ url, state: 'pending' })) })
     return true
   },
@@ -124,35 +143,75 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
   queueBatch: async () => {
     const c = client()
     if (!c || get().starting) return
-    set({ starting: true })
-    const mark = (url: string, state: BatchLink['state']) =>
-      set((s) => ({ batch: s.batch.map((b) => (b.url === url ? { ...b, state } : b)) }))
-    for (const { url, state } of get().batch) {
-      if (state === 'added') continue
-      mark(url, 'adding')
-      try {
-        const probe = await c.probeLink(url)
-        const quality = probe.qualities.find((q) => q.height <= 1080) ?? probe.qualities[0]
-        if (!quality) throw { code: 'quality_unavailable' } satisfies UiError
-        // always analysed: adding a batch means "process these unattended"
-        const res = await c.createProjectFromUrl({
-          url: probe.url, quality_id: quality.id, auto_analyze: true, fast_mode: fastModeFor(get().fastMode, probe.duration_s),
+    const urls = get().batch.filter((b) => b.state !== 'added' && b.state !== 'skipped').map((b) => b.url)
+    if (!urls.length) return
+    set((s) => ({ starting: true, batch: s.batch.map((b) => (urls.includes(b.url) ? { ...b, state: 'adding' } : b)) }))
+    try {
+      // the engine probes, skips VODs that already have a project and queues the rest in order
+      const res = await c.queueBatch({ urls, auto_analyze: true, fast_mode: get().fastMode })
+      const byUrl = new Map(res.items.map((i) => [i.url, i]))
+      for (const item of res.items) if (item.task) useEngineStore.getState().addTask(item.task)
+      set((s) => ({
+        batch: s.batch.map((b) => {
+          const item = byUrl.get(b.url)
+          if (!item) return b
+          const state = item.status === 'queued' ? 'added' : item.status === 'skipped' ? 'skipped' : 'failed'
+          return { ...b, state, error: item.error_code ? { code: item.error_code } : undefined }
+        }),
+      }))
+      const failed = res.items.filter((i) => i.status === 'failed')
+      if (failed.length) {
+        notifyError({ code: failed[0].error_code ?? 'unknown' }, 'source.batch', {
+          detail: failed.map((i) => `${i.url}: ${i.error_code} ${i.error_message ?? ''}`).join('\n'),
         })
-        useEngineStore.getState().addTask(res.task)
-        mark(url, 'added')
-      } catch (err) {
-        mark(url, 'failed')
-        notifyError(err, 'source.batch', { detail: `${url}` })
       }
+    } catch (err) {
+      set((s) => ({ batch: s.batch.map((b) => (b.state === 'adding' ? { ...b, state: 'failed' } : b)) }))
+      notifyError(err, 'source.batch')
+    } finally {
+      set({ starting: false })
+      void useProjectStore.getState().loadRecent()
     }
-    set({ starting: false })
-    void useProjectStore.getState().loadRecent()
   },
 
+  loadChannel: async (url, limit) => {
+    const c = client()
+    if (!c) return
+    const current = get().channel
+    const n = limit ?? current?.limit ?? CHANNEL_DEFAULT_LIMIT
+    const seq = ++channelSeq
+    set({ channel: { url, limit: n, loading: true, error: null, data: current?.url === url ? current.data : null, picked: [] } })
+    try {
+      const data = await c.listChannelVods(url, n)
+      if (seq !== channelSeq) return
+      // new VODs are ticked; imported ones are shown but left out
+      const picked = data.vods.filter((v) => !v.project_id).map((v) => v.url)
+      set({ channel: { url, limit: n, loading: false, error: null, data, picked } })
+    } catch (err) {
+      if (seq !== channelSeq) return
+      set({ channel: { url, limit: n, loading: false, error: toUiError(err), data: null, picked: [] } })
+    }
+  },
+
+  toggleChannelVod: (url) =>
+    set((s) => {
+      if (!s.channel) return {}
+      const picked = s.channel.picked.includes(url) ? s.channel.picked.filter((u) => u !== url) : [...s.channel.picked, url]
+      return { channel: { ...s.channel, picked } }
+    }),
+
+  queueChannel: async () => {
+    const ch = get().channel
+    if (!ch?.picked.length) return
+    // newest first in the listing; queue the oldest first so they finish in stream order
+    const order = (ch.data?.vods ?? []).map((v) => v.url).filter((u) => ch.picked.includes(u)).reverse()
+    set({ batch: order.map((url) => ({ url, state: 'pending' })) })
+    await get().queueBatch()
+  },
   setUrl: (url) => {
     if (url === get().url) return
     probeSeq++ // invalidate in-flight probes
-    set({ url, probe: null, probeError: null, probing: false, qualityId: null, startError: null, batch: [] })
+    set({ url, probe: null, probeError: null, probing: false, qualityId: null, startError: null, batch: [], channel: null })
   },
 
   check: async (raw) => {
@@ -178,7 +237,9 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
       set({ probe, qualityId: preferred?.id ?? null })
     } catch (err) {
       if (seq !== probeSeq) return
-      set({ probeError: toUiError(err) })
+      const error = toUiError(err)
+      if (error.code === 'channel_link') void get().loadChannel(url) // not a failure: offer its latest VODs
+      else set({ probeError: error })
     } finally {
       if (seq === probeSeq) set({ probing: false })
     }
@@ -237,6 +298,6 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
 
   clear: () => {
     probeSeq++
-    set({ url: '', probe: null, probeError: null, probing: false, qualityId: null, startError: null, batch: [] })
+    set({ url: '', probe: null, probeError: null, probing: false, qualityId: null, startError: null, batch: [], channel: null })
   },
 }))

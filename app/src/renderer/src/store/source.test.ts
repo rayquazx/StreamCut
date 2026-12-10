@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LinkInfo } from '@streamcut/shared'
+import type { BatchRequest, LinkInfo } from '@streamcut/shared'
 import { EngineApiError, type EngineClient } from '../api/engineClient'
 import { makeProbe, makeProject, makeTask } from '../test/fixtures'
 import { useEngineStore } from './engine'
@@ -123,20 +123,54 @@ describe('several links at once', () => {
     expect(extractLinks('https://vimeo.com/1 hello')).toEqual([])
   })
 
-  it('queues each link as its own analysed project; a failing link does not stop the rest', async () => {
-    const probeLink = vi.fn(async (url: string) => {
-      if (url.includes('bad')) throw new EngineApiError('vod_private', 'private', 400)
-      return makeProbe({ url })
-    })
-    const createProjectFromUrl = vi.fn(async () => ({ project: makeProject(), task: makeTask({ status: 'queued' }) }))
-    useEngineStore.setState({ client: mockClient({ probeLink, createProjectFromUrl, listProjects: vi.fn(async () => []) }) })
-    expect(useSourceStore.getState().takeBatch('https://youtu.be/one1111111\nhttps://youtu.be/bad1111111\nhttps://youtu.be/two2222222')).toBe(true)
+  it('queues the links through the engine; failed and skipped ones are marked, a retry sends only the failed', async () => {
+    const queueBatch = vi.fn(async (req: BatchRequest) => ({
+      items: req.urls.map((url) =>
+        url.includes('bad')
+          ? { url, status: 'failed' as const, error_code: 'vod_private' }
+          : url.includes('old')
+            ? { url, status: 'skipped' as const, project_id: 'p-old' }
+            : { url, status: 'queued' as const, project_id: 'p', task: makeTask({ id: `t-${url}`, status: 'queued' }) },
+      ),
+    }))
+    useEngineStore.setState({ client: mockClient({ queueBatch, listProjects: vi.fn(async () => []) }) })
+    expect(useSourceStore.getState().takeBatch(
+      'https://youtu.be/one1111111\nhttps://youtu.be/bad1111111\nhttps://youtu.be/old1111111\nhttps://youtu.be/two2222222',
+    )).toBe(true)
     await useSourceStore.getState().queueBatch()
-    expect(useSourceStore.getState().batch.map((b) => b.state)).toEqual(['added', 'failed', 'added'])
-    expect(createProjectFromUrl).toHaveBeenCalledTimes(2)
-    expect(createProjectFromUrl).toHaveBeenCalledWith(expect.objectContaining({ auto_analyze: true, quality_id: 'q1' }))
-    await useSourceStore.getState().queueBatch() // retry: only the failed one is tried again
-    expect(probeLink).toHaveBeenCalledTimes(4)
+    expect(useSourceStore.getState().batch.map((b) => b.state)).toEqual(['added', 'failed', 'skipped', 'added'])
+    expect(useSourceStore.getState().batch[1].error).toEqual({ code: 'vod_private' })
+    expect(queueBatch).toHaveBeenCalledWith(expect.objectContaining({ auto_analyze: true }))
+    expect(Object.keys(useEngineStore.getState().tasks)).toHaveLength(2)
+    await useSourceStore.getState().queueBatch() // retry: only the failed one is sent again
+    expect(queueBatch).toHaveBeenLastCalledWith(expect.objectContaining({ urls: ['https://youtu.be/bad1111111'] }))
+  })
+
+  it('a channel link lists its latest VODs; new ones are ticked and queued oldest first', async () => {
+    const vods = [
+      { url: 'https://www.twitch.tv/videos/3', video_id: '3', title: 'Newest', published_at: 3 },
+      { url: 'https://www.twitch.tv/videos/2', video_id: '2', title: 'Imported', published_at: 2, project_id: 'p2' },
+      { url: 'https://www.twitch.tv/videos/1', video_id: '1', title: 'Oldest', published_at: 1 },
+    ]
+    const listChannelVods = vi.fn(async () => ({ platform: 'twitch' as const, channel: 'streamer', url: 'x', vods }))
+    const queueBatch = vi.fn(async (req: BatchRequest) => ({
+      items: req.urls.map((url) => ({ url, status: 'queued' as const, task: makeTask({ id: url, status: 'queued' }) })),
+    }))
+    const probeLink = vi.fn(async () => {
+      throw new EngineApiError('channel_link', 'channel', 400, { platform: 'twitch', channel: 'streamer' })
+    })
+    useEngineStore.setState({ client: mockClient({ probeLink, listChannelVods, queueBatch, listProjects: vi.fn(async () => []) }) })
+    await useSourceStore.getState().check('https://www.twitch.tv/streamer')
+    await vi.waitFor(() => expect(useSourceStore.getState().channel?.loading).toBe(false))
+    const s = useSourceStore.getState()
+    expect(s.probeError).toBeNull()
+    expect(listChannelVods).toHaveBeenCalledWith('https://www.twitch.tv/streamer', 5)
+    expect(s.channel?.picked).toEqual(['https://www.twitch.tv/videos/3', 'https://www.twitch.tv/videos/1'])
+    await useSourceStore.getState().queueChannel()
+    expect(queueBatch).toHaveBeenCalledWith(expect.objectContaining({
+      urls: ['https://www.twitch.tv/videos/1', 'https://www.twitch.tv/videos/3'],
+    }))
+    expect(useSourceStore.getState().batch.map((b) => b.state)).toEqual(['added', 'added'])
   })
 
   it('one link is not a batch', () => {

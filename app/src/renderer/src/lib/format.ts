@@ -21,6 +21,12 @@ export function formatBytes(bytes: number | null | undefined, lang = 'ru'): stri
 }
 
 /** 2772 -> "46:12", 3723 -> "1:02:03". */
+/** Epoch seconds -> short local date ("3 дек. 2026"); empty when unknown. */
+export function formatDate(epochS: number | null | undefined, lang = 'ru'): string {
+  if (!epochS) return ''
+  return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(epochS * 1000))
+}
+
 export function formatDuration(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return '—'
   const total = Math.round(seconds)

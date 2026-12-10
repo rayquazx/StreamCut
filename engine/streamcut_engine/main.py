@@ -30,6 +30,7 @@ from .profiles import ProfileStore
 from .projects import ProjectStore
 from .source.sections import SectionService
 from .source.service import SourceService
+from .batch.service import BatchService
 from .resources.metrics import Monitor
 from .settings import SettingsStore
 from .llm import LlmKeys
@@ -103,6 +104,7 @@ def create_app(
     if projects_dir is None:
         app.state.settings.on_change(lambda s: setattr(app.state.projects, 'root', app.state.settings.projects_dir()))
     app.state.source = SourceService(app.state.projects, app.state.tasks)
+    app.state.batch = BatchService(app.state.projects, app.state.source)
     app.state.moments = MomentService(app.state.projects)
     app.state.composition = CompositionService(app.state.projects, app.state.moments, face_detector)
     app.state.sections = app.state.composition.sections = SectionService(app.state.projects, app.state.tasks)

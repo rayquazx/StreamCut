@@ -109,11 +109,22 @@
         "found": "Links found: {{count}}",
         "hint": "Each link becomes its own project: up to 1080p, downloads and moment search run through the queue.",
         "add": "Add to queue: {{count}}",
-        "done": "All added to the queue"
+        "done": "All added to the queue",
+        "skipped": "already there",
+        "skippedHint_one": "{{count}} VOD already has a project and was skipped.",
+        "skippedHint_other": "{{count}} VODs already have projects and were skipped."
+      },
+      "channel": {
+        "title": "{{channel}}: latest broadcasts",
+        "loading": "Reading the channel's broadcasts…",
+        "limit": "Latest",
+        "refresh": "Refresh the list",
+        "empty": "This channel has no available broadcasts.",
+        "imported": "already imported"
       },
       "link": {
         "title": "VOD link",
-        "placeholder": "https://www.twitch.tv/videos/… or youtube.com/watch?v=…",
+        "placeholder": "A VOD or channel link: twitch.tv/videos/…, youtube.com/@…",
         "paste": "Paste",
         "check": "Check",
         "clear": "Clear",
@@ -275,6 +286,9 @@
     "invalid_url": "This is not a video link. A link to a VOD, clip or video is needed.",
     "unsupported_platform": "Twitch, YouTube and Kick links are supported.",
     "live_not_supported": "This is a live stream. Paste a link to the recording (VOD).",
+    "channel_link": "This is a channel link: pick broadcasts from the list.",
+    "channel_not_found": "This is not a channel link.",
+    "channel_listing_unsupported": "Could not read this channel's broadcasts. Paste the VOD links one by one.",
     "vod_private": "The video is private — only the author has access.",
     "vod_not_found": "The video was deleted or does not exist.",
     "vod_subscribers_only": "This VOD is for the channel's subscribers only.",

@@ -1,7 +1,12 @@
 import pytest
 
 from streamcut_engine.schemas import LinkKind, Platform
-from streamcut_engine.source.platforms import detect_platform, parse_timecode, platform_of_host
+from streamcut_engine.source.platforms import (
+    channel_listing_urls,
+    detect_platform,
+    parse_timecode,
+    platform_of_host,
+)
 
 YT = Platform.youtube
 TW = Platform.twitch
@@ -31,7 +36,9 @@ KI = Platform.kick
         ("https://player.twitch.tv/?video=v2245678901&parent=x.com", TW, LinkKind.vod, "2245678901", None),
         ("https://clips.twitch.tv/FunnyClipSlug-abc123", TW, LinkKind.clip, "FunnyClipSlug-abc123", None),
         ("https://www.twitch.tv/somechannel/clip/FunnyClipSlug-abc123", TW, LinkKind.clip, "FunnyClipSlug-abc123", None),
-        ("https://www.twitch.tv/SomeChannel", TW, LinkKind.live, "somechannel", None),
+        ("https://www.twitch.tv/SomeChannel", TW, LinkKind.channel, "somechannel", None),
+        ("https://www.twitch.tv/SomeChannel/videos?filter=archives", TW, LinkKind.channel, "somechannel", None),
+        ("https://player.twitch.tv/?channel=SomeChannel", TW, LinkKind.live, "somechannel", None),
         # Kick
         ("https://kick.com/video/0b4f4f0e-1c2d-4e5f-8a9b-123456789abc", KI, LinkKind.vod,
          "0b4f4f0e-1c2d-4e5f-8a9b-123456789abc", None),
@@ -39,7 +46,13 @@ KI = Platform.kick
          "0b4f4f0e-1c2d-4e5f-8a9b-123456789abc", 90),
         ("https://kick.com/streamer/clips/clip_01HABCDEF", KI, LinkKind.clip, "clip_01HABCDEF", None),
         ("https://kick.com/streamer?clip=clip_01HABCDEF", KI, LinkKind.clip, "clip_01HABCDEF", None),
-        ("https://www.kick.com/streamer", KI, LinkKind.live, "streamer", None),
+        ("https://www.kick.com/streamer", KI, LinkKind.channel, "streamer", None),
+        ("https://kick.com/Streamer/videos", KI, LinkKind.channel, "streamer", None),
+        # YouTube channels
+        ("https://www.youtube.com/@SomeStreamer", YT, LinkKind.channel, "@SomeStreamer", None),
+        ("https://www.youtube.com/@SomeStreamer/streams", YT, LinkKind.channel, "@SomeStreamer", None),
+        ("https://youtube.com/channel/UC1234567890abcdefghij", YT, LinkKind.channel, "channel/UC1234567890abcdefghij", None),
+        ("https://www.youtube.com/c/SomeName/videos", YT, LinkKind.channel, "c/SomeName", None),
     ],
 )
 def test_detect_platform(url, platform, kind, video_id, start):
@@ -57,7 +70,8 @@ def test_detect_platform(url, platform, kind, video_id, start):
         "ftp://youtube.com/watch?v=dQw4w9WgXcQ",
         "https://example.com/video.mp4",
         "https://www.youtube.com/watch?v=short",
-        "https://www.youtube.com/@channel",
+        "https://www.youtube.com/@",
+        "https://www.youtube.com/feed/subscriptions",
         "https://www.twitch.tv/directory",
         "https://www.twitch.tv/videos/notanumber",
         "https://vimeo.com/123456",
@@ -80,3 +94,14 @@ def test_platform_of_host_for_chip_highlight():
 )
 def test_parse_timecode(value, seconds):
     assert parse_timecode(value) == seconds
+
+
+def test_channel_listing_urls():
+    assert channel_listing_urls(detect_platform("twitch.tv/Foo")) == [
+        "https://www.twitch.tv/foo/videos?filter=archives&sort=time"
+    ]
+    assert channel_listing_urls(detect_platform("kick.com/foo")) == ["https://kick.com/foo/videos"]
+    assert channel_listing_urls(detect_platform("youtube.com/@Foo/videos")) == [
+        "https://www.youtube.com/@Foo/streams",
+        "https://www.youtube.com/@Foo/videos",
+    ]

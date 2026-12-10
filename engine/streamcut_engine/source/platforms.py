@@ -90,6 +90,12 @@ def _youtube(host: str, seg: list[str], query: dict[str, list[str]]) -> Platform
             video_id = seg[1]
     if video_id and _YT_ID.match(video_id):
         return PlatformMatch(Platform.youtube, LinkKind.video, video_id, start)
+    if host == "youtube.com" and seg:
+        # channel pages: /@handle, /channel/UC…, /c/name, /user/name (+ /streams, /videos …)
+        if seg[0].startswith("@") and len(seg[0]) > 1:
+            return PlatformMatch(Platform.youtube, LinkKind.channel, seg[0])
+        if len(seg) >= 2 and seg[0] in ("channel", "c", "user"):
+            return PlatformMatch(Platform.youtube, LinkKind.channel, f"{seg[0]}/{seg[1]}")
     return None
 
 
@@ -112,8 +118,11 @@ def _twitch(host: str, seg: list[str], query: dict[str, list[str]]) -> PlatformM
         return PlatformMatch(Platform.twitch, LinkKind.vod, seg[2], start)
     if len(seg) >= 3 and seg[1] == "clip":
         return PlatformMatch(Platform.twitch, LinkKind.clip, seg[2])
-    if len(seg) == 1 and seg[0].lower() not in _TWITCH_RESERVED and re.match(r"^\w{2,25}$", seg[0]):
-        return PlatformMatch(Platform.twitch, LinkKind.live, seg[0].lower())
+    if seg[0].lower() in _TWITCH_RESERVED or not re.match(r"^\w{2,25}$", seg[0]):
+        return None
+    # twitch.tv/<ch> is the live page; with no VOD id we treat it as the channel (its past broadcasts)
+    if len(seg) == 1 or (len(seg) == 2 and seg[1] in ("videos", "schedule", "about")):
+        return PlatformMatch(Platform.twitch, LinkKind.channel, seg[0].lower())
     return None
 
 
@@ -127,12 +136,27 @@ def _kick(host: str, seg: list[str], query: dict[str, list[str]]) -> PlatformMat
         return PlatformMatch(Platform.kick, LinkKind.vod, seg[2], start)
     if len(seg) >= 3 and seg[1] == "clips":
         return PlatformMatch(Platform.kick, LinkKind.clip, seg[2])
-    if len(seg) == 1 and seg[0].lower() not in _KICK_RESERVED:
+    if seg[0].lower() in _KICK_RESERVED:
+        return None
+    if len(seg) == 1:
         clip = _q(query, "clip")
         if clip:
             return PlatformMatch(Platform.kick, LinkKind.clip, clip)
-        return PlatformMatch(Platform.kick, LinkKind.live, seg[0].lower())
+        return PlatformMatch(Platform.kick, LinkKind.channel, seg[0].lower())
+    if len(seg) == 2 and seg[1] == "videos":
+        return PlatformMatch(Platform.kick, LinkKind.channel, seg[0].lower())
     return None
+
+
+def channel_listing_urls(match: PlatformMatch) -> list[str]:
+    """Pages yt-dlp reads a channel's past broadcasts from, best first."""
+    name = match.video_id
+    if match.platform == Platform.twitch:
+        return [f"https://www.twitch.tv/{name}/videos?filter=archives&sort=time"]
+    if match.platform == Platform.kick:
+        return [f"https://kick.com/{name}/videos"]
+    base = f"https://www.youtube.com/{name}"
+    return [f"{base}/streams", f"{base}/videos"]  # past live streams first, uploads otherwise
 
 
 def platform_of_host(url: str) -> Platform | None:

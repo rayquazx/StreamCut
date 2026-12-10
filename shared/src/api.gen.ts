@@ -59,6 +59,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue Batch
+         * @description One project per link, queued in order (download, then the analysis); known VODs are skipped.
+         */
+        post: operations["queueBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cache": {
         parameters: {
             query?: never;
@@ -90,6 +110,26 @@ export interface paths {
          * @description Delete regenerable files only: preview frames, editor proxies, thumbnails, ASS files (analysis is kept).
          */
         post: operations["clearCache"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/channels/vods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List Channel Vods
+         * @description A channel's latest past broadcasts (flat listing, nothing downloaded); marks the ones already imported.
+         */
+        post: operations["listChannelVods"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1901,6 +1941,55 @@ export interface components {
              */
             watermark_opacity: number;
         };
+        /** BatchItem */
+        BatchItem: {
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "skipped" | "failed";
+            task?: components["schemas"]["TaskInfo"] | null;
+            /** Url */
+            url: string;
+        };
+        /** BatchRequest */
+        BatchRequest: {
+            /**
+             * Auto Analyze
+             * @default true
+             */
+            auto_analyze: boolean;
+            /**
+             * Fast Mode
+             * @description null = automatic: on for VODs longer than 30 min
+             */
+            fast_mode?: boolean | null;
+            /**
+             * Max Height
+             * @description Best quality up to this height
+             * @default 1080
+             */
+            max_height: number;
+            /**
+             * Skip Existing
+             * @description Skip VODs that already have a project
+             * @default true
+             */
+            skip_existing: boolean;
+            /** Urls */
+            urls: string[];
+        };
+        /** BatchResponse */
+        BatchResponse: {
+            /** Items */
+            items: components["schemas"]["BatchItem"][];
+        };
         /** CacheInfo */
         CacheInfo: {
             /** Bytes */
@@ -1912,6 +2001,52 @@ export interface components {
              * @description Shared cache folder, or the projects folder when the cache lives in projects
              */
             path: string;
+        };
+        /** ChannelVod */
+        ChannelVod: {
+            /** Duration S */
+            duration_s?: number | null;
+            /**
+             * Project Id
+             * @description Already imported into this project
+             */
+            project_id?: string | null;
+            /** Published At */
+            published_at?: number | null;
+            /** Thumbnail Url */
+            thumbnail_url?: string | null;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /** Video Id */
+            video_id: string;
+        };
+        /** ChannelVods */
+        ChannelVods: {
+            /** Channel */
+            channel: string;
+            platform: components["schemas"]["Platform"];
+            /**
+             * Url
+             * @description The listing that was read
+             */
+            url: string;
+            /** Vods */
+            vods: components["schemas"]["ChannelVod"][];
+        };
+        /** ChannelVodsRequest */
+        ChannelVodsRequest: {
+            /**
+             * Limit
+             * @default 5
+             */
+            limit: number;
+            /**
+             * Url
+             * @description A channel link (or a bare channel name link)
+             */
+            url: string;
         };
         /** ClipBannerState */
         ClipBannerState: {
@@ -2801,6 +2936,11 @@ export interface components {
         };
         /** LinkInfo */
         LinkInfo: {
+            /**
+             * Category
+             * @description Game / stream category, when the platform gives one
+             */
+            category?: string | null;
             /** Channel */
             channel?: string | null;
             /** Duration S */
@@ -2812,6 +2952,11 @@ export interface components {
             has_chat: boolean;
             kind: components["schemas"]["LinkKind"];
             platform: components["schemas"]["Platform"];
+            /**
+             * Published At
+             * @description When the VOD was published (epoch seconds)
+             */
+            published_at?: number | null;
             /** Qualities */
             qualities: components["schemas"]["QualityOption"][];
             /**
@@ -2832,7 +2977,7 @@ export interface components {
          * LinkKind
          * @enum {string}
          */
-        LinkKind: "vod" | "clip" | "video" | "live";
+        LinkKind: "vod" | "clip" | "video" | "live" | "channel";
         /** LlmCheckResult */
         LlmCheckResult: {
             /**
@@ -3384,6 +3529,11 @@ export interface components {
         ProjectMetadata: {
             /** Audio Codec */
             audio_codec?: string | null;
+            /**
+             * Category
+             * @description Game / stream category, when known
+             */
+            category?: string | null;
             /** Channel */
             channel?: string | null;
             /** Container */
@@ -3399,6 +3549,11 @@ export interface components {
             has_chat: boolean;
             /** Height */
             height?: number | null;
+            /**
+             * Published At
+             * @description VOD publish time (epoch seconds); a local file's modification time
+             */
+            published_at?: number | null;
             /** Size Bytes */
             size_bytes?: number | null;
             /** Thumbnail Url */
@@ -4658,6 +4813,95 @@ export interface operations {
             };
         };
     };
+    queueBatch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getCache: {
         parameters: {
             query?: never;
@@ -4761,6 +5005,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CacheInfo"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listChannelVods: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelVodsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelVods"];
                 };
             };
             /** @description Bad Request */

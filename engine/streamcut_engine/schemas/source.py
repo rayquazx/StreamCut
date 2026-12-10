@@ -24,6 +24,7 @@ class LinkKind(str, Enum):
     clip = "clip"
     video = "video"
     live = "live"
+    channel = "channel"
 
 
 class ProbeLinkRequest(BaseModel):
@@ -50,6 +51,8 @@ class LinkInfo(BaseModel):
     duration_s: float | None = None
     thumbnail_url: str | None = None
     has_chat: bool = False
+    published_at: float | None = Field(default=None, description="When the VOD was published (epoch seconds)")
+    category: str | None = Field(default=None, description="Game / stream category, when the platform gives one")
     qualities: list[QualityOption]
 
 
@@ -115,6 +118,10 @@ class ProjectMetadata(BaseModel):
     container: str | None = None
     size_bytes: int | None = None
     has_chat: bool = False
+    published_at: float | None = Field(
+        default=None, description="VOD publish time (epoch seconds); a local file's modification time"
+    )
+    category: str | None = Field(default=None, description="Game / stream category, when known")
 
 
 class ProjectPaths(BaseModel):
@@ -368,6 +375,52 @@ class CreateFromFileRequest(BaseModel):
 class ProjectTaskResponse(BaseModel):
     project: Project
     task: TaskInfo
+
+
+# --- channels and batches ---------------------------------------------------
+
+
+class ChannelVodsRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048, description="A channel link (or a bare channel name link)")
+    limit: int = Field(default=5, ge=1, le=50)
+
+
+class ChannelVod(BaseModel):
+    url: str
+    video_id: str
+    title: str
+    duration_s: float | None = None
+    published_at: float | None = None
+    thumbnail_url: str | None = None
+    project_id: str | None = Field(default=None, description="Already imported into this project")
+
+
+class ChannelVods(BaseModel):
+    platform: Platform
+    channel: str
+    url: str = Field(description="The listing that was read")
+    vods: list[ChannelVod]
+
+
+class BatchRequest(BaseModel):
+    urls: list[str] = Field(min_length=1, max_length=50)
+    auto_analyze: bool = True
+    fast_mode: bool | None = Field(default=None, description="null = automatic: on for VODs longer than 30 min")
+    max_height: int = Field(default=1080, ge=144, le=4320, description="Best quality up to this height")
+    skip_existing: bool = Field(default=True, description="Skip VODs that already have a project")
+
+
+class BatchItem(BaseModel):
+    url: str
+    status: Literal["queued", "skipped", "failed"]
+    project_id: str | None = None
+    task: TaskInfo | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+
+
+class BatchResponse(BaseModel):
+    items: list[BatchItem]
 
 
 class ModelInfo(BaseModel):

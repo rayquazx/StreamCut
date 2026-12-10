@@ -79,6 +79,10 @@ class SourceService:
             raise EngineError("unsupported_platform", f"Unsupported link: {url}", 400)
         if match.kind == LinkKind.live:
             raise EngineError("live_not_supported", "Live streams are not supported, use the VOD link", 400)
+        if match.kind == LinkKind.channel:
+            # not an error for the UI: it offers the channel's latest VODs instead (POST /channels/vods)
+            raise EngineError("channel_link", "This is a channel link, not a VOD", 400,
+                              params={"platform": match.platform.value, "channel": match.video_id})
 
         want_chat = match.platform == Platform.twitch and match.kind == LinkKind.vod
         info_coro = run_in_thread(lambda _: ytdlp.probe_url(url, match))
@@ -122,6 +126,8 @@ class SourceService:
                 fps=quality.fps,
                 size_bytes=quality.size_bytes,
                 has_chat=link.has_chat,
+                published_at=link.published_at,
+                category=link.category,
             ),
         )
         project.auto_analyze = req.auto_analyze
@@ -145,7 +151,7 @@ class SourceService:
         project = self.store.create(
             path.stem,
             ProjectSource(kind=SourceKind.file, file_path=str(path.resolve())),
-            _metadata_from_media(ProjectMetadata(title=path.stem), info),
+            _metadata_from_media(ProjectMetadata(title=path.stem, published_at=path.stat().st_mtime), info),
         )
         project.paths.video = str(path.resolve())  # imported in place, never copied
         project.auto_analyze = req.auto_analyze

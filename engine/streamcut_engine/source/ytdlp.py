@@ -215,8 +215,102 @@ def probe_url(url: str, match: PlatformMatch) -> LinkInfo:
         channel=info.get("uploader") or info.get("channel") or info.get("creator"),
         duration_s=float(info["duration"]) if info.get("duration") else None,
         thumbnail_url=info.get("thumbnail"),
+        published_at=published_at(info),
+        category=category_of(info),
         qualities=qualities,
     )
+
+
+def published_at(info: dict[str, Any]) -> float | None:
+    """Epoch seconds from yt-dlp's timestamp / release_timestamp / upload_date (YYYYMMDD, UTC)."""
+    for key in ("timestamp", "release_timestamp"):
+        value = info.get(key)
+        if isinstance(value, (int, float)) and value > 0:
+            return float(value)
+    date = info.get("upload_date") or info.get("release_date")
+    if isinstance(date, str) and len(date) == 8 and date.isdigit():
+        from datetime import datetime, timezone
+
+        try:
+            return datetime.strptime(date, "%Y%m%d").replace(tzinfo=timezone.utc).timestamp()
+        except ValueError:
+            return None
+    return None
+
+
+def category_of(info: dict[str, Any]) -> str | None:
+    """The game / stream category (Twitch, Kick); YouTube's generic categories are not useful."""
+    for key in ("game", "category"):
+        value = info.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()[:100]
+    cats = info.get("categories")
+    if isinstance(cats, list) and cats and isinstance(cats[0], str):
+        if cats[0] not in ("Gaming", "People & Blogs", "Entertainment"):  # YouTube's broad buckets
+            return cats[0].strip()[:100]
+    return None
+
+
+# --- channel listing -----------------------------------------------------------
+
+
+def list_channel_vods(urls: list[str], limit: int) -> tuple[str, list[dict[str, Any]]]:
+    """The latest `limit` past broadcasts of a channel, newest first, without downloading or probing
+    each one (flat listing). Tries the listing pages in order; returns (page read, entries).
+
+    Entries: {url, id, title, duration, published_at, thumbnail}. A live broadcast still in progress is
+    skipped: its VOD is not complete yet.
+    """
+    lib = _require()
+    opts = {
+        **_base_opts(),
+        "noplaylist": False,  # the one place we want a playlist
+        "extract_flat": "in_playlist",
+        "playlistend": limit,
+        "skip_download": True,
+    }
+    last_error: EngineError | None = None
+    for url in urls:
+        try:
+            with lib.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+        except Exception as exc:  # noqa: BLE001
+            err = map_ytdlp_error(exc)
+            if err.code in ("invalid_url", "ytdlp_failed"):
+                err = EngineError("channel_listing_unsupported", err.message, 400)
+            last_error = err
+            continue
+        entries = [e for e in (info or {}).get("entries") or [] if isinstance(e, dict)]
+        vods = [_flat_vod(e) for e in entries]
+        vods = [v for v in vods if v is not None][:limit]
+        if vods:
+            return url, vods
+        last_error = None  # the page exists, it is just empty: try the next one
+    if last_error is not None:
+        raise last_error
+    return urls[-1], []
+
+
+def _flat_vod(entry: dict[str, Any]) -> dict[str, Any] | None:
+    if entry.get("live_status") in ("is_live", "is_upcoming") or entry.get("is_live"):
+        return None
+    url = entry.get("url") or entry.get("webpage_url")
+    if not isinstance(url, str) or not url.startswith("http"):
+        vid = entry.get("id")
+        if entry.get("ie_key") == "Youtube" and isinstance(vid, str):
+            url = f"https://www.youtube.com/watch?v={vid}"
+        else:
+            return None
+    thumbs = entry.get("thumbnails") or []
+    thumb = entry.get("thumbnail") or (thumbs[-1].get("url") if thumbs and isinstance(thumbs[-1], dict) else None)
+    return {
+        "url": url,
+        "id": str(entry.get("id") or ""),
+        "title": entry.get("title") or url,
+        "duration": float(entry["duration"]) if entry.get("duration") else None,
+        "published_at": published_at(entry),
+        "thumbnail": thumb,
+    }
 
 
 def estimate_size(quality: QualityOption | None, duration_s: float | None) -> int | None:

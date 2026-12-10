@@ -10,6 +10,7 @@ import { useEngineStore } from '../../store/engine'
 import { useProjectStore } from '../../store/project'
 import { useSourceStore } from '../../store/source'
 import { AutoAnalyzeToggle, BatchLinks, FastModeToggle } from './BatchLinks'
+import { ChannelPicker } from './ChannelPicker'
 import { ProjectTaskPanel } from './ProjectTaskPanel'
 
 export function sizeText(q: QualityOption | undefined, lang: string, approx: string): string | null {
@@ -23,6 +24,7 @@ export function LinkCard() {
   const { url, probe, probing, probeError, qualityId, starting, startError } = useSourceStore()
   const { setUrl, check, selectQuality, startDownload, clear, takeBatch } = useSourceStore()
   const batch = useSourceStore((s) => s.batch)
+  const channel = useSourceStore((s) => s.channel)
   const client = useEngineStore((s) => s.client)
   const project = useProjectStore((s) => s.current)
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -161,7 +163,7 @@ export function LinkCard() {
         </>
       )}
 
-      {batch.length > 0 && <BatchLinks />}
+      {channel ? <ChannelPicker /> : batch.length > 0 && <BatchLinks />}
 
       {startError && <p className="text-sm text-danger">{errorText(t, startError, lang)}</p>}
 
