@@ -37,6 +37,8 @@ export type WatchView = Schemas['WatchView']
 /** Sent as query parameters, so it has no schema of its own. */
 export type LibraryQuery = NonNullable<operations['searchLibrary']['parameters']['query']>
 export type LibraryClip = Schemas['LibraryClip']
+export type ApprovedProject = Schemas['ApprovedProject']
+export type ApprovedSummary = Schemas['ApprovedSummary']
 export type LibraryFacet = Schemas['LibraryFacet']
 export type LibraryPage = Schemas['LibraryPage']
 export type ToolsStatus = Schemas['ToolsStatus']

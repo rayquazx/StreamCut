@@ -251,7 +251,10 @@ def test_ram_limit_waits_then_runs(exp):
     c.put("/settings", json=st | {"ram_limit_gb": 1})
     governor.ram_limit_gb = 0.001  # below what the engine already uses: every heavy job waits
     c.post(f"/projects/{pid}/export", json={})
-    time.sleep(1.5)
+    # /system is the monitor's latest sample (every 1.5 s): poll instead of guessing one moment
+    deadline = time.time() + 5
+    while not c.get("/system").json()["waiting_for_memory"] and time.time() < deadline:
+        time.sleep(0.2)
     assert c.get("/system").json()["waiting_for_memory"] is True
     assert c.get(f"/projects/{pid}/export").json()["jobs"][0]["status"] == "running"
     governor.ram_limit_gb = None

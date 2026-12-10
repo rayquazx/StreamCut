@@ -11,6 +11,7 @@ import {
   type WatchedChannelPatch,
   type WatchView,
   type LibraryPage,
+  type ApprovedSummary,
   type LibraryQuery,
   type DemoTaskRequest,
   type ErrorResponse,
@@ -186,6 +187,12 @@ export interface EngineClient {
   cancelExportClip(id: string, momentId: string): Promise<ExportState>
   retryExportClip(id: string, momentId: string): Promise<ExportState>
   resumeExport(id: string): Promise<ExportState>
+  /** «Trim to the limit»: the clip ends in the last pause between words within maxS seconds. */
+  fitClipToLimit(id: string, momentId: string, maxS: number): Promise<ExportState>
+  /** Selected clips of every ready project and what still needs exporting. */
+  approvedClips(): Promise<ApprovedSummary>
+  /** One export per project with unexported selected clips (targets: set these platforms everywhere first). */
+  exportAllApproved(targets?: ExportSettings['targets']): Promise<ApprovedSummary>
   // stage 7
   listGpus(): Promise<GpuView>
   getAiDevice(): Promise<AiDeviceStatus>
@@ -335,6 +342,9 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     cancelExportClip: (id, mid) => request('POST', `${project(id)}/export/${encodeURIComponent(mid)}/cancel`),
     retryExportClip: (id, mid) => request('POST', `${project(id)}/export/${encodeURIComponent(mid)}/retry`),
     resumeExport: (id) => request('POST', `${project(id)}/export/resume`),
+    fitClipToLimit: (id, mid, maxS) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/fit`, { max_s: maxS }),
+    approvedClips: () => request('GET', '/exports/approved'),
+    exportAllApproved: (targets) => request('POST', '/exports/all', targets ? { targets } : {}),
     listGpus: () => request('GET', '/gpus'),
     getAiDevice: () => request('GET', '/ai-device'),
     checkLlm: () => request('POST', '/llm/check'),

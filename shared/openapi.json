@@ -439,6 +439,97 @@
         "title": "AppSettings",
         "type": "object"
       },
+      "ApprovedProject": {
+        "description": "One project in «export all approved»: its selected clips and what still needs rendering.",
+        "properties": {
+          "clips": {
+            "description": "Selected clips",
+            "title": "Clips",
+            "type": "integer"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pending": {
+            "description": "Files not exported yet with the current settings",
+            "title": "Pending",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "done",
+              "running",
+              "started",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Id"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "clips",
+          "pending",
+          "status"
+        ],
+        "title": "ApprovedProject",
+        "type": "object"
+      },
+      "ApprovedSummary": {
+        "properties": {
+          "clips": {
+            "title": "Clips",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovedProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          }
+        },
+        "required": [
+          "projects",
+          "clips",
+          "pending"
+        ],
+        "title": "ApprovedSummary",
+        "type": "object"
+      },
       "AssetUpload": {
         "properties": {
           "category": {
@@ -2077,6 +2168,33 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "ExportAllRequest": {
+        "properties": {
+          "targets": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "tiktok",
+                    "reels",
+                    "shorts",
+                    "youtube"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set these platforms in every project first (null = keep each project's settings)",
+            "title": "Targets"
+          }
+        },
+        "title": "ExportAllRequest",
+        "type": "object"
+      },
       "ExportJob": {
         "properties": {
           "duration": {
@@ -2152,6 +2270,12 @@
             "title": "Index",
             "type": "integer"
           },
+          "key": {
+            "default": "",
+            "description": "Queue id: moment id, or <moment>@<platform>",
+            "title": "Key",
+            "type": "string"
+          },
           "loudness_lufs": {
             "anyOf": [
               {
@@ -2162,6 +2286,18 @@
               }
             ],
             "title": "Loudness Lufs"
+          },
+          "max_duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The platform's limit (for «trim to the limit»)",
+            "title": "Max Duration S"
           },
           "moment_id": {
             "title": "Moment Id",
@@ -2230,6 +2366,18 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Platform preset of this file (several platforms at once)",
+            "title": "Target"
           },
           "title": {
             "title": "Title",
@@ -2310,6 +2458,18 @@
             ],
             "title": "Resolution",
             "type": "string"
+          },
+          "safe_platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Safe zones of this platform (Composition follows the preset)",
+            "title": "Safe Platform"
           },
           "video_kbps": {
             "additionalProperties": {
@@ -2424,6 +2584,20 @@
             "description": "Also write <clip name>.srt next to each clip",
             "title": "Srt",
             "type": "boolean"
+          },
+          "targets": {
+            "description": "Two or more platforms: every clip is rendered with each preset into <folder>/<platform>/; fewer = one export with the settings above",
+            "items": {
+              "enum": [
+                "tiktok",
+                "reels",
+                "shorts",
+                "youtube"
+              ],
+              "type": "string"
+            },
+            "title": "Targets",
+            "type": "array"
           }
         },
         "title": "ExportSettings",
@@ -2493,6 +2667,21 @@
         ],
         "title": "FillMode",
         "type": "string"
+      },
+      "FitRequest": {
+        "properties": {
+          "max_s": {
+            "description": "Output length limit, seconds",
+            "exclusiveMinimum": 1.0,
+            "title": "Max S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "max_s"
+        ],
+        "title": "FitRequest",
+        "type": "object"
       },
       "FontInfo": {
         "properties": {
@@ -8733,6 +8922,230 @@
         "summary": "List Export Presets"
       }
     },
+    "/exports/all": {
+      "post": {
+        "description": "One export per project with unexported selected clips; they run one after another.",
+        "operationId": "exportAllApproved",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportAllRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovedSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Export All Approved"
+      }
+    },
+    "/exports/approved": {
+      "get": {
+        "description": "Selected clips of every ready project and how many files each still needs.",
+        "operationId": "approvedClips",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovedSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Approved Clips"
+      }
+    },
     "/folders/move": {
       "post": {
         "description": "Change the projects / cache / export folder, moving the existing data there or not.",
@@ -12594,6 +13007,141 @@
         "summary": "Put Clip Edit"
       }
     },
+    "/projects/{project_id}/clips/{moment_id}/fit": {
+      "post": {
+        "description": "«Trim to the limit»: the clip ends in the last pause between words that fits max_s.",
+        "operationId": "fitClipToLimit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Fit Clip To Limit"
+      }
+    },
     "/projects/{project_id}/clips/{moment_id}/music/apply-all": {
       "post": {
         "description": "Copy this clip's background music settings to every selected clip.",
@@ -14348,6 +14896,7 @@
     },
     "/projects/{project_id}/export/{moment_id}/cancel": {
       "post": {
+        "description": "`moment_id` is the job key: the moment id, or <moment>@<platform> for several platforms",
         "operationId": "cancelExportClip",
         "parameters": [
           {

@@ -1,7 +1,8 @@
 // Export screen state: batch settings (debounced save), queue state, live progress from the task's items.
 import { create } from 'zustand'
-import type { ExportJob, ExportPreset, ExportSettings, ExportState, TaskInfo } from '@streamcut/shared'
+import type { ApprovedSummary, ExportJob, ExportPreset, ExportSettings, ExportState, TaskInfo } from '@streamcut/shared'
 import { toUiError, type UiError } from '../lib/errors'
+import { notifyError } from '../lib/notify'
 import { useEngineStore } from './engine'
 import { useProjectStore } from './project'
 
@@ -19,8 +20,15 @@ interface ExportStore {
   update(patch: Partial<ExportSettings>): void
   start(): Promise<void>
   cancelAll(): Promise<void>
-  cancel(momentId: string): Promise<void>
-  retry(momentId: string): Promise<void>
+  /** `key` = job key: the moment id, or <moment>@<platform> when exporting to several platforms. */
+  cancel(key: string): Promise<void>
+  retry(key: string): Promise<void>
+  /** Move the clip's end so it fits the platform limit (in a pause between words). */
+  fit(momentId: string, maxS: number): Promise<void>
+  /** «Export all approved»: selected clips of every ready project. */
+  approved: ApprovedSummary | null
+  loadApproved(): Promise<void>
+  exportAll(): Promise<void>
   /** Continue an export cut off by closing the app (only the unfinished clips). */
   resume(): Promise<void>
   flush(): Promise<void>
@@ -47,7 +55,7 @@ export function liveJobs(state: ExportState | null, task: TaskInfo | undefined):
   if (!task?.items || (task.status !== 'running' && task.status !== 'queued')) return state.jobs
   const items = Object.fromEntries(task.items.map((i) => [i.id, i]))
   return state.jobs.map((j) => {
-    const it = items[j.moment_id]
+    const it = items[j.key]
     return it ? { ...j, status: it.status, progress: it.progress, eta_s: it.eta_s, encoder: it.detail ?? j.encoder } : j
   })
 }
@@ -91,6 +99,7 @@ export const useExportStore = create<ExportStore>((set, get) => {
     presets: [],
     error: null,
     busy: false,
+    approved: null,
 
     load: async () => {
       const c = client()
@@ -147,6 +156,37 @@ export const useExportStore = create<ExportStore>((set, get) => {
     cancel: (mid) => call((id) => client()!.cancelExportClip(id, mid)),
     retry: (mid) => call((id) => client()!.retryExportClip(id, mid)),
     resume: () => call((id) => client()!.resumeExport(id)),
+    fit: (mid, maxS) => call((id) => client()!.fitClipToLimit(id, mid, maxS)),
+
+    loadApproved: async () => {
+      const c = client()
+      if (!c) return
+      try {
+        set({ approved: await c.approvedClips() })
+      } catch (err) {
+        notifyError(err, 'export.approved', { silent: true })
+      }
+    },
+
+    exportAll: async () => {
+      const c = client()
+      if (!c) return
+      await get().flush()
+      set({ busy: true })
+      try {
+        const res = await c.exportAllApproved()
+        set({ approved: res })
+        for (const p of res.projects) {
+          if (p.status === 'failed') notifyError({ code: p.error_code ?? 'export_failed' }, 'export.all', { detail: p.name })
+        }
+        // tasks of other projects arrive over the WebSocket; this project's queue reloads now
+        await get().refresh()
+      } catch (err) {
+        set({ error: toUiError(err) })
+      } finally {
+        set({ busy: false })
+      }
+    },
 
     flush: async () => {
       if (timer) clearTimeout(timer)

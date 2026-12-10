@@ -3,6 +3,7 @@
 # video_kbps   - target video bitrate per resolution (hardware encoders and VP9; x264/x265 use CRF
 #                with this as the cap)
 # max_duration_s - clips longer than this get a warning (export is never blocked); null = no limit
+# safe_platform  - Composition's safe zones follow the preset (unless the user picked other zones)
 # The frame format (9:16, 16:9 ...) always comes from Composition.
 presets:
   - id: tiktok
@@ -13,6 +14,7 @@ presets:
     fps: 30
     video_kbps: {1080p: 10000, 4k: 30000}
     max_duration_s: 600
+    safe_platform: tiktok
     note: "1080×1920, H.264 ~10 Мбит/с, до 10 мин"
   - id: reels
     name: Instagram Reels
@@ -22,6 +24,7 @@ presets:
     fps: 30
     video_kbps: {1080p: 8000, 4k: 25000}
     max_duration_s: 180
+    safe_platform: reels
     note: "1080×1920, H.264 ~8 Мбит/с, до 3 мин"
   - id: shorts
     name: YouTube Shorts
@@ -31,6 +34,7 @@ presets:
     fps: 60
     video_kbps: {1080p: 12000, 4k: 53000}
     max_duration_s: 180
+    safe_platform: shorts
     note: "1080×1920, 60 fps ~12 Мбит/с, до 3 мин"
   - id: youtube
     name: YouTube

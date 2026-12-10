@@ -20,10 +20,10 @@ const PRESETS: ExportPreset[] = [
 function state(patch: Partial<ExportState> = {}): ExportState {
   return {
     project_id: 'Мой стрим', output_dir: 'C:/Videos/StreamCut/клипы/Мой_стрим', task_id: null, running: false, paused: false, interrupted: false,
-    settings: { preset: 'tiktok', container: 'mp4', codec: 'h264', resolution: '1080p', fps: 30, quality: 'high', loudnorm: true, name_template: '{номер}_{тема}', output_dir: null, srt: false },
+    settings: { preset: 'tiktok', container: 'mp4', codec: 'h264', resolution: '1080p', fps: 30, quality: 'high', loudnorm: true, name_template: '{номер}_{тема}', output_dir: null, srt: false, targets: [] },
     jobs: [
-      { moment_id: 'funny-1', index: 1, title: '«Бужи, бля, Let\'s go!»', duration: 16, status: 'queued', progress: 0, eta_s: null, file: null, size_bytes: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: false },
-      { moment_id: 'rage-2', index: 2, title: '«Второй»', duration: 200, status: 'queued', progress: 0, eta_s: null, file: null, size_bytes: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: true },
+      { moment_id: 'funny-1', key: 'funny-1', index: 1, title: '«Бужи, бля, Let\'s go!»', duration: 16, status: 'queued', progress: 0, eta_s: null, file: null, size_bytes: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: false },
+      { moment_id: 'rage-2', key: 'rage-2', index: 2, title: '«Второй»', duration: 200, status: 'queued', progress: 0, eta_s: null, file: null, size_bytes: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: true },
     ],
     ...patch,
   }
@@ -88,6 +88,36 @@ describe('ExportScreen', () => {
     await act(async () => void vi.advanceTimersByTime(SAVE_DELAY_MS + 10))
     await waitFor(() => expect(putExportSettings).toHaveBeenCalledTimes(1))
     expect(putExportSettings.mock.calls[0][1]).toMatchObject({ container: 'webm', preset: 'custom', srt: true })
+  })
+
+  it('several platforms, trim to the limit and «export all approved»', async () => {
+    const fitClipToLimit = vi.fn(async () => state())
+    const summary = { clips: 5, pending: 3, projects: [
+      { project_id: 'Мой стрим', name: 'Мой стрим', clips: 2, pending: 2, status: 'pending' as const },
+      { project_id: 'other', name: 'Другой', clips: 3, pending: 1, status: 'pending' as const },
+    ] }
+    const exportAllApproved = vi.fn(async () => ({ ...summary, projects: summary.projects.map((p) => ({ ...p, status: 'started' as const })) }))
+    useEngineStore.setState({ client: { ...useEngineStore.getState().client!, fitClipToLimit, exportAllApproved,
+      approvedClips: vi.fn(async () => summary),
+      getExportState: vi.fn(async () => state({ jobs: [state().jobs[0], { ...state().jobs[1], max_duration_s: 180 }] })) } as EngineClient })
+    render(<ExportScreen />)
+    await waitFor(() => expect(screen.getAllByTestId('export-job')).toHaveLength(2))
+
+    fireEvent.click(screen.getByRole('button', { name: /Обрезать до 3:00/ }))
+    await waitFor(() => expect(fitClipToLimit).toHaveBeenCalledWith('Мой стрим', 'rage-2', 180))
+
+    const group = screen.getByRole('group', { name: 'Сразу в несколько площадок' })
+    fireEvent.click(within(group).getByRole('checkbox', { name: 'TikTok' }))
+    fireEvent.click(within(group).getByRole('checkbox', { name: 'YouTube Shorts' }))
+    expect(group.textContent).toContain('По файлу на 2 площадки')
+    await act(async () => void vi.advanceTimersByTime(SAVE_DELAY_MS + 10))
+    await waitFor(() => expect(putExportSettings).toHaveBeenCalled())
+    expect(putExportSettings.mock.calls.at(-1)![1]).toMatchObject({ targets: ['tiktok', 'shorts'], preset: 'tiktok' })
+
+    const all = await screen.findByTestId('export-all')
+    expect(all.textContent).toContain('5 одобренных клипов · в 2 проектах · не экспортировано 3 файла')
+    fireEvent.click(within(all).getByRole('button', { name: 'Экспортировать все одобренные' }))
+    await waitFor(() => expect(exportAllApproved).toHaveBeenCalled())
   })
 
   it('an export cut off by closing the app offers to continue only the rest', async () => {

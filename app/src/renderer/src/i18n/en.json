@@ -999,13 +999,17 @@
       "srt": "Subtitles .srt next to each clip",
       "srtHint": "The same text that is burned in, to upload as captions on the platform",
       "name": "File name",
-      "nameHint": "Variables: {n}, {title}, {category}, {project}, {date} (Russian names work too)",
+      "nameHint": "Variables: {n}, {title}, {category}, {project}, {date}, {platform} (Russian names work too)",
       "example": "Example: {{name}}",
       "folder": "Folder",
       "choose": "Choose…",
       "resetFolder": "Default",
       "batchTitle": "Batch settings",
-      "backgroundHint": "Rendering runs in the background: you can switch screens. With «Render in the background when the window is closed» the export finishes even after closing the window."
+      "backgroundHint": "Rendering runs in the background: you can switch screens. With «Render in the background when the window is closed» the export finishes even after closing the window.",
+      "targets": "Several platforms at once",
+      "targetsHint": "Tick two or more: every clip is rendered for each platform, into its own subfolder.",
+      "targetsOn_one": "One file for {{count}} platform, each in its own subfolder. The format comes from the platform preset.",
+      "targetsOn_other": "One file per platform ({{count}}), each in its own subfolder. The format comes from the platform preset."
     },
     "queue": {
       "title": "Queue",
@@ -1026,7 +1030,8 @@
       "fellBack": "The GPU failed — re-encoded on the CPU",
       "loudness": "source loudness {{lufs}} LUFS",
       "tooLong": "Longer than the platform allows",
-      "showMac": "Show in Finder"
+      "showMac": "Show in Finder",
+      "fit": "Trim to {{time}}"
     },
     "diskFull": "Low disk space",
     "interrupted": "The app closed during the export. Finished clips are kept — you can finish the rest.",
@@ -1038,7 +1043,23 @@
       "left_one": "{{count}} clip left",
       "left_other": "{{count}} clips left"
     },
-    "rendering": "Rendering · {{done}} of {{total}}"
+    "rendering": "Rendering · {{done}} of {{total}}",
+    "all": {
+      "title": "All projects",
+      "clips_one": "{{count}} approved clip",
+      "clips_other": "{{count}} approved clips",
+      "projects_one": "in {{count}} project",
+      "projects_other": "in {{count}} projects",
+      "pending_one": "{{count}} file not exported",
+      "pending_other": "{{count}} files not exported",
+      "allDone": "everything exported",
+      "done": "done",
+      "running": "exporting",
+      "left_one": "{{count}} left",
+      "left_other": "{{count}} left",
+      "start": "Export all approved",
+      "hint": "Selected clips of every ready project, with each project's export settings. Files already exported are not rendered again; projects run one after another."
+    }
   },
   "settingsCards": {
     "background": {

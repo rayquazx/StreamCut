@@ -24,6 +24,9 @@ from ..subtitles import styles as sub_styles
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    ApprovedSummary,
+    ExportAllRequest,
+    FitRequest,
     AiDeviceStatus,
     LabelsExportRequest,
     LabelsExportResult,
@@ -902,7 +905,8 @@ async def resume_export(project_id: str, request: Request) -> ExportState:
     return _export(request).resume(project_id)
 
 
-@router.post("/projects/{project_id}/export/{moment_id}/cancel", response_model=ExportState, operation_id="cancelExportClip")
+@router.post("/projects/{project_id}/export/{moment_id}/cancel", response_model=ExportState, operation_id="cancelExportClip",
+             description="`moment_id` is the job key: the moment id, or <moment>@<platform> for several platforms")
 async def cancel_export_clip(project_id: str, moment_id: str, request: Request) -> ExportState:
     return _export(request).cancel_job(project_id, moment_id)
 
@@ -910,6 +914,25 @@ async def cancel_export_clip(project_id: str, moment_id: str, request: Request) 
 @router.post("/projects/{project_id}/export/{moment_id}/retry", response_model=ExportState, operation_id="retryExportClip")
 async def retry_export_clip(project_id: str, moment_id: str, request: Request) -> ExportState:
     return _export(request).retry_job(project_id, moment_id)
+
+
+@router.post("/projects/{project_id}/clips/{moment_id}/fit", response_model=ExportState, operation_id="fitClipToLimit")
+async def fit_clip_to_limit(project_id: str, moment_id: str, body: FitRequest, request: Request) -> ExportState:
+    """«Trim to the limit»: the clip ends in the last pause between words that fits max_s."""
+    return _export(request).fit(project_id, moment_id, body.max_s)
+
+
+@router.get("/exports/approved", response_model=ApprovedSummary, operation_id="approvedClips")
+async def approved_clips(request: Request) -> ApprovedSummary:
+    """Selected clips of every ready project and how many files each still needs."""
+    export = _export(request)
+    return await run_in_thread(lambda _: export.approved())
+
+
+@router.post("/exports/all", response_model=ApprovedSummary, operation_id="exportAllApproved")
+async def export_all_approved(body: ExportAllRequest, request: Request) -> ApprovedSummary:
+    """One export per project with unexported selected clips; they run one after another."""
+    return _export(request).export_all(body.targets)
 
 
 # --- models ------------------------------------------------------------------

@@ -12,8 +12,8 @@ _SPACES = re.compile(r"\s+")
 _RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 
 VARS = {
-    "номер": "n", "тема": "title", "категория": "category", "проект": "project", "дата": "date",
-    "n": "n", "title": "title", "category": "category", "project": "project", "date": "date",
+    "номер": "n", "тема": "title", "категория": "category", "проект": "project", "дата": "date", "площадка": "platform",
+    "n": "n", "title": "title", "category": "category", "project": "project", "date": "date", "platform": "platform",
 }
 
 
@@ -26,10 +26,11 @@ def clean(text: str, max_len: int = 60) -> str:
     return text[:max_len].rstrip("._ ")
 
 
-def render_name(template: str, *, index: int, title: str, category: str, project: str, ext: str) -> str:
+def render_name(template: str, *, index: int, title: str, category: str, project: str, ext: str,
+                platform: str = "") -> str:
     values = {
         "n": f"{index:02d}", "title": clean(title) or "clip", "category": clean(category, 20),
-        "project": clean(project, 40), "date": time.strftime("%Y-%m-%d"),
+        "project": clean(project, 40), "date": time.strftime("%Y-%m-%d"), "platform": clean(platform, 30),
     }
 
     def sub(m: re.Match[str]) -> str:

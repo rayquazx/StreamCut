@@ -283,6 +283,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/exports/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export All Approved
+         * @description One export per project with unexported selected clips; they run one after another.
+         */
+        post: operations["exportAllApproved"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exports/approved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approved Clips
+         * @description Selected clips of every ready project and how many files each still needs.
+         */
+        get: operations["approvedClips"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/folders/move": {
         parameters: {
             query?: never;
@@ -820,6 +860,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/clips/{moment_id}/fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fit Clip To Limit
+         * @description «Trim to the limit»: the clip ends in the last pause between words that fits max_s.
+         */
+        post: operations["fitClipToLimit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/clips/{moment_id}/music/apply-all": {
         parameters: {
             query?: never;
@@ -1049,7 +1109,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel Export Clip */
+        /**
+         * Cancel Export Clip
+         * @description `moment_id` is the job key: the moment id, or <moment>@<platform> for several platforms
+         */
         post: operations["cancelExportClip"];
         delete?: never;
         options?: never;
@@ -1933,6 +1996,44 @@ export interface components {
              */
             whisper_model: "small" | "medium" | "turbo";
         };
+        /**
+         * ApprovedProject
+         * @description One project in «export all approved»: its selected clips and what still needs rendering.
+         */
+        ApprovedProject: {
+            /**
+             * Clips
+             * @description Selected clips
+             */
+            clips: number;
+            /** Error Code */
+            error_code?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Pending
+             * @description Files not exported yet with the current settings
+             */
+            pending: number;
+            /** Project Id */
+            project_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "done" | "running" | "started" | "failed";
+            /** Task Id */
+            task_id?: string | null;
+        };
+        /** ApprovedSummary */
+        ApprovedSummary: {
+            /** Clips */
+            clips: number;
+            /** Pending */
+            pending: number;
+            /** Projects */
+            projects: components["schemas"]["ApprovedProject"][];
+        };
         /** AssetUpload */
         AssetUpload: {
             /**
@@ -2695,6 +2796,14 @@ export interface components {
                 [key: string]: string | number;
             };
         };
+        /** ExportAllRequest */
+        ExportAllRequest: {
+            /**
+             * Targets
+             * @description Set these platforms in every project first (null = keep each project's settings)
+             */
+            targets?: ("tiktok" | "reels" | "shorts" | "youtube")[] | null;
+        };
         /** ExportJob */
         ExportJob: {
             /**
@@ -2729,8 +2838,19 @@ export interface components {
              * @description 1-based number in the batch ({номер})
              */
             index: number;
+            /**
+             * Key
+             * @description Queue id: moment id, or <moment>@<platform>
+             * @default
+             */
+            key: string;
             /** Loudness Lufs */
             loudness_lufs?: number | null;
+            /**
+             * Max Duration S
+             * @description The platform's limit (for «trim to the limit»)
+             */
+            max_duration_s?: number | null;
             /** Moment Id */
             moment_id: string;
             /**
@@ -2761,6 +2881,11 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "done" | "failed" | "cancelled";
+            /**
+             * Target
+             * @description Platform preset of this file (several platforms at once)
+             */
+            target?: string | null;
             /** Title */
             title: string;
             /**
@@ -2803,6 +2928,11 @@ export interface components {
              * @enum {string}
              */
             resolution: "1080p" | "4k";
+            /**
+             * Safe Platform
+             * @description Safe zones of this platform (Composition follows the preset)
+             */
+            safe_platform?: string | null;
             /**
              * Video Kbps
              * @description Target video bitrate per resolution
@@ -2875,6 +3005,11 @@ export interface components {
              * @default false
              */
             srt: boolean;
+            /**
+             * Targets
+             * @description Two or more platforms: every clip is rendered with each preset into <folder>/<platform>/; fewer = one export with the settings above
+             */
+            targets?: ("tiktok" | "reels" | "shorts" | "youtube")[];
         };
         /** ExportState */
         ExportState: {
@@ -2909,6 +3044,14 @@ export interface components {
          * @enum {string}
          */
         FillMode: "crop" | "fit";
+        /** FitRequest */
+        FitRequest: {
+            /**
+             * Max S
+             * @description Output length limit, seconds
+             */
+            max_s: number;
+        };
         /** FontInfo */
         FontInfo: {
             /** File */
@@ -6380,6 +6523,180 @@ export interface operations {
             };
         };
     };
+    exportAllApproved: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportAllRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovedSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approvedClips: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovedSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     changeFolder: {
         parameters: {
             query?: never;
@@ -9049,6 +9366,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClipEditView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    fitClipToLimit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FitRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportState"];
                 };
             };
             /** @description Bad Request */
