@@ -12,6 +12,7 @@ import { useNavigation, type Screen } from './store/navigation'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { HistoryScreen } from './screens/stubs'
 import { ChannelsScreen } from './screens/channels/ChannelsScreen'
+import { LibraryScreen } from './screens/library/LibraryScreen'
 import { ExportScreen } from './screens/export/ExportScreen'
 import { useEngineStore } from './store/engine'
 import { useSettingsStore } from './store/settings'
@@ -28,6 +29,7 @@ const SCREENS: Record<Screen, ComponentType> = {
   composition: CompositionScreen,
   editor: EditorScreen,
   export: ExportScreen,
+  library: LibraryScreen,
   channels: ChannelsScreen,
   history: HistoryScreen,
   settings: SettingsScreen,

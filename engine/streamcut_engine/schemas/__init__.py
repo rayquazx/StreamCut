@@ -91,6 +91,7 @@ from .system import (
     SettingsView,
     SystemSnapshot,
 )
+from .library import LibraryClip, LibraryFacet, LibraryPage, LibraryQuery
 from .watch import (
     WatchCheckResult,
     WatchedChannel,
@@ -338,6 +339,10 @@ __all__ = [
     "WsTaskUpdate",
     "WsSystem",
     "WsWatch",
+    "LibraryClip",
+    "LibraryFacet",
+    "LibraryPage",
+    "LibraryQuery",
     "WatchCheckResult",
     "WatchedChannel",
     "WatchedChannelCreate",

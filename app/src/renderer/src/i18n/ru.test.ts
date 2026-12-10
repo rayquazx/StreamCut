@@ -15,7 +15,7 @@ describe('ru locale', () => {
   })
 
   it('covers every screen and task status', () => {
-    for (const s of ['source', 'moments', 'composition', 'editor', 'export', 'channels', 'history', 'settings']) {
+    for (const s of ['source', 'moments', 'composition', 'editor', 'export', 'library', 'channels', 'history', 'settings']) {
       expect(ru.nav).toHaveProperty(s)
       expect(ru.screens).toHaveProperty(s)
     }

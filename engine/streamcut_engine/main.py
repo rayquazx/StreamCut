@@ -33,6 +33,7 @@ from .source.service import SourceService
 from .batch.service import BatchService
 from .events import EventBus
 from .watch.service import Watcher
+from .library.index import LibraryIndex
 from .resources.metrics import Monitor
 from .settings import SettingsStore
 from .llm import LlmKeys
@@ -112,6 +113,7 @@ def create_app(
     app.state.events = EventBus()
     app.state.watcher = Watcher(app.state.batch, lambda: app.state.settings.current, app.state.events)
     app.state.moments = MomentService(app.state.projects)
+    app.state.library = LibraryIndex(app.state.projects, app.state.moments)
     app.state.composition = CompositionService(app.state.projects, app.state.moments, face_detector)
     app.state.sections = app.state.composition.sections = SectionService(app.state.projects, app.state.tasks)
     app.state.editor = EditorService(app.state.projects, app.state.moments, app.state.composition, app.state.tasks)

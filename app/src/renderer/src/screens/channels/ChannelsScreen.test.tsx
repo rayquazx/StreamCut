@@ -76,7 +76,7 @@ describe('ChannelsScreen', () => {
     act(() => {
       useEngineStore.getState().applyMessage({
         type: 'watch', channel_id: 'twitch-streamer', channel: 'streamer', platform: 'twitch',
-        queued: [{ url: 'u', status: 'queued', task: makeTask({ id: 't9', status: 'queued' }) }],
+        queued: [{ url: 'u', status: 'queued', project_id: 'p9', error_code: null, error_message: null, task: makeTask({ id: 't9', status: 'queued' }) }],
       })
     })
     expect(useNotifications.getState().toasts[0].text).toBe('streamer: 1 новая запись добавлена в очередь')

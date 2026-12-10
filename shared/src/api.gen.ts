@@ -377,6 +377,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Library
+         * @description Every moment of every project; text matches words said in the clip. The index updates itself.
+         */
+        get: operations["searchLibrary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rebuild Library */
+        post: operations["rebuildLibrary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/llm/check": {
         parameters: {
             query?: never;
@@ -3028,6 +3065,64 @@ export interface components {
             uses: number;
             /** Width */
             width: number;
+        };
+        /** LibraryClip */
+        LibraryClip: {
+            /** Category */
+            category: string;
+            /** Created At */
+            created_at: number;
+            /** End */
+            end: number;
+            /** Exported File */
+            exported_file?: string | null;
+            /** Game */
+            game?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Moment Id */
+            moment_id: string;
+            /** Platform */
+            platform?: string | null;
+            /** Project Id */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+            /** Published At */
+            published_at?: number | null;
+            /** Score */
+            score: number;
+            /** Selected */
+            selected: boolean;
+            /**
+             * Snippet
+             * @description Matching words, the hits wrapped in [[ ]]
+             */
+            snippet?: string | null;
+            /** Start */
+            start: number;
+            /** Streamer */
+            streamer?: string | null;
+            /** Title */
+            title: string;
+        };
+        /** LibraryFacet */
+        LibraryFacet: {
+            /** Count */
+            count: number;
+            /** Value */
+            value: string;
+        };
+        /** LibraryPage */
+        LibraryPage: {
+            /** Categories */
+            categories: components["schemas"]["LibraryFacet"][];
+            /** Items */
+            items: components["schemas"]["LibraryClip"][];
+            /** Streamers */
+            streamers: components["schemas"]["LibraryFacet"][];
+            /** Total */
+            total: number;
         };
         /** LinkInfo */
         LinkInfo: {
@@ -6649,6 +6744,192 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    searchLibrary: {
+        parameters: {
+            query?: {
+                /** @description Words said in the clip or in its title */
+                q?: string | null;
+                streamer?: string | null;
+                category?: string | null;
+                /** @description Epoch seconds, VOD publish date (else project date) */
+                date_from?: number | null;
+                date_to?: number | null;
+                /** @description Only clips selected for export */
+                selected?: boolean;
+                /** @description Only clips with an exported file */
+                exported?: boolean;
+                project_id?: string | null;
+                sort?: "relevance" | "score" | "date";
+                offset?: number;
+                limit?: number;
+            };
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rebuildLibrary: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPage"];
                 };
             };
             /** @description Bad Request */

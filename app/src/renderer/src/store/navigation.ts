@@ -2,7 +2,7 @@ import { create } from 'zustand'
 
 export const STEPS = ['source', 'moments', 'composition', 'export'] as const
 export type Step = (typeof STEPS)[number]
-export type Screen = Step | 'editor' | 'channels' | 'history' | 'settings'
+export type Screen = Step | 'editor' | 'library' | 'channels' | 'history' | 'settings'
 
 /** Which step a screen belongs to (editor is part of composition). */
 export function stepOf(screen: Screen): Step | null {

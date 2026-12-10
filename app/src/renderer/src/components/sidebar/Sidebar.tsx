@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, Clock, FolderOpen, Lock, Radio, Scissors, Settings } from 'lucide-react'
+import { Check, Clock, FolderOpen, Library, Lock, Radio, Scissors, Settings } from 'lucide-react'
 import { useSourceStatus } from '../../hooks/useSourceStatus'
 import { isActive, useEngineStore } from '../../store/engine'
 import { useExportStore } from '../../store/export'
@@ -117,6 +117,7 @@ export function Sidebar() {
       <QueuePanel />
 
       <div className="mt-auto flex flex-col gap-1">
+        <NavItem screen="library" icon={<Library className="size-4" aria-hidden />} />
         <NavItem screen="channels" icon={<Radio className="size-4" aria-hidden />} />
         <NavItem screen="history" icon={<Clock className="size-4" aria-hidden />} />
         <NavItem screen="settings" icon={<Settings className="size-4" aria-hidden />} />

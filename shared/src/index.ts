@@ -1,5 +1,5 @@
 // Friendly aliases over the generated contract. App code imports from here only.
-import type { components } from './api.gen'
+import type { components, operations } from './api.gen'
 
 type Schemas = components['schemas']
 
@@ -34,6 +34,11 @@ export type WatchedChannelCreate = Schemas['WatchedChannelCreate']
 export type WatchedChannelPatch = Schemas['WatchedChannelPatch']
 export type WatchCheckResult = Schemas['WatchCheckResult']
 export type WatchView = Schemas['WatchView']
+/** Sent as query parameters, so it has no schema of its own. */
+export type LibraryQuery = NonNullable<operations['searchLibrary']['parameters']['query']>
+export type LibraryClip = Schemas['LibraryClip']
+export type LibraryFacet = Schemas['LibraryFacet']
+export type LibraryPage = Schemas['LibraryPage']
 export type ToolsStatus = Schemas['ToolsStatus']
 export type ToolInfo = Schemas['ToolInfo']
 export type Moment = Schemas['Moment']

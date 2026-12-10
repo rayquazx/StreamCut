@@ -10,6 +10,8 @@ import {
   type WatchedChannelCreate,
   type WatchedChannelPatch,
   type WatchView,
+  type LibraryPage,
+  type LibraryQuery,
   type DemoTaskRequest,
   type ErrorResponse,
   type HealthResponse,
@@ -96,6 +98,9 @@ export interface EngineClient {
   removeWatchedChannel(id: string): Promise<unknown>
   checkChannel(id: string): Promise<WatchCheckResult>
   checkAllChannels(): Promise<WatchCheckResult[]>
+  /** Every clip of every project, searchable by words said in it (SQLite FTS index in the engine). */
+  searchLibrary(query: Partial<LibraryQuery>): Promise<LibraryPage>
+  rebuildLibrary(): Promise<LibraryPage>
   /** One project per link, queued in order; VODs that already have a project are skipped. */
   queueBatch(req: Pick<BatchRequest, 'urls'> & Partial<BatchRequest>): Promise<BatchResponse>
   retryProject(id: string): Promise<ProjectTaskResponse>
@@ -226,6 +231,13 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
   }
 
   const project = (id: string) => `/projects/${encodeURIComponent(id)}`
+  /** `?a=1&b=x` from the set fields (null/undefined/'' dropped). */
+  const queryString = (params: object) => {
+    const q = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') q.set(k, String(v))
+    const s = q.toString()
+    return s ? `?${s}` : ''
+  }
 
   return {
     health: () => request('GET', '/health'),
@@ -246,6 +258,8 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     checkChannel: (id) => request('POST', `/channels/${encodeURIComponent(id)}/check`),
     checkAllChannels: () => request('POST', '/channels/check-all'),
     queueBatch: (req) => request('POST', '/batch', req),
+    searchLibrary: (query) => request('GET', `/library${queryString(query)}`),
+    rebuildLibrary: () => request('POST', '/library/rebuild'),
     retryProject: (id) => request('POST', `${project(id)}/retry`),
     downloadFullVideo: (id) => request('POST', `${project(id)}/full-video`),
     posterUrl: (id, version = 0) =>

@@ -9,6 +9,7 @@
     "composition": "Composition",
     "editor": "Clip editor",
     "export": "Export",
+    "library": "Library",
     "channels": "Channels",
     "history": "History",
     "settings": "Settings",
@@ -200,6 +201,43 @@
       "title": "Export",
       "subtitle": "Render queue and finished files",
       "hint": "Finished clips appear in the export folder right away. The pause button in the header pauses export too."
+    },
+    "library": {
+      "title": "Library",
+      "subtitle": "Every clip of every project: search by streamer, category, date and words",
+      "hint": "Search for a phrase said in the clip. The index builds itself from your projects and updates after analysis and export.",
+      "search": "Search clips",
+      "searchPlaceholder": "A phrase from the clip or its title",
+      "streamer": "Streamer",
+      "category": "Category",
+      "all": "All",
+      "period": "Period",
+      "periods": {
+        "all": "all time",
+        "week": "week",
+        "month": "month",
+        "year": "year"
+      },
+      "sort": "Sort",
+      "sorts": {
+        "relevance": "best match",
+        "score": "by score",
+        "date": "newest first"
+      },
+      "onlySelected": "Selected only",
+      "onlyExported": "Exported only",
+      "total_one": "{{count}} clip",
+      "total_other": "{{count}} clips",
+      "more_one": "Show more ({{count}})",
+      "more_other": "Show more ({{count}})",
+      "empty": "No clips yet. They appear here after the first VOD is analyzed.",
+      "nothingFound": "Nothing found. Try other words or clear the filters.",
+      "openMoments": "Open in Moments",
+      "openEditor": "Edit",
+      "showFile": "Show file",
+      "selected": "Selected",
+      "rebuild": "Rebuild index",
+      "rebuildHint": "Read all projects again if the library looks wrong"
     },
     "channels": {
       "title": "Channels",
@@ -553,13 +591,21 @@
     },
     "profile": {
       "title": "Streamer profile",
-      "vods_one": "{{count}} VOD", "vods_other": "{{count}} VODs",
-      "feedback_one": "{{count}} correction", "feedback_other": "{{count}} corrections",
+      "vods_one": "{{count}} VOD",
+      "vods_other": "{{count}} VODs",
+      "feedback_one": "{{count}} correction",
+      "feedback_other": "{{count}} corrections",
       "loudness": "usually {{value}} LUFS",
       "chat": "chat {{value}} msg/s",
       "emotesHint": "The channel's own emotes and words, comma-separated. Used from the next analysis.",
       "emotesFor": "Emotes: {{category}}",
-      "placeholder": {"funny": "buster7Lol, hahaha", "rage": "busterMad", "sad": "busterCry", "hype": "busterPog", "wholesome": "busterLove"},
+      "placeholder": {
+        "funny": "buster7Lol, hahaha",
+        "rage": "busterMad",
+        "sad": "busterCry",
+        "hype": "busterPog",
+        "wholesome": "busterLove"
+      },
       "reclassify": "Reclassify",
       "reclassifyHint": "The AI reviews the moments again, learning from your 👍/👎 and fixed categories.",
       "reclassifyNoAi": "Needs AI: turn on local Ollama in Settings."

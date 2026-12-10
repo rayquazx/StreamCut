@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pathlib import Path
 
@@ -80,6 +80,8 @@ from ..schemas import (
     BatchResponse,
     ChannelVods,
     ChannelVodsRequest,
+    LibraryPage,
+    LibraryQuery,
     WatchCheckResult,
     WatchedChannel,
     WatchedChannelCreate,
@@ -214,6 +216,23 @@ async def list_channel_vods(body: ChannelVodsRequest, request: Request) -> Chann
 async def queue_batch(body: BatchRequest, request: Request) -> BatchResponse:
     """One project per link, queued in order (download, then the analysis); known VODs are skipped."""
     return await request.app.state.batch.enqueue(body)
+
+
+# --- clip library ------------------------------------------------------------
+
+
+@router.get("/library", response_model=LibraryPage, operation_id="searchLibrary")
+async def search_library(request: Request, query: Annotated[LibraryQuery, Query()]) -> LibraryPage:
+    """Every moment of every project; text matches words said in the clip. The index updates itself."""
+    library = request.app.state.library
+    return await run_in_thread(lambda _: library.search(query))
+
+
+@router.post("/library/rebuild", response_model=LibraryPage, operation_id="rebuildLibrary")
+async def rebuild_library(request: Request) -> LibraryPage:
+    library = request.app.state.library
+    await run_in_thread(lambda _: library.rebuild())
+    return await run_in_thread(lambda _: library.search(LibraryQuery()))
 
 
 # --- channel watcher ---------------------------------------------------------
