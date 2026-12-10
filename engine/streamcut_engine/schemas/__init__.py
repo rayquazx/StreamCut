@@ -60,6 +60,7 @@ from .editor import (
     SubtitleStyle,
     TimeRange,
 )
+from .posts import ClipPosts, PostDraft, PostLimits, PostPut, PostsGenerate
 from .export import (
     ApprovedProject,
     ApprovedSummary,
@@ -215,6 +216,11 @@ __all__ = [
     "ApprovedSummary",
     "ExportAllRequest",
     "ExportJob",
+    "ClipPosts",
+    "PostDraft",
+    "PostLimits",
+    "PostPut",
+    "PostsGenerate",
     "ExportPreset",
     "FitRequest",
     "ExportSettings",

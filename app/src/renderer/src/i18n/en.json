@@ -90,7 +90,8 @@
   },
   "common": {
     "cancel": "Cancel",
-    "retry": "Retry"
+    "retry": "Retry",
+    "copied": "Copied"
   },
   "notifications": {
     "details": "Details",
@@ -967,6 +968,24 @@
       "accentHint": "Accent word (highlighted in colour)",
       "noTranscript": "No transcript — add lines manually.",
       "hook": "Hook title (empty: the moment title)"
+    },
+    "publish": {
+      "title": "Publishing",
+      "byModel": "written by the local model",
+      "byTemplates": "from templates",
+      "platform": {
+        "tiktok": "TikTok",
+        "shorts": "Shorts",
+        "reels": "Reels",
+        "youtube": "YouTube"
+      },
+      "videoTitle": "Title",
+      "caption": "Caption",
+      "hashtags": "Hashtags",
+      "copy": "Copy",
+      "regenerate": "Generate again",
+      "modelFailed": "The local model did not answer: template captions for now.",
+      "hint": "Written in the clip's language. Your edits are saved and kept when generating again. Export puts the caption next to the file as .txt."
     }
   },
   "exportStep": {
@@ -1009,7 +1028,9 @@
       "targets": "Several platforms at once",
       "targetsHint": "Tick two or more: every clip is rendered for each platform, into its own subfolder.",
       "targetsOn_one": "One file for {{count}} platform, each in its own subfolder. The format comes from the platform preset.",
-      "targetsOn_other": "One file per platform ({{count}}), each in its own subfolder. The format comes from the platform preset."
+      "targetsOn_other": "One file per platform ({{count}}), each in its own subfolder. The format comes from the platform preset.",
+      "captions": "Caption and hashtags (.txt)",
+      "captionsHint": "Title, caption and hashtags for its platform next to each clip"
     },
     "queue": {
       "title": "Queue",
@@ -1031,7 +1052,8 @@
       "loudness": "source loudness {{lufs}} LUFS",
       "tooLong": "Longer than the platform allows",
       "showMac": "Show in Finder",
-      "fit": "Trim to {{time}}"
+      "fit": "Trim to {{time}}",
+      "copyCaption": "Copy caption"
     },
     "diskFull": "Low disk space",
     "interrupted": "The app closed during the export. Finished clips are kept — you can finish the rest.",

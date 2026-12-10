@@ -12,8 +12,8 @@ def words_between(segments: list[dict[str, Any]] | None, a: float, b: float) -> 
     """(start, end) of every transcript word that starts before b and ends after a, in time order."""
     out: list[tuple[float, float]] = []
     for seg in segments or []:
-        for w in seg.get("words") or []:
-            ws, we = float(w.get("start", 0.0)), float(w.get("end", 0.0))
+        for w in seg.get("words") or []:  # transcribe.json words are compact: {"s", "e", "w", "p"}
+            ws, we = float(w.get("s", 0.0)), float(w.get("e", 0.0))
             if we > a and ws < b:
                 out.append((ws, we))
     out.sort()

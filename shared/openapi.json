@@ -1681,6 +1681,80 @@
         "title": "ClipMusic",
         "type": "object"
       },
+      "ClipPosts": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "limits": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PostLimits"
+            },
+            "title": "Limits",
+            "type": "object"
+          },
+          "llm_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the model was not used in the last generation",
+            "title": "Llm Error"
+          },
+          "llm_used": {
+            "default": false,
+            "description": "At least one draft came from the language model",
+            "title": "Llm Used",
+            "type": "boolean"
+          },
+          "moment_id": {
+            "title": "Moment Id",
+            "type": "string"
+          },
+          "posts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PostDraft"
+            },
+            "description": "By platform: tiktok, shorts, reels, youtube",
+            "title": "Posts",
+            "type": "object"
+          },
+          "saved": {
+            "default": false,
+            "description": "Generated before (else these are fresh rule-based drafts)",
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "texts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Ready to paste, by platform (title, caption, hashtags)",
+            "title": "Texts",
+            "type": "object"
+          }
+        },
+        "required": [
+          "moment_id",
+          "posts",
+          "texts",
+          "limits"
+        ],
+        "title": "ClipPosts",
+        "type": "object"
+      },
       "ClipTracks": {
         "description": "Editor timeline tracks for a source range (seconds of the source video).",
         "properties": {
@@ -2197,6 +2271,18 @@
       },
       "ExportJob": {
         "properties": {
+          "caption_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Title / caption / hashtags next to the clip (.txt)",
+            "title": "Caption File"
+          },
           "duration": {
             "description": "Output seconds (after cuts)",
             "title": "Duration",
@@ -2494,6 +2580,12 @@
       "ExportSettings": {
         "description": "Per project (project.json -> export).",
         "properties": {
+          "captions": {
+            "default": true,
+            "description": "Also write <clip name>.txt: title, caption and hashtags for the platform",
+            "title": "Captions",
+            "type": "boolean"
+          },
           "codec": {
             "default": "h264",
             "description": "mp4: h264/hevc, mov: h264/prores, webm: VP9",
@@ -4133,6 +4225,141 @@
         "title": "Platform",
         "type": "string"
       },
+      "PostDraft": {
+        "description": "What to paste when publishing a clip on one platform (project.json -> clip_posts[moment][platform]).",
+        "properties": {
+          "caption": {
+            "default": "",
+            "description": "Caption / description, without the hashtags",
+            "title": "Caption",
+            "type": "string"
+          },
+          "edited": {
+            "default": false,
+            "description": "Changed by the user: regeneration keeps it",
+            "title": "Edited",
+            "type": "boolean"
+          },
+          "hashtags": {
+            "description": "Without '#'",
+            "items": {
+              "type": "string"
+            },
+            "title": "Hashtags",
+            "type": "array"
+          },
+          "source": {
+            "default": "rules",
+            "enum": [
+              "llm",
+              "rules"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "description": "Video title (Shorts / YouTube); empty where the platform has none",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "PostDraft",
+        "type": "object"
+      },
+      "PostLimits": {
+        "properties": {
+          "caption_max": {
+            "title": "Caption Max",
+            "type": "integer"
+          },
+          "has_title": {
+            "title": "Has Title",
+            "type": "boolean"
+          },
+          "hashtags_max": {
+            "title": "Hashtags Max",
+            "type": "integer"
+          },
+          "title_max": {
+            "title": "Title Max",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "has_title",
+          "title_max",
+          "caption_max",
+          "hashtags_max"
+        ],
+        "title": "PostLimits",
+        "type": "object"
+      },
+      "PostPut": {
+        "properties": {
+          "caption": {
+            "default": "",
+            "maxLength": 5000,
+            "title": "Caption",
+            "type": "string"
+          },
+          "hashtags": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Hashtags",
+            "type": "array"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "title": "PostPut",
+        "type": "object"
+      },
+      "PostsGenerate": {
+        "properties": {
+          "force": {
+            "default": false,
+            "description": "Also replace drafts the user edited",
+            "title": "Force",
+            "type": "boolean"
+          },
+          "platforms": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "tiktok",
+                    "shorts",
+                    "reels",
+                    "youtube"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = all",
+            "title": "Platforms"
+          },
+          "use_llm": {
+            "default": true,
+            "description": "Local model if available (Ollama), else rules",
+            "title": "Use Llm",
+            "type": "boolean"
+          }
+        },
+        "title": "PostsGenerate",
+        "type": "object"
+      },
       "ProbeLinkRequest": {
         "properties": {
           "url": {
@@ -4250,6 +4477,17 @@
             },
             "description": "Editor changes by moment id",
             "title": "Clip Edits",
+            "type": "object"
+          },
+          "clip_posts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/PostDraft"
+              },
+              "type": "object"
+            },
+            "description": "Titles / captions / hashtags by moment id, then platform",
+            "title": "Clip Posts",
             "type": "object"
           },
           "composition": {
@@ -13265,6 +13503,409 @@
           }
         },
         "summary": "Apply Clip Music To All"
+      }
+    },
+    "/projects/{project_id}/clips/{moment_id}/posts": {
+      "get": {
+        "description": "Title / caption / hashtags per platform (saved drafts, else fresh template drafts; nothing is written).",
+        "operationId": "getClipPosts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipPosts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Get Clip Posts"
+      }
+    },
+    "/projects/{project_id}/clips/{moment_id}/posts/generate": {
+      "post": {
+        "description": "New drafts from the local model (Ollama) if available, else templates; edited drafts stay unless force.",
+        "operationId": "generateClipPosts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostsGenerate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipPosts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Generate Clip Posts"
+      }
+    },
+    "/projects/{project_id}/clips/{moment_id}/posts/{platform}": {
+      "put": {
+        "operationId": "putClipPost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "moment_id",
+            "required": true,
+            "schema": {
+              "title": "Moment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "title": "Platform",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-engine-token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Engine-Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClipPosts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Put Clip Post"
       }
     },
     "/projects/{project_id}/clips/{moment_id}/preview": {

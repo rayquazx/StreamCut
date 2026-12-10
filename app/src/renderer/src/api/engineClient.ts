@@ -12,6 +12,9 @@ import {
   type WatchView,
   type LibraryPage,
   type ApprovedSummary,
+  type ClipPosts,
+  type PostPut,
+  type PostsGenerate,
   type LibraryQuery,
   type DemoTaskRequest,
   type ErrorResponse,
@@ -189,6 +192,11 @@ export interface EngineClient {
   resumeExport(id: string): Promise<ExportState>
   /** «Trim to the limit»: the clip ends in the last pause between words within maxS seconds. */
   fitClipToLimit(id: string, momentId: string, maxS: number): Promise<ExportState>
+  /** Title / caption / hashtags per platform (saved drafts, else template drafts). */
+  getClipPosts(id: string, momentId: string): Promise<ClipPosts>
+  /** New drafts: local model (Ollama) if available, else templates; edited drafts stay unless force. */
+  generateClipPosts(id: string, momentId: string, req?: Partial<PostsGenerate>): Promise<ClipPosts>
+  putClipPost(id: string, momentId: string, platform: string, body: PostPut): Promise<ClipPosts>
   /** Selected clips of every ready project and what still needs exporting. */
   approvedClips(): Promise<ApprovedSummary>
   /** One export per project with unexported selected clips (targets: set these platforms everywhere first). */
@@ -344,6 +352,10 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     resumeExport: (id) => request('POST', `${project(id)}/export/resume`),
     fitClipToLimit: (id, mid, maxS) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/fit`, { max_s: maxS }),
     approvedClips: () => request('GET', '/exports/approved'),
+    getClipPosts: (id, mid) => request('GET', `${project(id)}/clips/${encodeURIComponent(mid)}/posts`),
+    generateClipPosts: (id, mid, req = {}) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/posts/generate`, req),
+    putClipPost: (id, mid, platform, body) =>
+      request('PUT', `${project(id)}/clips/${encodeURIComponent(mid)}/posts/${encodeURIComponent(platform)}`, body),
     exportAllApproved: (targets) => request('POST', '/exports/all', targets ? { targets } : {}),
     listGpus: () => request('GET', '/gpus'),
     getAiDevice: () => request('GET', '/ai-device'),

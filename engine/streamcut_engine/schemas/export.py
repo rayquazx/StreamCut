@@ -22,6 +22,7 @@ class ExportSettings(BaseModel):
     name_template: str = Field(default="{номер}_{тема}", min_length=1, max_length=120)
     output_dir: str | None = Field(default=None, description="null = <export folder from Settings>/<project>")
     srt: bool = Field(default=False, description="Also write <clip name>.srt next to each clip")
+    captions: bool = Field(default=True, description="Also write <clip name>.txt: title, caption and hashtags for the platform")
     targets: list[Literal["tiktok", "reels", "shorts", "youtube"]] = Field(
         default_factory=list,
         description="Two or more platforms: every clip is rendered with each preset into <folder>/<platform>/; "
@@ -59,6 +60,7 @@ class ExportJob(BaseModel):
     eta_s: float | None = None
     file: str | None = Field(default=None, description="Final file path (when done)")
     srt_file: str | None = Field(default=None, description="Subtitles written next to the clip (.srt)")
+    caption_file: str | None = Field(default=None, description="Title / caption / hashtags next to the clip (.txt)")
     size_bytes: int | None = None
     encoder: str | None = Field(default=None, description="Encoder label, e.g. NVENC / CPU")
     fell_back: bool = Field(default=False, description="Hardware encoder failed, re-encoded on the CPU")

@@ -83,6 +83,7 @@ class ExportService:
         self.settings = settings
         self._runs: dict[str, Run] = {}
         self._lock = threading.Lock()
+        self.posts: Any = None  # PostsService (main wires it): <clip>.txt with the platform's caption
 
     # --- settings ------------------------------------------------------------------
     def get_settings(self, project_id: str) -> ExportSettings:
@@ -248,7 +249,7 @@ class ExportService:
         if not todo:
             raise EngineError("no_clips", "Nothing left to export", 400)
         out = self.output_dir(p)
-        for ext in ("mp4", "mov", "webm", "srt"):  # half-written clips / subtitles of the killed run (any platform folder)
+        for ext in ("mp4", "mov", "webm", "srt", "txt"):  # half-written clips / subtitles of the killed run (any platform folder)
             for part in [*out.glob(f"*.part.{ext}"), *out.glob(f"*/*.part.{ext}")]:
                 try:
                     part.unlink()
@@ -380,6 +381,11 @@ class ExportService:
             await run_in_thread(lambda cancel: self._render(run, job, view, dst, cancel, s))
             if s.srt:
                 job.srt_file = self._write_srt(run.project_id, view, dst)
+            if s.captions and self.posts is not None:
+                try:
+                    job.caption_file = self.posts.write_txt(run.project_id, mid, job.target or s.preset, dst)
+                except (EngineError, OSError) as exc:  # the clip itself is fine: no caption file only
+                    log.warning("caption file for %s not written: %s", mid, exc)
             job.status, job.progress, job.eta_s, job.file = "done", 1.0, None, str(dst)
             job.seconds = round(time.monotonic() - run.started[key], 1)
             job.speed = round(job.duration / job.seconds, 2) if job.seconds > 0 else None

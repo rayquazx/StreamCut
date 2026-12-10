@@ -1,0 +1,72 @@
+# Phase 5: titles, captions and hashtags per platform (posts/rules.py, posts/service.py).
+# Without a local model (Ollama) the drafts come from these templates; with one, the model writes
+# the title / caption / topical hashtags and the limits and platform tags below still apply.
+# Template variables: {title} (hook or moment title), {streamer}, {game}. A template whose variable
+# is empty is skipped. Hashtags are written without '#'.
+
+platforms:
+  tiktok:
+    has_title: false
+    title_max: 0
+    caption_max: 2200
+    hashtags: 5
+    tags: {ru: [рекомендации, стрим], en: [fyp, stream]}
+  reels:
+    has_title: false
+    title_max: 0
+    caption_max: 2200
+    hashtags: 5
+    tags: {ru: [reels, стрим], en: [reels, stream]}
+  shorts:
+    has_title: true
+    title_max: 100
+    caption_max: 5000
+    hashtags: 3
+    tags: {ru: [shorts], en: [shorts]}
+  youtube:
+    has_title: true
+    title_max: 100
+    caption_max: 5000
+    hashtags: 3
+    tags: {ru: [стрим], en: [stream]}
+
+# caption templates and topical hashtags by category and language
+categories:
+  funny:
+    ru:
+      captions: ["{title} 😂", "{streamer} опять выдал 😂 {title}", "Это надо видеть: {title}"]
+      tags: [смешное, приколы, угар]
+    en:
+      captions: ["{title} 😂", "{streamer} did it again 😂 {title}", "You have to see this: {title}"]
+      tags: [funny, funnymoments, lol]
+  rage:
+    ru:
+      captions: ["{title} 😡", "{streamer} на грани 😡 {title}", "Нервы сдали: {title}"]
+      tags: [рейдж, бомбит, эмоции]
+    en:
+      captions: ["{title} 😡", "{streamer} lost it 😡 {title}", "Rage mode: {title}"]
+      tags: [rage, ragequit, gamerrage]
+  sad:
+    ru:
+      captions: ["{title} 😢", "Самый грустный момент стрима: {title}", "{streamer}, держись 😢"]
+      tags: [грустно, эмоции, стрим]
+    en:
+      captions: ["{title} 😢", "Saddest moment of the stream: {title}", "Hang in there, {streamer} 😢"]
+      tags: [sad, emotional, feels]
+  hype:
+    ru:
+      captions: ["{title} 🔥", "{streamer} разносит 🔥 {title}", "Вот это момент: {title}"]
+      tags: [хайп, топ, лучшее]
+    en:
+      captions: ["{title} 🔥", "{streamer} goes off 🔥 {title}", "What a moment: {title}"]
+      tags: [hype, clutch, insane]
+  wholesome:
+    ru:
+      captions: ["{title} 🥰", "Самое тёплое со стрима {streamer}", "{title} — просто посмотрите 🥰"]
+      tags: [мило, добро, стрим]
+    en:
+      captions: ["{title} 🥰", "The most wholesome bit of {streamer}'s stream", "{title} — just watch 🥰"]
+      tags: [wholesome, cute, feelgood]
+
+# appended to the caption on YouTube / Shorts descriptions when the game is known
+game_line: {ru: "Игра: {game}", en: "Game: {game}"}

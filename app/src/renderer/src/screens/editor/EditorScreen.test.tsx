@@ -59,6 +59,7 @@ describe('EditorScreen', () => {
       tasks: {},
       client: {
         ensureClipProxy: vi.fn(async () => view()),
+        getClipPosts: vi.fn(async () => { throw new Error('not in these tests') }),
         getClipComposition: vi.fn(async () => ({ clip: { subtitles: { enabled: true, x: 8, y: 52, w: 64, h: 9 }, banner: null } })),
         putClipComposition: vi.fn(async () => ({})),
         listSubtitleStyles: vi.fn(async () => [STYLE, { ...STYLE, id: 'karaoke', name: 'Караоке', animation: 'karaoke' }]),

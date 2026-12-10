@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Ban, CircleAlert, CircleCheck, FolderOpen, Info, Layers, Pause, Play, RotateCw, Rocket, Scissors, X } from 'lucide-react'
+import { ArrowLeft, Ban, CircleAlert, CircleCheck, Copy, FolderOpen, Info, Layers, Pause, Play, RotateCw, Rocket, Scissors, X } from 'lucide-react'
 import type { ExportJob, ExportSettings } from '@streamcut/shared'
 import { Badge, Button, Card, CardTitle, ProgressBar, cn, type BadgeTone } from '../../components/ui'
+import type { EngineClient } from '../../api/engineClient'
+import { copyText } from '../../lib/clipboard'
 import { exampleName } from '../../lib/exportName'
+import { notifyError } from '../../lib/notify'
 import { errorText } from '../../lib/errors'
 import { formatBytes, formatDuration } from '../../lib/format'
 import { useEngineStore } from '../../store/engine'
@@ -73,6 +76,10 @@ function SettingsPanel({ disabled }: { disabled: boolean }) {
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={s.srt} onChange={(e) => set({ srt: e.target.checked })} />
         <span>{k('srt')}<span className="block text-[11px] text-subtle">{k('srtHint')}</span></span>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={s.captions ?? true} onChange={(e) => set({ captions: e.target.checked })} />
+        <span>{k('captions')}<span className="block text-[11px] text-subtle">{k('captionsHint')}</span></span>
       </label>
       <label className="flex flex-col gap-1">
         <span className="text-xs text-muted">{k('name')}</span>
@@ -161,6 +168,17 @@ function ApprovedCard({ signature }: { signature: string }) {
   )
 }
 
+/** The caption of the job's platform (custom settings -> TikTok), ready to paste. */
+async function copyCaption(client: EngineClient, projectId: string, job: ExportJob, preset: string | undefined): Promise<void> {
+  try {
+    const posts = await client.getClipPosts(projectId, job.moment_id)
+    const platform = job.target ?? (preset && preset in posts.texts ? preset : 'tiktok')
+    await copyText(posts.texts[platform] ?? '', 'export.caption')
+  } catch (err) {
+    notifyError(err, 'export.caption')
+  }
+}
+
 /** «Показать в проводнике» on Windows, «Показать в Finder» on macOS. */
 export function showLabel(t: (k: string) => string): string {
   return window.streamcut?.platform === 'darwin' ? t('export.job.showMac') : t('export.job.show')
@@ -227,6 +245,12 @@ function JobRow({ job, running }: { job: ExportJob; running: boolean }) {
         {(job.status === 'failed' || job.status === 'cancelled') && (
           <Button size="sm" variant="ghost" aria-label={k('retry')} title={k('retry')} onClick={() => void retry(job.key)}>
             <RotateCw className="size-4" aria-hidden />
+          </Button>
+        )}
+        {job.status === 'done' && client && projectId && (
+          <Button size="sm" variant="ghost" aria-label={k('copyCaption')} title={k('copyCaption')}
+            onClick={() => void copyCaption(client, projectId, job, useExportStore.getState().state?.settings.preset)}>
+            <Copy className="size-4" aria-hidden />
           </Button>
         )}
         {job.status === 'done' && job.file && (

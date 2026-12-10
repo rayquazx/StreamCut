@@ -20,7 +20,7 @@ const PRESETS: ExportPreset[] = [
 function state(patch: Partial<ExportState> = {}): ExportState {
   return {
     project_id: 'Мой стрим', output_dir: 'C:/Videos/StreamCut/клипы/Мой_стрим', task_id: null, running: false, paused: false, interrupted: false,
-    settings: { preset: 'tiktok', container: 'mp4', codec: 'h264', resolution: '1080p', fps: 30, quality: 'high', loudnorm: true, name_template: '{номер}_{тема}', output_dir: null, srt: false, targets: [] },
+    settings: { preset: 'tiktok', container: 'mp4', codec: 'h264', resolution: '1080p', fps: 30, quality: 'high', loudnorm: true, name_template: '{номер}_{тема}', output_dir: null, srt: false, captions: true, targets: [] },
     jobs: [
       { moment_id: 'funny-1', key: 'funny-1', index: 1, title: '«Бужи, бля, Let\'s go!»', duration: 16, status: 'queued', progress: 0, eta_s: null, file: null, size_bytes: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: false },
       { moment_id: 'rage-2', key: 'rage-2', index: 2, title: '«Второй»', duration: 200, status: 'queued', progress: 0, eta_s: null, file: null, size_bytes: null, encoder: null, fell_back: false, loudness_lufs: null, error: null, error_code: null, too_long: true },

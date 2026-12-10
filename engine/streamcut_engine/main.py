@@ -34,6 +34,7 @@ from .batch.service import BatchService
 from .events import EventBus
 from .watch.service import Watcher
 from .library.index import LibraryIndex
+from .posts.service import PostsService
 from .resources.metrics import Monitor
 from .settings import SettingsStore
 from .llm import LlmKeys
@@ -131,6 +132,8 @@ def create_app(
         return llm.resolve(app.state.settings.current, app.state.llm_keys)[0]
 
     app.state.analysis.classifier = classifier
+    app.state.posts = PostsService(app.state.projects, app.state.moments, app.state.editor, classifier)
+    app.state.export.posts = app.state.posts
     profiles = app.state.profiles = ProfileStore()
     app.state.moments.on_feedback = profiles.record_feedback
     app.state.analysis.examples = profiles.examples

@@ -63,6 +63,8 @@ export interface StreamcutBridge {
   /** Open THIRD_PARTY_NOTICES.md (licences of bundled components). */
   openNotices(): Promise<void>
   readClipboardText(): Promise<string>
+  /** Put text on the clipboard (captions, hashtags). */
+  writeClipboardText(text: string): Promise<void>
   /** A system notification, shown only while the window is hidden or not focused. */
   notify(title: string, body: string): Promise<void>
   /** Start with the OS (hidden, in the tray). Only changed by the user's toggle. */
@@ -100,6 +102,7 @@ export const IPC = {
   openExternal: 'shell:open-external',
   openNotices: 'shell:open-notices',
   readClipboard: 'clipboard:read-text',
+  writeClipboard: 'clipboard:write-text',
   showInFolder: 'shell:show-in-folder',
   createReport: 'report:create',
   logWrite: 'log:write',

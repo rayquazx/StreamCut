@@ -401,6 +401,9 @@ if (!app.requestSingleInstanceLock()) {
     return status
   })
   ipcMain.handle(IPC.readClipboard, () => clipboard.readText())
+  ipcMain.handle(IPC.writeClipboard, (_e, text: unknown) => {
+    if (typeof text === 'string') clipboard.writeText(text.slice(0, 20_000))
+  })
   ipcMain.handle(IPC.notify, (_e, title: unknown, body: unknown) => {
     if (typeof title !== 'string' || typeof body !== 'string') return
     if (mainWindow?.isVisible() && mainWindow.isFocused()) return // the in-app toast is enough

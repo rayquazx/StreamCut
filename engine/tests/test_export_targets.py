@@ -26,7 +26,7 @@ def test_fit_end_lands_in_the_longest_pause_before_the_limit():
     # nobody speaks near the limit: the limit itself
     assert fit_end([(0.0, 0.3)], 0.0, 50.0) == 50.0
     assert fit_end([], 10.0, 70.0) == 70.0
-    segs = [{"words": [{"start": 1, "end": 2}, {"start": 5, "end": 6}]}, {"words": [{"start": 9, "end": 10}]}]
+    segs = [{"words": [{"s": 1, "e": 2, "w": "a"}, {"s": 5, "e": 6, "w": "b"}]}, {"words": [{"s": 9, "e": 10, "w": "c"}]}]
     assert words_between(segs, 4.5, 9.5) == [(5.0, 6.0), (9.0, 10.0)]
 
 
@@ -47,6 +47,10 @@ def test_several_platforms_render_into_subfolders(exp):
     out = Path(s["output_dir"])
     assert files[f"{ids[0]}@tiktok"] == out / "TikTok" / "01_TikTok.mp4"
     assert files[f"{ids[0]}@shorts"] == out / "YouTube_Shorts" / "01_YouTube_Shorts.mp4"
+    # the platform's caption next to each file
+    shorts_job = next(j for j in s["jobs"] if j["key"] == f"{ids[0]}@shorts")
+    assert Path(shorts_job["caption_file"]) == out / "YouTube_Shorts" / "01_YouTube_Shorts.txt"
+    assert "#shorts" in Path(shorts_job["caption_file"]).read_text(encoding="utf-8")
     # each file has its preset's own format: Shorts 60 fps, TikTok 30 fps
     rate = lambda f: next(x for x in probe(f)["streams"] if x["codec_type"] == "video")["r_frame_rate"]  # noqa: E731
     assert (rate(files[f"{ids[0]}@shorts"]), rate(files[f"{ids[0]}@tiktok"])) == ("60/1", "30/1")

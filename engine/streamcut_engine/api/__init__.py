@@ -24,6 +24,9 @@ from ..subtitles import styles as sub_styles
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    ClipPosts,
+    PostPut,
+    PostsGenerate,
     ApprovedSummary,
     ExportAllRequest,
     FitRequest,
@@ -920,6 +923,32 @@ async def retry_export_clip(project_id: str, moment_id: str, request: Request) -
 async def fit_clip_to_limit(project_id: str, moment_id: str, body: FitRequest, request: Request) -> ExportState:
     """«Trim to the limit»: the clip ends in the last pause between words that fits max_s."""
     return _export(request).fit(project_id, moment_id, body.max_s)
+
+
+def _posts(request: Request):
+    return request.app.state.posts
+
+
+@router.get("/projects/{project_id}/clips/{moment_id}/posts", response_model=ClipPosts, operation_id="getClipPosts")
+async def get_clip_posts(project_id: str, moment_id: str, request: Request) -> ClipPosts:
+    """Title / caption / hashtags per platform (saved drafts, else fresh template drafts; nothing is written)."""
+    posts = _posts(request)
+    return await run_in_thread(lambda _: posts.get(project_id, moment_id))
+
+
+@router.post("/projects/{project_id}/clips/{moment_id}/posts/generate", response_model=ClipPosts,
+             operation_id="generateClipPosts")
+async def generate_clip_posts(project_id: str, moment_id: str, body: PostsGenerate, request: Request) -> ClipPosts:
+    """New drafts from the local model (Ollama) if available, else templates; edited drafts stay unless force."""
+    posts = _posts(request)
+    return await run_in_thread(lambda _: posts.generate(project_id, moment_id, body))
+
+
+@router.put("/projects/{project_id}/clips/{moment_id}/posts/{platform}", response_model=ClipPosts,
+            operation_id="putClipPost")
+async def put_clip_post(project_id: str, moment_id: str, platform: str, body: PostPut, request: Request) -> ClipPosts:
+    posts = _posts(request)
+    return await run_in_thread(lambda _: posts.put(project_id, moment_id, platform, body))
 
 
 @router.get("/exports/approved", response_model=ApprovedSummary, operation_id="approvedClips")

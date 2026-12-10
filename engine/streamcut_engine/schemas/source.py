@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from .composition import BatchComposition, ClipComposition
 from .editor import ClipEdit
 from .export import ExportSettings
+from .posts import PostDraft
 from .tasks import TaskInfo
 
 
@@ -267,6 +268,9 @@ class Project(BaseModel):
     composition: BatchComposition = Field(default_factory=BatchComposition)
     clip_compositions: dict[str, ClipComposition] = Field(default_factory=dict, description="By moment id")
     clip_edits: dict[str, ClipEdit] = Field(default_factory=dict, description="Editor changes by moment id")
+    clip_posts: dict[str, dict[str, PostDraft]] = Field(
+        default_factory=dict, description="Titles / captions / hashtags by moment id, then platform"
+    )
     export: ExportSettings = Field(default_factory=ExportSettings)
 
 

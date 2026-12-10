@@ -900,6 +900,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/clips/{moment_id}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Clip Posts
+         * @description Title / caption / hashtags per platform (saved drafts, else fresh template drafts; nothing is written).
+         */
+        get: operations["getClipPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/clips/{moment_id}/posts/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Clip Posts
+         * @description New drafts from the local model (Ollama) if available, else templates; edited drafts stay unless force.
+         */
+        post: operations["generateClipPosts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/clips/{moment_id}/posts/{platform}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Clip Post */
+        put: operations["putClipPost"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/clips/{moment_id}/preview": {
         parameters: {
             query?: never;
@@ -2557,6 +2614,48 @@ export interface components {
              */
             volume: number;
         };
+        /** ClipPosts */
+        ClipPosts: {
+            /** Language */
+            language?: string | null;
+            /** Limits */
+            limits: {
+                [key: string]: components["schemas"]["PostLimits"];
+            };
+            /**
+             * Llm Error
+             * @description Why the model was not used in the last generation
+             */
+            llm_error?: string | null;
+            /**
+             * Llm Used
+             * @description At least one draft came from the language model
+             * @default false
+             */
+            llm_used: boolean;
+            /** Moment Id */
+            moment_id: string;
+            /**
+             * Posts
+             * @description By platform: tiktok, shorts, reels, youtube
+             */
+            posts: {
+                [key: string]: components["schemas"]["PostDraft"];
+            };
+            /**
+             * Saved
+             * @description Generated before (else these are fresh rule-based drafts)
+             * @default false
+             */
+            saved: boolean;
+            /**
+             * Texts
+             * @description Ready to paste, by platform (title, caption, hashtags)
+             */
+            texts: {
+                [key: string]: string;
+            };
+        };
         /**
          * ClipTracks
          * @description Editor timeline tracks for a source range (seconds of the source video).
@@ -2807,6 +2906,11 @@ export interface components {
         /** ExportJob */
         ExportJob: {
             /**
+             * Caption File
+             * @description Title / caption / hashtags next to the clip (.txt)
+             */
+            caption_file?: string | null;
+            /**
              * Duration
              * @description Output seconds (after cuts)
              */
@@ -2946,6 +3050,12 @@ export interface components {
          * @description Per project (project.json -> export).
          */
         ExportSettings: {
+            /**
+             * Captions
+             * @description Also write <clip name>.txt: title, caption and hashtags for the platform
+             * @default true
+             */
+            captions: boolean;
             /**
              * Codec
              * @description mp4: h264/hevc, mov: h264/prores, webm: VP9
@@ -3696,6 +3806,87 @@ export interface components {
          * @enum {string}
          */
         Platform: "twitch" | "youtube" | "kick";
+        /**
+         * PostDraft
+         * @description What to paste when publishing a clip on one platform (project.json -> clip_posts[moment][platform]).
+         */
+        PostDraft: {
+            /**
+             * Caption
+             * @description Caption / description, without the hashtags
+             * @default
+             */
+            caption: string;
+            /**
+             * Edited
+             * @description Changed by the user: regeneration keeps it
+             * @default false
+             */
+            edited: boolean;
+            /**
+             * Hashtags
+             * @description Without '#'
+             */
+            hashtags?: string[];
+            /**
+             * Source
+             * @default rules
+             * @enum {string}
+             */
+            source: "llm" | "rules";
+            /**
+             * Title
+             * @description Video title (Shorts / YouTube); empty where the platform has none
+             * @default
+             */
+            title: string;
+        };
+        /** PostLimits */
+        PostLimits: {
+            /** Caption Max */
+            caption_max: number;
+            /** Has Title */
+            has_title: boolean;
+            /** Hashtags Max */
+            hashtags_max: number;
+            /** Title Max */
+            title_max: number;
+        };
+        /** PostPut */
+        PostPut: {
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+            /** Hashtags */
+            hashtags?: string[];
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+        };
+        /** PostsGenerate */
+        PostsGenerate: {
+            /**
+             * Force
+             * @description Also replace drafts the user edited
+             * @default false
+             */
+            force: boolean;
+            /**
+             * Platforms
+             * @description null = all
+             */
+            platforms?: ("tiktok" | "shorts" | "reels" | "youtube")[] | null;
+            /**
+             * Use Llm
+             * @description Local model if available (Ollama), else rules
+             * @default true
+             */
+            use_llm: boolean;
+        };
         /** ProbeLinkRequest */
         ProbeLinkRequest: {
             /** Url */
@@ -3770,6 +3961,15 @@ export interface components {
              */
             clip_edits?: {
                 [key: string]: components["schemas"]["ClipEdit"];
+            };
+            /**
+             * Clip Posts
+             * @description Titles / captions / hashtags by moment id, then platform
+             */
+            clip_posts?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["PostDraft"];
+                };
             };
             composition?: components["schemas"]["BatchComposition"];
             /** Created At */
@@ -9546,6 +9746,279 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClipEditView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getClipPosts: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipPosts"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    generateClipPosts: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostsGenerate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipPosts"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    putClipPost: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                project_id: string;
+                moment_id: string;
+                platform: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostPut"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipPosts"];
                 };
             };
             /** @description Bad Request */
