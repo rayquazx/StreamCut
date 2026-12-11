@@ -1,7 +1,7 @@
 {
   "name": "@streamcut/app",
   "productName": "StreamCut",
-  "version": "2.0.0-beta.8",
+  "version": "2.0.0-beta.9",
   "description": "StreamCut — клипы из стримов",
   "author": "StreamCut",
   "private": true,
