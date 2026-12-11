@@ -39,6 +39,7 @@ class TaskInfo(BaseModel):
     eta_s: float | None = Field(default=None, description="Estimated seconds left (long analysis steps)")
     ref: str | None = Field(default=None, description="Related object id (project id)")
     created_at: float = Field(description="Unix timestamp, seconds")
+    count: int | None = Field(default=None, description="Units handled in the current stage (chat messages)")
     paused: bool = Field(default=False, description="Processing is paused globally")
     items: list[TaskItem] | None = Field(default=None, description="Per-item progress of batch tasks (export)")
     queue_position: int | None = Field(

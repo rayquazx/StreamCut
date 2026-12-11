@@ -4895,6 +4895,19 @@
           "rss_bytes": {
             "title": "Rss Bytes",
             "type": "integer"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Task that started it (ffmpeg of a download, export...)",
+            "title": "Task Id"
           }
         },
         "required": [
@@ -6616,6 +6629,19 @@
       },
       "TaskInfo": {
         "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Units handled in the current stage (chat messages)",
+            "title": "Count"
+          },
           "created_at": {
             "description": "Unix timestamp, seconds",
             "title": "Created At",

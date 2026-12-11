@@ -171,7 +171,7 @@
           "merge": "Merging video and audio",
           "audio": "Extracting audio (16 kHz)",
           "poster": "Poster",
-          "chat": "Chat"
+          "chat": "Downloading Twitch chat"
         },
         "of": "of",
         "cancelled": "Download cancelled. You can continue from the same point.",
@@ -416,7 +416,8 @@
     "compilation_empty": "The compilation has no clips.",
     "compilation_not_found": "Compilation not found.",
     "compilation_running": "The compilation is still being built.",
-    "interrupted": "Interrupted: the app closed while it was running."
+    "interrupted": "Interrupted: the app closed while it was running.",
+    "ffmpeg_stalled": "ffmpeg got stuck: no progress for a long time, three attempts failed. Press Retry. If this is a piece of a linked video, try \"Download the full video\"."
   },
   "sourceStep": {
     "checked": "link checked",
@@ -1375,5 +1376,12 @@
     "hint": "Video files: {{formats}}. Each file becomes a project of its own.",
     "queued_one": "Importing {{count}} file",
     "queued_other": "Importing {{count}} files"
+  },
+  "taskActivity": {
+    "process": "{{name}} · PID {{pid}} · CPU {{cpu}} %",
+    "processHint": "The processing process is running",
+    "chatMessages_one": "{{n}} message",
+    "chatMessages_other": "{{n}} messages",
+    "stalled": "No progress for {{minutes}} min and no processing process is running. You can restart the task."
   }
 }

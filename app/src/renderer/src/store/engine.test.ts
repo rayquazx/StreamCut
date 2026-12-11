@@ -18,6 +18,7 @@ const task = (id: string, status: TaskInfo['status'], progress = 0, created_at =
   paused: false,
   items: null,
   queue_position: null,
+  count: null,
 })
 
 const baseStatus: EngineStatus = {

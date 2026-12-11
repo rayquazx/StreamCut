@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 import threading
+import time
 from collections import deque
 from collections.abc import Callable
 from pathlib import Path
@@ -87,19 +89,63 @@ def probe(path: Path, require_video: bool = True) -> MediaInfo:
     )
 
 
+# A running ffmpeg whose -progress output stops moving for this long is stuck (a dead network
+# input, a driver hang): it is killed and started again, at most STALL_RETRIES times.
+STALL_S = 60.0
+STALL_RETRIES = 2
+_URL_QUERY = re.compile(r"(https?://[^?\s]+)\?\S*")
+
+
+def _cmd_for_log(cmd: list[str]) -> str:
+    """Full command line for engine.log; signed URL queries (tokens) are cut off."""
+    return subprocess.list2cmdline([_URL_QUERY.sub(r"\1?…", a) for a in cmd])
+
+
+class _Stalled(Exception):
+    pass
+
+
 def _run_ffmpeg(
     args: list[str],
     duration_s: float | None,
     cancel: threading.Event,
     on_progress: Callable[[float], None] | None = None,
+    stall_s: float | None = None,
 ) -> None:
-    """Run ffmpeg with `-progress pipe:1`, report 0..1, kill on cancel."""
+    """Run ffmpeg with `-progress pipe:1`, report 0..1, kill the process tree on cancel.
+
+    Done = exit code 0 (never "progress reached 100 %"). A stalled run is retried, then ffmpeg_stalled."""
     from ..resources import governor
 
     ffmpeg = require_tool("ffmpeg")
     if governor.limited() and "-threads" not in args and args:
         args = [*args[:-1], "-threads", str(governor.threads()), args[-1]]  # output option, before the output path
     cmd = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:1", "-nostats", *args]
+    limit = STALL_S if stall_s is None else stall_s
+    log.info("ffmpeg: %s", _cmd_for_log(cmd))
+    for attempt in range(STALL_RETRIES + 1):
+        try:
+            _run_once(cmd, duration_s, cancel, on_progress, limit)
+            return
+        except _Stalled:
+            log.warning("ffmpeg made no progress for %.0f s: killed (attempt %d of %d)",
+                        limit, attempt + 1, STALL_RETRIES + 1)
+    raise EngineError(
+        "ffmpeg_stalled", f"ffmpeg made no progress for {limit:.0f} s, {STALL_RETRIES + 1} attempts", 500,
+        params={"seconds": int(limit), "attempts": STALL_RETRIES + 1},
+    )
+
+
+def _run_once(
+    cmd: list[str],
+    duration_s: float | None,
+    cancel: threading.Event,
+    on_progress: Callable[[float], None] | None,
+    stall_s: float,
+) -> None:
+    from ..resources import governor, kill_tree
+
+    started = time.monotonic()
     proc = subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
@@ -107,29 +153,48 @@ def _run_ffmpeg(
     governor.register(proc)
     stderr_tail: deque[str] = deque(maxlen=20)
     reader = threading.Thread(target=lambda: stderr_tail.extend(proc.stderr or []), daemon=True)
-    reader.start()
+    reader.start()  # stderr is drained continuously: a full pipe can never block ffmpeg
+    last_change = [time.monotonic()]
+    stalled = threading.Event()
 
-    # Cancellation must work even if ffmpeg prints nothing for a while.
-    def watch_cancel() -> None:
+    # Cancellation and the stall check must work even if ffmpeg prints nothing for a while.
+    def watch() -> None:
         while proc.poll() is None:
             if cancel.wait(0.2):
-                proc.kill()
+                kill_tree(proc.pid)
+                return
+            if governor.paused or governor.waiting_for_memory:
+                last_change[0] = time.monotonic()  # a suspended ffmpeg is not stuck
+            elif time.monotonic() - last_change[0] > stall_s:
+                stalled.set()
+                kill_tree(proc.pid)
                 return
 
-    threading.Thread(target=watch_cancel, daemon=True).start()
+    threading.Thread(target=watch, daemon=True).start()
     assert proc.stdout is not None
+    last_values: dict[str, str] = {}
     for line in proc.stdout:
         key, _, value = line.strip().partition("=")
+        if key in ("out_time_us", "total_size", "frame") and last_values.get(key) != value:
+            last_values[key] = value
+            last_change[0] = time.monotonic()
         if key == "out_time_us" and duration_s and on_progress and value.isdigit():
             on_progress(min(int(value) / 1e6 / duration_s, 1.0))
     proc.wait()
     governor.unregister(proc)
     reader.join(timeout=2)
+    detail = "".join(stderr_tail).strip()[-800:]
     if cancel.is_set():
+        log.info("ffmpeg cancelled after %.1f s", time.monotonic() - started)
         raise Cancelled()
+    if stalled.is_set():
+        if detail:
+            log.warning("ffmpeg output before the stall: %s", detail)
+        raise _Stalled()
     if proc.returncode != 0:
-        detail = "".join(stderr_tail).strip()[-800:]
+        log.warning("ffmpeg exited with %s after %.1f s: %s", proc.returncode, time.monotonic() - started, detail)
         raise EngineError("ffmpeg_failed", f"ffmpeg exited with {proc.returncode}: {detail}", 500)
+    log.info("ffmpeg done in %.1f s%s", time.monotonic() - started, f" (stderr: {detail[-300:]})" if detail else "")
 
 
 def extract_audio(

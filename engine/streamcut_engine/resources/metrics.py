@@ -118,6 +118,7 @@ class Monitor:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._procs: dict[int, psutil.Process] = {}
+        self._task_ids: dict[int, str] = {}
         self._history: deque[tuple[float, float, float, float | None]] = deque()
         self._gpu: tuple[float, GpuInfo | None] = (0.0, None)
         self._cost = 0.0
@@ -174,6 +175,7 @@ class Monitor:
         """Engine (labelled by its running tasks, e.g. analysis = whisper) + ffmpeg children + the app tree."""
         out: list[tuple[psutil.Process, str]] = []
         labels = governor.labels()
+        self._task_ids = governor.task_ids()
         kinds = self.active_kinds()
         engine_label = next((k for k in kinds if k in ("analysis", "download", "model_download")), None) or "engine"
         try:
@@ -212,7 +214,8 @@ class Monitor:
                 name = tracked.name()
             except psutil.Error:
                 continue
-            procs.append(ProcessUsage(pid=proc.pid, name=name, label=label, cpu_percent=round(cpu, 1), rss_bytes=rss))
+            procs.append(ProcessUsage(pid=proc.pid, name=name, label=label, cpu_percent=round(cpu, 1), rss_bytes=rss,
+                                      task_id=self._task_ids.get(proc.pid)))
         for pid in list(self._procs):
             if pid not in alive:
                 self._procs.pop(pid, None)

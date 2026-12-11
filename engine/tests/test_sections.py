@@ -273,3 +273,57 @@ def test_no_audio_only_stream_falls_back_to_the_full_download(client, sample_vid
     p = client.get(f"/projects/{pid}").json()
     assert p["status"] == "ready" and p["paths"]["video"] == "source.mp4" and p["paths"]["audio"] == "audio.wav"
     assert p["source"]["fast_mode"] is False and p["source"]["fast_fallback"] is True
+
+
+def test_fast_mode_waits_for_the_chat_as_its_own_stage(client, sample_video, monkeypatch):
+    """After the audio the task shows "chat" with the message count (it used to sit at "audio 97 %")."""
+    from streamcut_engine.source import chat
+
+    def probe(url, match):
+        return LinkInfo(url=url, platform=Platform.twitch, kind=LinkKind.video, video_id=match.video_id,
+                        title="VOD", duration_s=3.0, has_chat=True,
+                        qualities=[QualityOption(id="720p60", label="720p", height=720, size_bytes=10**6)])
+
+    monkeypatch.setattr(ytdlp, "probe_url", probe)
+    monkeypatch.setattr(chat, "has_chat", lambda *_a, **_k: True)
+    audio_done = threading.Event()
+
+    def fake_audio(url, out_dir, ffmpeg_path, expected, cancel, on_progress):
+        dst = out_dir / "audio-src.m4a"
+        ff(["-i", str(sample_video), "-vn", "-c:a", "copy", str(dst)])
+        return dst
+
+    def fake_chat(video_id, dst, duration_s, cancel, on_progress=None):
+        for i in range(1, 5):
+            if i == 2:
+                audio_done.wait(10)
+            on_progress(i / 5, i * 1000)
+            cancel.wait(0.3)
+        dst.write_text(json.dumps({"platform": "twitch", "video_id": video_id, "comments": []}), encoding="utf-8")
+        return dst
+
+    monkeypatch.setattr(ytdlp, "download_audio", fake_audio)
+    monkeypatch.setattr(ytdlp, "download_preview", lambda *a, **k: (_ for _ in ()).throw(EngineError("x", "no", 400)))
+    monkeypatch.setattr(chat, "download_chat", fake_chat)
+    chat_updates = []
+    with client.websocket_connect(f"/ws?token={TOKEN}") as ws:
+        ws.receive_text()
+        body = client.post("/projects/from-url", json={"url": "https://www.twitch.tv/videos/123456789",
+                                                       "quality_id": "720p60", "fast_mode": True}).json()
+        pid = body["project"]["id"]
+        while True:
+            msg = json.loads(ws.receive_text())
+            if msg["type"] != "task" or msg["task"]["kind"] != "download":
+                continue
+            task = msg["task"]
+            if task["stage"] == "audio" or task["stage"] == "chat":
+                audio_done.set()
+            if task["stage"] == "chat" and task["status"] == "running":
+                chat_updates.append((task["progress"], task["count"]))
+            if task["status"] in TERMINAL:
+                break
+    assert task["status"] == "done"
+    assert chat_updates and all(0.97 <= p < 1.0 for p, _ in chat_updates)
+    assert max(n for _, n in chat_updates) >= 2000
+    p = client.get(f"/projects/{pid}").json()
+    assert p["paths"]["chat"] == "chat.json"

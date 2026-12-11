@@ -149,7 +149,7 @@ const SNAP: SystemSnapshot = {
   cpu_percent: 93, ram_used_bytes: 12 * 2 ** 30, ram_total_bytes: 32 * 2 ** 30,
   disks: [{ path: 'C:/Videos', free_bytes: 200 * 2 ** 30, total_bytes: 1000 * 2 ** 30 }],
   gpu: { name: 'RTX', util_percent: 75, temp_c: 61, mem_used_bytes: null, mem_total_bytes: null },
-  processes: [{ pid: 2, name: 'ffmpeg.exe', label: 'export', cpu_percent: 40.5, rss_bytes: 300 * 2 ** 20 }],
+  processes: [{ pid: 2, name: 'ffmpeg.exe', label: 'export', cpu_percent: 40.5, rss_bytes: 300 * 2 ** 20, task_id: null }],
   app_cpu_percent: 45, app_rss_bytes: 900 * 2 ** 20, paused: false, waiting_for_memory: false,
   cpu_temp_c: null, cpu_peak_5m: 97, ram_peak_5m: 40, gpu_peak_5m: 80, sampler_cpu_percent: 0.03, taken_at: 1,
 }

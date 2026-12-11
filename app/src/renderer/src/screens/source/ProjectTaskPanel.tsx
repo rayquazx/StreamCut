@@ -1,12 +1,25 @@
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, CheckCircle2, RotateCw, TriangleAlert, X } from 'lucide-react'
 import { Button, ProgressBar } from '../../components/ui'
+import { TaskActivity } from '../../components/TaskActivity'
 import { errorText } from '../../lib/errors'
 import { etaParts, formatBytes } from '../../lib/format'
 import { isActive, useEngineStore } from '../../store/engine'
 import { selectProjectTask, useProjectStore } from '../../store/project'
 import { useNavigation } from '../../store/navigation'
 import { useSourceStore } from '../../store/source'
+
+/** Cancel a stuck task, wait until the engine has really stopped it, then start the project again. */
+async function restart(taskId: string, cancel: (id: string) => Promise<void>, retry: () => Promise<void>) {
+  await cancel(taskId)
+  const deadline = Date.now() + 15_000
+  while (Date.now() < deadline) {
+    const task = useEngineStore.getState().tasks[taskId]
+    if (!task || !isActive(task)) break
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  await retry()
+}
 
 /** Progress / result of the current project's pipeline (download or import). */
 export function ProjectTaskPanel() {
@@ -45,6 +58,11 @@ export function ProjectTaskPanel() {
             {t('common.cancel')}
           </Button>
         </div>
+        <TaskActivity
+          task={task}
+          onCancel={() => void cancel(task.id)}
+          onRetry={() => void restart(task.id, cancel, retry)}
+        />
       </div>
     )
   }

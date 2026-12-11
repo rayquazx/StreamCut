@@ -16,17 +16,62 @@ from dataclasses import dataclass
 
 import psutil
 
+from . import power
+
 log = logging.getLogger(__name__)
 
 # What the current task does ("export", "analysis", ...): set by the task manager, copied into threads.
 task_label: contextvars.ContextVar[str] = contextvars.ContextVar("task_label", default="engine")
+# Which task started the process (TaskInfo.id): the UI shows "ffmpeg · PID · CPU" next to its progress.
+task_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("task_id", default=None)
 
 
 @dataclass
 class _Proc:
-    popen: subprocess.Popen[str]
+    pid: int
+    popen: subprocess.Popen[str] | None  # None: a process started by a library (yt-dlp's ffmpeg)
     label: str
     ps: psutil.Process | None
+    task_id: str | None = None
+
+    def alive(self) -> bool:
+        if self.popen is not None:
+            return self.popen.poll() is None
+        try:
+            return self.ps is not None and self.ps.is_running() and self.ps.status() != psutil.STATUS_ZOMBIE
+        except psutil.Error:
+            return False
+
+
+def kill_tree(pid: int) -> int:
+    """Kill a process and all its descendants (children first). Returns how many were killed."""
+    try:
+        root = psutil.Process(pid)
+        procs = [*root.children(recursive=True), root]
+    except psutil.Error:
+        return 0
+    killed = 0
+    for proc in procs:
+        try:
+            proc.kill()
+            killed += 1
+        except psutil.Error:
+            pass  # already gone
+    psutil.wait_procs(procs, timeout=3)
+    return killed
+
+
+def full_speed(pid: int, priority: str = "normal") -> None:
+    """Normal priority (unless the user chose low) and no EcoQoS for a process we depend on."""
+    try:
+        ps = psutil.Process(pid)
+        if sys.platform == "win32":
+            low = {psutil.IDLE_PRIORITY_CLASS, psutil.BELOW_NORMAL_PRIORITY_CLASS}
+            if priority != "low" and ps.nice() in low:  # inherited from a throttled parent
+                ps.nice(psutil.NORMAL_PRIORITY_CLASS)
+    except (psutil.Error, OSError) as exc:
+        log.debug("priority of %s: %s", pid, exc)
+    power.disable_throttling(pid)
 
 
 class Governor:
@@ -48,6 +93,7 @@ class Governor:
         if changed_priority:
             for p in self._live():
                 self._apply_priority(p)
+        full_speed(os.getpid(), priority)  # the engine itself (whisper, YAMNet): never in Efficiency mode
         log.info("limits: cpu %s%% (%s threads), ram %s GB, priority %s", cpu_limit, self.threads(), ram_limit_gb, priority)
 
     def threads(self) -> int:
@@ -67,31 +113,52 @@ class Governor:
             else:
                 p.ps.nice(10 if self.priority == "low" else 0)
         except (psutil.Error, OSError) as exc:  # raising priority back may need rights on Unix
-            log.debug("priority change failed for %s: %s", p.popen.pid, exc)
+            log.debug("priority change failed for %s: %s", p.pid, exc)
 
     # --- processes -----------------------------------------------------------------
     def register(self, popen: subprocess.Popen[str], label: str | None = None) -> None:
+        self._add(popen.pid, popen, label)
+
+    def adopt(self, pid: int, label: str | None = None) -> bool:
+        """Track a process started by a library (yt-dlp runs ffmpeg itself). False if already known."""
+        with self._lock:
+            if pid in self._procs:
+                return False
+        self._add(pid, None, label)
+        return True
+
+    def _add(self, pid: int, popen: subprocess.Popen[str] | None, label: str | None) -> None:
         try:
-            ps: psutil.Process | None = psutil.Process(popen.pid)
+            ps: psutil.Process | None = psutil.Process(pid)
         except psutil.Error:
             ps = None
-        p = _Proc(popen, label or task_label.get(), ps)
+        p = _Proc(pid, popen, label or task_label.get(), ps, task_id.get())
         with self._lock:
-            self._procs[popen.pid] = p
+            self._procs[pid] = p
         self._apply_priority(p)
+        power.disable_throttling(pid)  # no EcoQoS even when the window is minimized
         if not self._running.is_set():
             self._suspend(p)
 
-    def unregister(self, popen: subprocess.Popen[str]) -> None:
+    def unregister(self, popen: subprocess.Popen[str] | int) -> None:
         with self._lock:
-            self._procs.pop(popen.pid, None)
+            self._procs.pop(popen if isinstance(popen, int) else popen.pid, None)
 
     def _live(self) -> list[_Proc]:
         with self._lock:
-            return [p for p in self._procs.values() if p.popen.poll() is None]
+            procs = list(self._procs.values())
+        live = [p for p in procs if p.alive()]
+        with self._lock:
+            for p in procs:
+                if p.popen is None and p not in live:
+                    self._procs.pop(p.pid, None)  # adopted processes are never unregistered by hand
+        return live
 
     def labels(self) -> dict[int, str]:
-        return {p.popen.pid: p.label for p in self._live()}
+        return {p.pid: p.label for p in self._live()}
+
+    def task_ids(self) -> dict[int, str]:
+        return {p.pid: p.task_id for p in self._live() if p.task_id}
 
     @staticmethod
     def _suspend(p: _Proc) -> None:
@@ -99,7 +166,7 @@ class Governor:
             if p.ps is not None:
                 p.ps.suspend()
         except psutil.Error as exc:
-            log.debug("suspend %s failed: %s", p.popen.pid, exc)
+            log.debug("suspend %s failed: %s", p.pid, exc)
 
     @staticmethod
     def _resume(p: _Proc) -> None:
@@ -107,7 +174,7 @@ class Governor:
             if p.ps is not None:
                 p.ps.resume()
         except psutil.Error as exc:
-            log.debug("resume %s failed: %s", p.popen.pid, exc)
+            log.debug("resume %s failed: %s", p.pid, exc)
 
     # --- pause ---------------------------------------------------------------------
     @property

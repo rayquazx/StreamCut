@@ -229,6 +229,9 @@ function createWindow(): void {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // progress (WS) keeps updating while minimized; the work itself runs in the engine and ffmpeg,
+      // which opt out of Windows Efficiency mode (engine resources/power.py)
+      backgroundThrottling: false,
     },
   })
 

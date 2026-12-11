@@ -7,15 +7,21 @@ lives in pyproject.toml; `POST /tools/ytdlp/update` upgrades it in place
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
+import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import psutil
+
 from ..config import FALLBACK_BITRATE_BPS
 from ..errors import EngineError
+from ..resources import governor, kill_tree
 from ..schemas import LinkInfo, QualityOption, TaskTransfer
 from .platforms import PlatformMatch
 
@@ -29,6 +35,10 @@ except ImportError:  # pragma: no cover
 log = logging.getLogger(__name__)
 
 MAX_QUALITIES = 6
+# Input options for the ffmpeg yt-dlp runs on a URL (clip pieces via download_ranges): reconnect on
+# dropped HTTP connections, and fail after 30 s without data instead of waiting forever.
+FFMPEG_URL_INPUT_ARGS = ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5",
+                         "-rw_timeout", "30000000"]
 MIN_HEIGHT = 360
 
 
@@ -395,7 +405,52 @@ def download_section(url: str, quality_id: str, out_dir: Path, stem: str, start:
     return _download(url, quality_id, out_dir, stem, ffmpeg_path, None, cancel, on_progress, extra={
         "download_ranges": download_range_func(None, [(start, end)]),
         "force_keyframes_at_cuts": False,
+        "external_downloader_args": {"ffmpeg_i": FFMPEG_URL_INPUT_ARGS},
     })
+
+
+def _norm(path: str) -> str:
+    return os.path.normcase(path.replace("/", os.sep))
+
+
+@contextlib.contextmanager
+def _watch_ffmpeg(out_dir: Path, cancel: threading.Event) -> Iterator[None]:
+    """yt-dlp runs ffmpeg itself and only waits for it (no progress hooks), so a cancel would wait
+    for the whole piece. Its ffmpeg (writes into out_dir) is adopted by the governor (priority, no
+    EcoQoS, visible in the UI) and its process tree is killed on cancel."""
+    stop = threading.Event()
+    target = _norm(str(out_dir))
+
+    def ours() -> list[psutil.Process]:
+        found = []
+        try:
+            children = psutil.Process().children(recursive=True)
+        except psutil.Error:
+            return found
+        for child in children:
+            try:
+                if "ffmpeg" in child.name().lower() and any(target in _norm(a) for a in child.cmdline()):
+                    found.append(child)
+            except psutil.Error:
+                continue
+        return found
+
+    def loop() -> None:
+        while not stop.wait(0.5):
+            for child in ours():
+                if cancel.is_set():
+                    kill_tree(child.pid)
+                elif governor.adopt(child.pid):
+                    log.info("yt-dlp ffmpeg %s: %s", child.pid, out_dir)
+
+    # in this task's context: the adopted ffmpeg carries its label and task id
+    thread = threading.Thread(target=contextvars.copy_context().run, args=(loop,), daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=2)
 
 
 def _download(
@@ -442,7 +497,7 @@ def _download(
         opts["ffmpeg_location"] = ffmpeg_path
     started = time.monotonic()
     try:
-        with lib.YoutubeDL(opts) as ydl:
+        with _watch_ffmpeg(out_dir, cancel), lib.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=True)
     except DownloadCancelled:
         raise

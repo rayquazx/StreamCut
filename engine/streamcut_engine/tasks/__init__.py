@@ -24,7 +24,7 @@ from typing import Protocol, TypeVar
 
 from ..errors import EngineError
 from ..logging_setup import log_job
-from ..resources import governor, task_label
+from ..resources import governor, task_id, task_label
 from ..schemas import TaskInfo, TaskStatus, TaskTransfer
 from ..schemas.export import TaskItem
 
@@ -43,6 +43,7 @@ class ProgressFn(Protocol):
         transfer: TaskTransfer | None = None,
         eta_s: float | None = None,
         items: list[TaskItem] | None = None,
+        count: int | None = None,
     ) -> None: ...
 
 
@@ -230,8 +231,10 @@ class TaskManager:
             transfer: TaskTransfer | None = None,
             eta_s: float | None = None,
             items: list[TaskItem] | None = None,
+            count: int | None = None,
         ) -> None:
             info.progress = min(max(value, 0.0), 1.0)
+            info.count = count
             if items is not None:
                 info.items = items
             info.message = message
@@ -242,6 +245,7 @@ class TaskManager:
             self._publish(info)
 
         task_label.set(info.kind)  # ffmpeg / threads started by this job report what they do
+        task_id.set(info.id)
         log_job.set(f"{info.kind}:{info.id}")  # every log line of this job carries its id
         lane = LANES.get(info.kind)
         try:
@@ -332,6 +336,7 @@ class ThreadProgress:
         stage: str | None = None,
         transfer: TaskTransfer | None = None,
         eta_s: float | None = None,
+        count: int | None = None,
         force: bool = False,
     ) -> None:
         now = time.monotonic()
@@ -339,7 +344,7 @@ class ThreadProgress:
             return
         self._last = now
         self._loop.call_soon_threadsafe(
-            lambda: self._progress(value, message, stage=stage, transfer=transfer, eta_s=eta_s)
+            lambda: self._progress(value, message, stage=stage, transfer=transfer, eta_s=eta_s, count=count)
         )
 
 

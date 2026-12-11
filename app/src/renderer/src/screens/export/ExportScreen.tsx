@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Ban, CircleAlert, CircleCheck, Copy, FolderOpen, Info, Layers, Pause, Play, RotateCw, Rocket, Scissors, X } from 'lucide-react'
 import type { ExportJob, ExportSettings } from '@streamcut/shared'
 import { Badge, Button, Card, CardTitle, ProgressBar, cn, type BadgeTone } from '../../components/ui'
+import { TaskActivity } from '../../components/TaskActivity'
 import type { EngineClient } from '../../api/engineClient'
 import { copyText } from '../../lib/clipboard'
 import { exampleName } from '../../lib/exportName'
@@ -335,6 +336,7 @@ export function ExportScreen() {
             {t('export.queue.title')}
           </CardTitle>
           {total > 0 && <ProgressBar value={running && task ? task.progress : done / total} />}
+          {running && task && <TaskActivity task={task} stallWarning={false} />}
           {total > 0 && (
             <p className="num text-sm text-muted" data-testid="export-summary">
               {t('export.summary.files', { count: summary.done })} · {formatBytes(summary.bytes, i18n.language)}

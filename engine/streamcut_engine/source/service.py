@@ -1,8 +1,9 @@
 """Source stage orchestration: probe link -> project -> download/import pipeline.
 
 Pipeline (one background task per project, progress 0..1):
-  url:  download video (0..0.9, chat in parallel) -> probe -> audio WAV -> poster
-  url, fast mode: download audio only (0..0.8, chat in parallel) -> audio WAV -> ready (the analysis may start);
+  url:  download video (0..0.9, chat in parallel) -> probe -> audio WAV -> poster -> rest of the chat (0.97..1)
+  url, fast mode: download audio only (0..0.8, chat in parallel) -> audio WAV -> rest of the chat (0.97..1)
+        -> ready (the analysis may start);
         then a separate background task fetches the <=360p preview and the poster, and the clips' pieces
         come later on demand (sections.py)
   file: probe (sync, before the task) -> audio WAV (0..0.97) -> poster
@@ -14,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import AUDIO_BYTES_PER_SECOND, VIDEO_EXTENSIONS
@@ -57,6 +59,18 @@ FULL_VIDEO_TASK = "full_video"
 PREVIEW_BYTES_PER_SECOND = 60_000  # ~0.5 Mbit/s for 360p with sound: a disk check, not a promise
 # the platform offers no separate audio: fall back to the full download
 NO_AUDIO_ONLY = ("quality_unavailable", "no_formats")
+
+
+@dataclass
+class ChatJob:
+    """Chat replay downloading next to the media; the worker thread updates frac/messages."""
+
+    task: asyncio.Task[Path]
+    frac: float = 0.0
+    messages: int = 0
+
+    def update(self, frac: float, messages: int) -> None:
+        self.frac, self.messages = frac, messages
 
 
 class SourceService:
@@ -196,22 +210,34 @@ class SourceService:
         self.store.save(project)
         return task
 
-    def _start_chat(self, p: Project) -> asyncio.Task[Path] | None:
+    def _start_chat(self, p: Project) -> ChatJob | None:
         folder = Path(p.dir)
         if (folder / CHAT_FILE).is_file():
             p.paths.chat = CHAT_FILE
             return None
         if p.source.platform == Platform.twitch and p.metadata.has_chat and p.source.video_id:
             vid, duration = p.source.video_id, p.metadata.duration_s
-            return asyncio.create_task(run_in_thread(lambda c: chat.download_chat(vid, folder / CHAT_FILE, duration, c)))
+            job: ChatJob
+
+            def run(cancel) -> Path:
+                return chat.download_chat(vid, folder / CHAT_FILE, duration, cancel, job.update)
+
+            job = ChatJob(asyncio.create_task(run_in_thread(run)))
+            return job
         return None
 
     @staticmethod
-    async def _finish_chat(p: Project, chat_task: asyncio.Task[Path] | None) -> None:
-        if chat_task is None:
+    async def _finish_chat(p: Project, job: ChatJob | None, progress: ProgressFn) -> None:
+        """Wait for the chat after the media is done, as its own visible stage (a big chat takes minutes)."""
+        if job is None:
             return
+        if not job.task.done():
+            log.info("project %s: media ready, waiting for the chat (%d messages so far)", p.id, job.messages)
+        while not job.task.done():
+            progress(AUDIO_END + (1 - AUDIO_END) * min(job.frac, 0.99), stage="chat", count=job.messages)
+            await asyncio.wait({job.task}, timeout=0.5)
         try:
-            await chat_task
+            await job.task
             p.paths.chat = CHAT_FILE
         except Exception as exc:  # noqa: BLE001 - chat is optional
             log.warning("chat download failed for %s: %s", p.id, exc)
@@ -244,7 +270,7 @@ class SourceService:
 
             async def body() -> None:
                 await self._download_full(p, progress, ThreadProgress(progress))
-                await self._finish_chat(p, chat_task)
+                await self._finish_chat(p, chat_task, progress)
 
             await self._guard(p, body(), chat_task)
 
@@ -276,7 +302,7 @@ class SourceService:
                     p.source.fast_mode, p.source.fast_fallback = False, True
                     self.store.save(p)
                     await self._download_full(p, progress, tp)
-                    await self._finish_chat(p, chat_task)
+                    await self._finish_chat(p, chat_task, progress)
                     return
                 info = await run_in_thread(lambda _: ffmpeg.probe(src, require_video=False))
                 if not info.has_audio:
@@ -291,7 +317,7 @@ class SourceService:
                 src.unlink(missing_ok=True)  # the WAV is all the analysis needs
                 p.paths.audio = AUDIO_FILE
                 self.store.save(p)
-                await self._finish_chat(p, chat_task)
+                await self._finish_chat(p, chat_task, progress)
 
             await self._guard(p, body(), chat_task)
             if p.source.fast_mode:
@@ -397,28 +423,28 @@ class SourceService:
 
         return job
 
-    async def _guard(self, p: Project, body, chat_task: asyncio.Task | None) -> None:
+    async def _guard(self, p: Project, body, chat_job: ChatJob | None) -> None:
         """Run the pipeline body and persist the final project status."""
         try:
             await body
         except asyncio.CancelledError:
-            if chat_task:
-                chat_task.cancel()
+            if chat_job:
+                chat_job.task.cancel()
             p.status = ProjectStatus.cancelled
             p.task_id = None
             self.store.save(p)
             raise
         except EngineError as exc:
-            if chat_task:
-                chat_task.cancel()
+            if chat_job:
+                chat_job.task.cancel()
             p.status = ProjectStatus.failed
             p.error = ProjectError(code=exc.code, message=exc.message)
             p.task_id = None
             self.store.save(p)
             raise
         except Exception as exc:
-            if chat_task:
-                chat_task.cancel()
+            if chat_job:
+                chat_job.task.cancel()
             p.status = ProjectStatus.failed
             p.error = ProjectError(code="internal", message=str(exc) or exc.__class__.__name__)
             p.task_id = None

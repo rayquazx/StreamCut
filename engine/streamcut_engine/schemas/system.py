@@ -116,6 +116,7 @@ class ProcessUsage(BaseModel):
     label: str = Field(description="What it does, e.g. export / analysis / engine / app")
     cpu_percent: float = Field(description="% of the whole machine")
     rss_bytes: int
+    task_id: str | None = Field(default=None, description="Task that started it (ffmpeg of a download, export...)")
 
 
 class SystemSnapshot(BaseModel):

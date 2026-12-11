@@ -4298,6 +4298,12 @@ export interface components {
             pid: number;
             /** Rss Bytes */
             rss_bytes: number;
+            /**
+             * Task Id
+             * @description Task that started it (ffmpeg of a download, export...)
+             * @default null
+             */
+            task_id: string | null;
         };
         /**
          * ProgressBar
@@ -5054,6 +5060,12 @@ export interface components {
         };
         /** TaskInfo */
         TaskInfo: {
+            /**
+             * Count
+             * @description Units handled in the current stage (chat messages)
+             * @default null
+             */
+            count: number | null;
             /**
              * Created At
              * @description Unix timestamp, seconds
