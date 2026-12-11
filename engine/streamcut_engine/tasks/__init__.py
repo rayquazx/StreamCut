@@ -59,6 +59,7 @@ LANES: dict[str, str] = {
     # fast mode: the preview and "download the full video" share the downloads limit; the clips' pieces
     # ("sections") are small and someone is waiting for them, so they start at once
     "preview_video": "network", "full_video": "network",
+    "compilation": "export",  # one heavy render at a time, after / before the exports
 }
 DEFAULT_LIMITS: dict[str, int] = {"network": 2, "heavy": 1, "export": 1}
 LimitFn = Callable[[str], "int | None"]

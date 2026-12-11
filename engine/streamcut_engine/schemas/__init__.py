@@ -98,6 +98,14 @@ from .system import (
     SystemSnapshot,
 )
 from .library import LibraryClip, LibraryFacet, LibraryPage, LibraryQuery
+from .compilation import (
+    ClipRef,
+    Compilation,
+    CompilationClip,
+    CompilationPick,
+    CompilationPicked,
+    CompilationRequest,
+)
 from .watch import (
     WatchCheckResult,
     WatchedChannel,
@@ -363,6 +371,12 @@ __all__ = [
     "LibraryFacet",
     "LibraryPage",
     "LibraryQuery",
+    "ClipRef",
+    "Compilation",
+    "CompilationClip",
+    "CompilationPick",
+    "CompilationPicked",
+    "CompilationRequest",
     "WatchCheckResult",
     "WatchedChannel",
     "WatchedChannelCreate",

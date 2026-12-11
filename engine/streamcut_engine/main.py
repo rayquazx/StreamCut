@@ -36,6 +36,7 @@ from .watch.service import Watcher
 from .library.index import LibraryIndex
 from .posts.service import PostsService
 from .templates.service import TemplateService
+from .compilation.service import CompilationService
 from .resources.metrics import Monitor
 from .settings import SettingsStore
 from .llm import LlmKeys
@@ -136,6 +137,9 @@ def create_app(
     app.state.posts = PostsService(app.state.projects, app.state.moments, app.state.editor, classifier)
     app.state.export.posts = app.state.posts
     app.state.templates = TemplateService(app.state.projects, app.state.moments, app.state.composition)
+    app.state.compilations = CompilationService(app.state.projects, app.state.moments, app.state.composition,
+                                                app.state.editor, app.state.export, app.state.library,
+                                                app.state.tasks, app.state.settings)
     profiles = app.state.profiles = ProfileStore()
     app.state.moments.on_feedback = profiles.record_feedback
     app.state.analysis.examples = profiles.examples

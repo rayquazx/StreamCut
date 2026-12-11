@@ -13,7 +13,7 @@ export const LIBRARY_PAGE = 40
 export type LibraryPeriod = 'all' | 'week' | 'month' | 'year'
 export type LibrarySort = LibraryQuery['sort']
 
-const PERIOD_DAYS: Record<Exclude<LibraryPeriod, 'all'>, number> = { week: 7, month: 30, year: 365 }
+export const PERIOD_DAYS: Record<Exclude<LibraryPeriod, 'all'>, number> = { week: 7, month: 30, year: 365 }
 
 export interface LibraryFilters {
   q: string

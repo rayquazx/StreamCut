@@ -209,6 +209,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/compilations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Compilations
+         * @description Built and running compilations, newest first.
+         */
+        get: operations["listCompilations"];
+        put?: never;
+        /**
+         * Start Compilation
+         * @description Render the clips (export path) and join them into one video with chapters; a task in the export lane.
+         */
+        post: operations["startCompilation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/compilations/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pick Compilation
+         * @description «Build the best»: the top clips of the library by score within the total length.
+         */
+        post: operations["pickCompilation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/compilations/{compilation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Compilation
+         * @description Forget a finished compilation (its files stay on disk).
+         */
+        delete: operations["deleteCompilation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/emoji": {
         parameters: {
             query?: never;
@@ -2748,6 +2812,13 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** ClipRef */
+        ClipRef: {
+            /** Moment Id */
+            moment_id: string;
+            /** Project Id */
+            project_id: string;
+        };
         /**
          * ClipTracks
          * @description Editor timeline tracks for a source range (seconds of the source video).
@@ -2777,6 +2848,178 @@ export interface components {
              * @description Transcribed word boundaries, for snapping the trim handles
              */
             words: components["schemas"]["TimeRange"][];
+        };
+        /** Compilation */
+        Compilation: {
+            /**
+             * Caption File
+             * @description Title, chapters and hashtags (.txt)
+             */
+            caption_file?: string | null;
+            /**
+             * Chapters File
+             * @description Chapters for the video description (.chapters.txt)
+             */
+            chapters_file?: string | null;
+            /** Clips */
+            clips: components["schemas"]["CompilationClip"][];
+            /** Created At */
+            created_at: number;
+            /** Duration */
+            duration?: number | null;
+            /** Error */
+            error?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** File */
+            file?: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Reencoded
+             * @description false: joined without re-encoding (stream copy)
+             */
+            reencoded?: boolean | null;
+            /** Seconds */
+            seconds?: number | null;
+            settings: components["schemas"]["CompilationRequest"];
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /**
+             * Status
+             * @default queued
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done" | "failed" | "cancelled";
+            /** Task Id */
+            task_id?: string | null;
+            /** Title */
+            title: string;
+        };
+        /** CompilationClip */
+        CompilationClip: {
+            /**
+             * At
+             * @description Where the clip starts in the compilation (chapters)
+             */
+            at?: number | null;
+            /**
+             * Category
+             * @default
+             */
+            category: string;
+            /**
+             * Duration
+             * @description Output seconds of the clip (after its cuts)
+             */
+            duration: number;
+            /** Moment Id */
+            moment_id: string;
+            /**
+             * Progress
+             * @default 0
+             */
+            progress: number;
+            /** Project Id */
+            project_id: string;
+            /**
+             * Status
+             * @default queued
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done" | "failed" | "cancelled";
+            /** Streamer */
+            streamer?: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * CompilationPick
+         * @description «Build the best»: top clips of the library by score, within a total length.
+         */
+        CompilationPick: {
+            /** Category */
+            category?: string | null;
+            /**
+             * Date From
+             * @description Epoch seconds (VOD publish date, else project date)
+             */
+            date_from?: number | null;
+            /** Date To */
+            date_to?: number | null;
+            /**
+             * Max Total S
+             * @description Clips are added while the sum fits
+             * @default 600
+             */
+            max_total_s: number;
+            /**
+             * Selected Only
+             * @default false
+             */
+            selected_only: boolean;
+            /** Streamer */
+            streamer?: string | null;
+            /**
+             * Top N
+             * @default 10
+             */
+            top_n: number;
+        };
+        /** CompilationPicked */
+        CompilationPicked: {
+            /** Clips */
+            clips: components["schemas"]["LibraryClip"][];
+            /** Total S */
+            total_s: number;
+        };
+        /** CompilationRequest */
+        CompilationRequest: {
+            /**
+             * Clips
+             * @description In the order they play
+             */
+            clips: components["schemas"]["ClipRef"][];
+            /**
+             * Format
+             * @description auto = the frame of the first clip; other frames are fitted on a blurred fill
+             * @default auto
+             * @enum {string}
+             */
+            format: "auto" | "9:16" | "16:9" | "1:1";
+            /**
+             * Fps
+             * @default 30
+             * @enum {integer}
+             */
+            fps: 30 | 60;
+            /**
+             * Intro
+             * @description A 2 s title card before the first clip
+             * @default true
+             */
+            intro: boolean;
+            /**
+             * Loudnorm
+             * @description Each clip normalised to -14 LUFS (as in the export)
+             * @default true
+             */
+            loudnorm: boolean;
+            /**
+             * Resolution
+             * @default 1080p
+             * @enum {string}
+             */
+            resolution: "1080p" | "4k";
+            /** Title */
+            title: string;
+            /**
+             * Transition
+             * @description none: joined without re-encoding when the clips match; fade: 0.5 s crossfade
+             * @default none
+             * @enum {string}
+             */
+            transition: "none" | "fade";
         };
         /** CompositionNotice */
         CompositionNotice: {
@@ -6512,6 +6755,356 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WatchCheckResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCompilations: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Compilation"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startCompilation: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompilationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Compilation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pickCompilation: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompilationPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompilationPicked"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteCompilation: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-engine-token"?: string | null;
+            };
+            path: {
+                compilation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Compilation"][];
                 };
             };
             /** @description Bad Request */

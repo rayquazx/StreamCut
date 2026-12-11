@@ -7,11 +7,12 @@ import type { TaskInfo } from '@streamcut/shared'
 import { etaParts } from '../../lib/format'
 import { notifyError } from '../../lib/notify'
 import { selectActiveTasks, useEngineStore } from '../../store/engine'
+import { useCompilationsStore } from '../../store/compilations'
 import { useProjectStore } from '../../store/project'
 import { ProgressBar } from '../ui'
 
 /** Kinds that go through the engine's job queue (the rest are short previews / proxies). */
-export const QUEUE_KINDS = new Set(['download', 'import', 'analysis', 'export'])
+export const QUEUE_KINDS = new Set(['download', 'import', 'analysis', 'export', 'compilation'])
 
 /** Running first, then waiting by place in the queue, then by creation time. */
 export function queueOrder(tasks: TaskInfo[]): TaskInfo[] {
@@ -55,10 +56,12 @@ export function QueuePanel() {
 function QueueRow({ task }: { task: TaskInfo }) {
   const { t } = useTranslation()
   const client = useEngineStore((s) => s.client)
-  const name = useProjectStore((s) => {
+  const compilation = useCompilationsStore((s) => (task.kind === 'compilation' ? s.items.find((c) => c.task_id === task.id)?.title : undefined))
+  const projectName = useProjectStore((s) => {
     const p = s.current?.id === task.ref ? s.current : s.recent.find((x) => x.id === task.ref)
     return p?.name ?? task.ref ?? ''
   })
+  const name = compilation ?? projectName
   const queued = task.status === 'queued' && task.queue_position != null
   const eta = etaParts(task.eta_s)
   const status = queued

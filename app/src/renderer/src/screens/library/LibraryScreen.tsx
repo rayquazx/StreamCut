@@ -1,16 +1,18 @@
 // Clip library: search every moment of every project by words said, streamer, category and date.
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, FolderOpen, Library, Loader2, RefreshCw, Scissors, Search } from 'lucide-react'
+import { Check, FolderOpen, Library, ListPlus, Loader2, RefreshCw, Scissors, Search } from 'lucide-react'
 import type { LibraryClip, MomentCategory } from '@streamcut/shared'
 import { Badge, Button, Card, cn } from '../../components/ui'
 import { CATEGORY_EMOJI } from '../../lib/analysis'
 import { errorText } from '../../lib/errors'
 import { formatDate, formatDuration } from '../../lib/format'
+import { useCompilationsStore } from '../../store/compilations'
 import { useEngineStore } from '../../store/engine'
 import { snippetParts, useLibraryStore, type LibraryPeriod, type LibrarySort } from '../../store/library'
 import { CATEGORIES } from '../../store/moments'
 import { ScreenLayout } from '../ScreenLayout'
+import { CompilationPanel } from './CompilationPanel'
 
 const PERIODS: LibraryPeriod[] = ['all', 'week', 'month', 'year']
 const SORTS: LibrarySort[] = ['relevance', 'score', 'date']
@@ -107,6 +109,8 @@ export function LibraryScreen() {
           </div>
         </Card>
 
+        <CompilationPanel />
+
         {error && <p className="text-sm text-danger" role="alert">{errorText(t, error)}</p>}
         {!loaded && loading && <Loader2 className="size-5 animate-spin text-muted" aria-hidden />}
         {loaded && !error && items.length === 0 && (
@@ -154,6 +158,8 @@ function ClipCard({ clip }: { clip: LibraryClip }) {
   const { t, i18n } = useTranslation()
   const client = useEngineStore((s) => s.client)
   const open = useLibraryStore((s) => s.open)
+  const picked = useCompilationsStore((s) => s.basket.some((c) => c.project_id === clip.project_id && c.moment_id === clip.moment_id))
+  const togglePick = useCompilationsStore((s) => s.toggle)
   const [thumbFailed, setThumbFailed] = useState(false)
   const date = clip.published_at ?? clip.created_at
   return (
@@ -201,6 +207,11 @@ function ClipCard({ clip }: { clip: LibraryClip }) {
             {t('screens.library.showFile')}
           </Button>
         )}
+        <Button size="sm" variant={picked ? 'secondary' : 'ghost'} aria-pressed={picked} onClick={() => togglePick(clip)}
+          title={t('compilation.addHint')}>
+          {picked ? <Check className="size-3.5" aria-hidden /> : <ListPlus className="size-3.5" aria-hidden />}
+          {picked ? t('compilation.added') : t('compilation.add')}
+        </Button>
         {clip.selected && !clip.exported_file && (
           <span className="ml-auto flex items-center gap-1 text-xs text-success"><Check className="size-3" aria-hidden />{t('screens.library.selected')}</span>
         )}

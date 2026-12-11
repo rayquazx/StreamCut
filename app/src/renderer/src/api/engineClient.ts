@@ -14,6 +14,10 @@ import {
   type ApprovedSummary,
   type ClipPosts,
   type LookTemplate,
+  type Compilation,
+  type CompilationPick,
+  type CompilationPicked,
+  type CompilationRequest,
   type TemplateApplied,
   type TemplateCreate,
   type TemplateUndo,
@@ -197,6 +201,13 @@ export interface EngineClient {
   /** «Trim to the limit»: the clip ends in the last pause between words within maxS seconds. */
   fitClipToLimit(id: string, momentId: string, maxS: number): Promise<ExportState>
   /** Look templates: layout + subtitle style + overlays + music, saved once, applied to any clip. */
+  /** Compilations: built and running, newest first. */
+  listCompilations(): Promise<Compilation[]>
+  /** «Build the best»: top library clips by score within a total length. */
+  pickCompilation(req: Partial<CompilationPick>): Promise<CompilationPicked>
+  startCompilation(req: CompilationRequest): Promise<Compilation>
+  /** Forget a finished compilation (its files stay). */
+  deleteCompilation(id: string): Promise<Compilation[]>
   listTemplates(): Promise<LookTemplate[]>
   createTemplate(req: TemplateCreate): Promise<LookTemplate>
   deleteTemplate(id: string): Promise<LookTemplate[]>
@@ -363,6 +374,10 @@ export function createEngineClient(baseUrl: string, token: string, fetchFn: type
     resumeExport: (id) => request('POST', `${project(id)}/export/resume`),
     fitClipToLimit: (id, mid, maxS) => request('POST', `${project(id)}/clips/${encodeURIComponent(mid)}/fit`, { max_s: maxS }),
     approvedClips: () => request('GET', '/exports/approved'),
+    listCompilations: () => request('GET', '/compilations'),
+    pickCompilation: (req) => request('POST', '/compilations/pick', req),
+    startCompilation: (req) => request('POST', '/compilations', req),
+    deleteCompilation: (id) => request('DELETE', `/compilations/${encodeURIComponent(id)}`),
     listTemplates: () => request('GET', '/templates'),
     createTemplate: (req) => request('POST', '/templates', req),
     deleteTemplate: (id) => request('DELETE', `/templates/${encodeURIComponent(id)}`),

@@ -41,7 +41,8 @@
       "download": "Download",
       "import": "Import",
       "analysis": "Analysis",
-      "export": "Export"
+      "export": "Export",
+      "compilation": "Compilation"
     }
   },
   "engine": {
@@ -412,7 +413,11 @@
     "llm_auth": "The provider rejected the key. Check that it was copied in full and not revoked.",
     "llm_failed": "The provider returned an error. Try again later.",
     "cuda_unsupported": "Analysis on the GPU is available on Windows only.",
-    "ollama_not_running": "Ollama is not running. Start it or install it from ollama.com."
+    "ollama_not_running": "Ollama is not running. Start it or install it from ollama.com.",
+    "compilation_empty": "The compilation has no clips.",
+    "compilation_not_found": "Compilation not found.",
+    "compilation_running": "The compilation is still being built.",
+    "interrupted": "Interrupted: the app closed while it was running."
   },
   "sourceStep": {
     "checked": "link checked",
@@ -1253,5 +1258,49 @@
     "skipped": "Frame format, background, hook, progress bar and watermark are batch-wide: “To all selected” applies them.",
     "undo": "Undo",
     "remove": "Delete template “{{name}}”"
+  },
+  "compilation": {
+    "title": "Compilation",
+    "subtitle": "several clips in one video with chapters",
+    "best": "Build the best",
+    "bestHint": "Top clips by score with the current filters (streamer, category, period): up to 10 clips and 10 minutes",
+    "empty": "Mark clips with «Add to compilation» or press «Build the best».",
+    "add": "Add to compilation",
+    "added": "In compilation",
+    "addHint": "Add the clip to the compilation or take it out",
+    "order": "Clip order",
+    "up": "Up",
+    "down": "Down",
+    "remove": "Remove",
+    "name": "Title",
+    "namePlaceholder": "Title, e.g. «Best fails of the week»",
+    "format": "Format",
+    "formatAuto": "as the first clip",
+    "transition": "Transition",
+    "transitions": {
+      "none": "none",
+      "fade": "crossfade (0.5 s)"
+    },
+    "quality": "Quality",
+    "intro": "Title card",
+    "loudnorm": "Loudness −14 LUFS",
+    "summary_one": "{{count}} clip · {{duration}}",
+    "summary_other": "{{count}} clips · {{duration}}",
+    "clear": "Clear",
+    "build": "Build video",
+    "history": "Built compilations",
+    "status": {
+      "queued": "queued",
+      "running": "building",
+      "done": "done",
+      "failed": "failed",
+      "cancelled": "cancelled"
+    },
+    "cancel": "Cancel",
+    "copyChapters": "Copy chapters",
+    "showFile": "Show file",
+    "forget": "Remove from the list (the file stays)",
+    "joining": "Joining the clips",
+    "waiting": "Waiting for its turn"
   }
 }

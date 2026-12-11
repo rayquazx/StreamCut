@@ -25,6 +25,10 @@ from ..subtitles import styles as sub_styles
 from ..analysis.pipeline import AnalysisService
 from ..projects import ProjectStore
 from ..schemas import (
+    Compilation,
+    CompilationPick,
+    CompilationPicked,
+    CompilationRequest,
     LookTemplate,
     TemplateApplied,
     TemplateApply,
@@ -983,6 +987,39 @@ async def apply_template(project_id: str, template_id: str, body: TemplateApply,
 @router.post("/projects/{project_id}/templates/restore", status_code=204, operation_id="restoreTemplate")
 async def restore_template(project_id: str, body: TemplateUndo, request: Request) -> None:
     _templates(request).restore(project_id, body)
+
+
+# --- compilations (phase 5) ----------------------------------------------------
+
+
+def _compilations(request: Request):
+    return request.app.state.compilations
+
+
+@router.get("/compilations", response_model=list[Compilation], operation_id="listCompilations")
+async def list_compilations(request: Request) -> list[Compilation]:
+    """Built and running compilations, newest first."""
+    return _compilations(request).list()
+
+
+@router.post("/compilations/pick", response_model=CompilationPicked, operation_id="pickCompilation")
+async def pick_compilation(body: CompilationPick, request: Request) -> CompilationPicked:
+    """«Build the best»: the top clips of the library by score within the total length."""
+    service = _compilations(request)
+    return await run_in_thread(lambda _: service.pick(body))
+
+
+@router.post("/compilations", response_model=Compilation, operation_id="startCompilation")
+async def start_compilation(body: CompilationRequest, request: Request) -> Compilation:
+    """Render the clips (export path) and join them into one video with chapters; a task in the export lane."""
+    service = _compilations(request)
+    return service.start(body)  # on the event loop: it submits the task
+
+
+@router.delete("/compilations/{compilation_id}", response_model=list[Compilation], operation_id="deleteCompilation")
+async def delete_compilation(compilation_id: str, request: Request) -> list[Compilation]:
+    """Forget a finished compilation (its files stay on disk)."""
+    return _compilations(request).delete(compilation_id)
 
 
 def _posts(request: Request):
