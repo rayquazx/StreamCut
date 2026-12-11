@@ -41,7 +41,11 @@ class SettingsStore:
 
     def _read(self) -> AppSettings:
         try:
-            return AppSettings.model_validate(json.loads(self.path.read_text(encoding="utf-8")))
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                # settings.json from before the first-run wizard: that user has already set the app up
+                data.setdefault("setup_completed", True)
+            return AppSettings.model_validate(data)
         except FileNotFoundError:
             return AppSettings()
         except (ValueError, OSError) as exc:  # broken file: keep defaults, do not crash the engine

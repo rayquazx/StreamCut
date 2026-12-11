@@ -43,6 +43,8 @@ class AppSettings(BaseModel):
     ollama_model: str = Field(default="qwen2.5:7b-instruct", max_length=120)
     llm_base_url: str | None = Field(default=None, max_length=300, description="null = the provider's default URL")
     llm_model: str | None = Field(default=None, max_length=120)
+    setup_completed: bool = Field(
+        default=False, description="First-run wizard done or skipped; a settings.json without the key counts as done")
 
 
 class AiDeviceStatus(BaseModel):

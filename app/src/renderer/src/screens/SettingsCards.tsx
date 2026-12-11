@@ -7,6 +7,7 @@ import { Button, Card, CardTitle, cn } from '../components/ui'
 import { formatBytes } from '../lib/format'
 import { isActive, useEngineStore } from '../store/engine'
 import { useSettingsStore } from '../store/settings'
+import { useWizardStore } from '../store/wizard'
 import { ModelCard } from './ModelCard'
 import { notifyError } from '../lib/notify'
 
@@ -31,7 +32,7 @@ export function Segmented<T extends string | number>({ label, value, options, on
   )
 }
 
-function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex cursor-pointer items-start justify-between gap-3 text-sm">
       <span>{label}{hint && <span className="block text-2xs text-subtle">{hint}</span>}</span>
@@ -43,7 +44,7 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint?: stri
   )
 }
 
-const row = (label: string, child: React.ReactNode) => (
+export const row = (label: string, child: React.ReactNode) => (
   <div className="flex flex-col gap-1"><span className="text-xs text-muted">{label}</span>{child}</div>
 )
 
@@ -60,6 +61,15 @@ export function LanguageCard() {
       {row(k('speech'), <Segmented label={k('speech')} value={view.settings.speech_language}
         options={[['auto', k('auto')], ['ru', k('ru')], ['en', k('en')]]} onChange={(speech_language) => update({ speech_language })} />)}
       <ModelCard bare />
+      <div>
+        <Button size="sm" variant="secondary" onClick={() => {
+          useWizardStore.getState().reset()
+          update({ setup_completed: false })
+        }}>
+          <RotateCcw className="size-3.5" aria-hidden />
+          {k('rerunWizard')}
+        </Button>
+      </div>
     </Card>
   )
 }

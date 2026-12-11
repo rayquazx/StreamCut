@@ -6,9 +6,10 @@ import type { ModelInfo, TaskInfo, WhisperModelName } from '@streamcut/shared'
 import { isActive, useEngineStore } from './engine'
 import { logWarn, notifyError } from '../lib/notify'
 
-/** Models the analysis needs: the chosen Whisper plus the small ones (bundled in the installer). */
-export function requiredModels(whisper: WhisperModelName): string[] {
-  return [`whisper-${whisper}`, 'yamnet', 'sentiment', 'yunet']
+/** Models the analysis needs: the chosen Whisper plus the small ones (bundled in the installer),
+ *  then extras picked in the first-run wizard (`cuda-runtime` for Whisper on the GPU). */
+export function requiredModels(whisper: WhisperModelName, extra: string[] = []): string[] {
+  return [`whisper-${whisper}`, 'yamnet', 'sentiment', 'yunet', ...extra]
 }
 
 export type SetupPhase = 'idle' | 'needed' | 'downloading' | 'failed' | 'done'
@@ -32,7 +33,7 @@ interface SetupStore {
   /** Failed task: error code (i18n errors.<code>) and the model it was for. */
   error: { code: string; model: string } | null
   skipped: boolean
-  check(whisper: WhisperModelName): Promise<void>
+  check(whisper: WhisperModelName, extra?: string[]): Promise<void>
   start(): Promise<void>
   skip(): void
 }
@@ -89,7 +90,7 @@ export const useSetupStore = create<SetupStore>((set, get) => {
     error: null,
     skipped: false,
 
-    check: async (whisper) => {
+    check: async (whisper, extra = []) => {
       const client = useEngineStore.getState().client
       if (!client || get().phase === 'downloading') return
       let models: ModelInfo[]
@@ -99,7 +100,7 @@ export const useSetupStore = create<SetupStore>((set, get) => {
         logWarn('setup.check', 'cannot list models', err) // the engine reports its own problems; do not block the app
         return
       }
-      const need = requiredModels(whisper)
+      const need = requiredModels(whisper, extra)
       const queue = need.map((id) => models.find((m) => m.id === id)).filter((m): m is ModelInfo => !!m && !m.installed)
       set({ queue, current: 0, error: null, phase: queue.length ? 'needed' : 'done' })
       if (queue.length && !get().skipped) await get().start()

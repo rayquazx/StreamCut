@@ -110,10 +110,6 @@ class Window:
     xs: tuple[tuple[float, float], ...]
     ys: tuple[tuple[float, float], ...]
 
-    @property
-    def static(self) -> bool:
-        return len(self.xs) == 1 and len(self.ys) == 1
-
     def at(self, t: float) -> tuple[float, float]:
         return _interp(self.xs, t), _interp(self.ys, t)
 
@@ -303,10 +299,3 @@ def _face_view(src: SourceGeom, box: Box, region: RelRect | None, clip: ClipComp
     else:
         win = region_window(src, region, box.w / box.h)
     return View("crop", box, box, win, round(box.h / win.h, 3))
-
-
-def window_rel(src: SourceGeom, win: Window, t: float = 0.0) -> RelRect:
-    """A window in relative source coords at time t (for the UI)."""
-    x, y = win.at(t)
-    return RelRect(x=min(max(x / src.width, 0), 1), y=min(max(y / src.height, 0), 1),
-                   w=min(win.w / src.width, 1), h=min(win.h / src.height, 1))

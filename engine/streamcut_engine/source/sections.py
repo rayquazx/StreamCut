@@ -152,13 +152,6 @@ class SectionService:
         path = Path(p.dir) / s.file
         return (path, s.start) if path.is_file() else None
 
-    def any_piece(self, p: Project) -> Path | None:
-        for s in p.sections:
-            path = Path(p.dir) / s.file
-            if path.is_file():
-                return path
-        return None
-
     def active_task(self, project_id: str) -> TaskInfo | None:
         tid = self._task_ids.get(project_id)
         info = self.tasks.get(tid) if tid else None

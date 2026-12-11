@@ -36,6 +36,24 @@ def test_broken_settings_file_falls_back_to_defaults(tmp_path):
     assert SettingsStore(f).current.cpu_limit == 100
 
 
+def test_setup_completed_new_install_vs_existing_settings(tmp_path):
+    from streamcut_engine.settings import SettingsStore
+
+    fresh = SettingsStore(tmp_path / "none" / "settings.json")
+    assert fresh.current.setup_completed is False  # new install: the first-run wizard shows
+
+    old = tmp_path / "old.json"
+    old.write_text(json.dumps({"language": "en", "whisper_model": "medium"}), encoding="utf-8")
+    assert SettingsStore(old).current.setup_completed is True  # used before the wizard existed
+
+    done = SettingsStore(fresh.path)
+    done.put(done.current.model_copy(update={"setup_completed": True}))
+    assert SettingsStore(fresh.path).current.setup_completed is True
+    again = SettingsStore(fresh.path)
+    again.put(again.current.model_copy(update={"setup_completed": False}))  # «Пройти заново»
+    assert SettingsStore(fresh.path).current.setup_completed is False
+
+
 def test_system_snapshot(client):
     snap = client.get("/system").json()
     assert 0 <= snap["cpu_percent"] <= 100

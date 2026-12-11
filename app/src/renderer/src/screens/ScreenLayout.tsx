@@ -26,4 +26,3 @@ export function ScreenLayout({ title, subtitle, hint, actions, children }: Scree
   )
 }
 
-/** Placeholder block for features scheduled in later stages. */

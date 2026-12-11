@@ -397,6 +397,12 @@
             "description": "Soft limit for the engine + ffmpeg; null = none",
             "title": "Ram Limit Gb"
           },
+          "setup_completed": {
+            "default": false,
+            "description": "First-run wizard done or skipped; a settings.json without the key counts as done",
+            "title": "Setup Completed",
+            "type": "boolean"
+          },
           "speech_language": {
             "default": "auto",
             "description": "Speech / subtitle language; auto = detect",
@@ -7779,7 +7785,7 @@
   },
   "info": {
     "title": "StreamCut Engine",
-    "version": "2.0.0-beta.7"
+    "version": "2.0.0-beta.8"
   },
   "openapi": "3.1.0",
   "paths": {

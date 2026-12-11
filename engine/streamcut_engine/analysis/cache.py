@@ -96,9 +96,6 @@ class StepStore:
         except (OSError, ValueError):
             return None
 
-    def is_done(self, step: str, fp: str) -> bool:
-        return self.fingerprint_of(step) == fp
-
     def load(self, step: str) -> dict[str, Any]:
         return json.loads(self.path(step).read_text(encoding="utf-8"))
 

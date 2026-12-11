@@ -16,7 +16,3 @@ def build_timeline(n_seconds: int, *parts: dict[str, list[float]]) -> dict[str, 
             arr[: len(src)] = src
             columns[name] = [round(float(v), 4) for v in arr]
     return {"seconds": n_seconds, "columns": columns}
-
-
-def as_arrays(timeline: dict[str, Any]) -> dict[str, np.ndarray]:
-    return {k: np.asarray(v, dtype=np.float32) for k, v in timeline["columns"].items()}

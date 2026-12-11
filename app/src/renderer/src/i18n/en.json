@@ -163,8 +163,7 @@
       },
       "recent": {
         "title": "Recent projects",
-        "empty": "Empty for now — projects appear here after the first download",
-        "open": "Open"
+        "empty": "Empty for now — projects appear here after the first download"
       },
       "task": {
         "stage": {
@@ -460,6 +459,62 @@
       "yamnet": "Sounds: laughter, screams, applause (YAMNet)",
       "sentiment": "Phrase tone",
       "yunet": "Face detection for cropping"
+    }
+  },
+  "wizard": {
+    "title": "Welcome to StreamCut",
+    "stepsLabel": "Setup steps",
+    "back": "Back",
+    "next": "Next",
+    "skip": "Skip setup",
+    "language": {
+      "name": "Language",
+      "subtitle": "Choose the interface language and the language spoken on your streams.",
+      "speechHint": "«Detect» suits streams in several languages: the language is picked for each piece of the recording.",
+      "hint": "You can change all of this later in Settings."
+    },
+    "system": {
+      "name": "System",
+      "subtitle": "Checking what the processing will run on.",
+      "hint": "StreamCut works without a graphics card too, just slower. Video is never uploaded anywhere.",
+      "checking": "Checking the system…",
+      "listLabel": "Check results",
+      "unknown": "could not check",
+      "found": "found",
+      "ffmpegMissing": "not found — reinstall StreamCut",
+      "gpu": "Graphics card",
+      "noGpu": "not found",
+      "encoder": "Video export",
+      "cpuEncoder": "on the CPU (libx264)",
+      "speech": "Speech recognition",
+      "cudaReady": "can use the GPU ({{name}})",
+      "cpuOnly": "on the CPU",
+      "disk": "Free disk space",
+      "free": "{{size}} · {{path}}",
+      "useGpu": "Recognize speech on the graphics card",
+      "useGpuHint": "Several times faster. Downloads the NVIDIA libraries, {{size}}.",
+      "useGpuReady": "Several times faster. The NVIDIA libraries are already downloaded.",
+      "updates": "Check for updates on launch",
+      "updatesHint": "Only a check: an update is installed when you press «Update» yourself.",
+      "recheck": "Check again"
+    },
+    "model": {
+      "name": "Model",
+      "subtitle": "The speech recognition model sets the speed and accuracy of subtitles.",
+      "hint": "The model is downloaded once; after that everything works offline.",
+      "recommended": "recommended",
+      "smallHint": "Fast on any computer. Good for RU/EN.",
+      "onGpu": "Will run on the NVIDIA graphics card.",
+      "onCpu": "Will run on the CPU.",
+      "download": "Download"
+    },
+    "download": {
+      "name": "Download",
+      "subtitle": "Downloading the models. You can minimize the window — the download continues.",
+      "hint": "With «Later» the download continues in the background; anything missing downloads on the first moment search.",
+      "done": "Done! Everything is downloaded.",
+      "start": "Get started",
+      "later": "Later"
     }
   },
   "eta": {
@@ -1064,7 +1119,6 @@
       "fit": "Trim to {{time}}",
       "copyCaption": "Copy caption"
     },
-    "diskFull": "Low disk space",
     "interrupted": "The app closed during the export. Finished clips are kept — you can finish the rest.",
     "continue": "Continue export",
     "folderAnytime": "You can open the folder at any time — finished clips appear there right away.",
@@ -1117,7 +1171,8 @@
       "en": "English",
       "ui": "Interface language",
       "speech": "Speech and subtitle language",
-      "auto": "Detect"
+      "auto": "Detect",
+      "rerunWizard": "Run the first-time setup again"
     },
     "folders": {
       "title": "Folders",

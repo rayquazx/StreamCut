@@ -2184,6 +2184,12 @@ export interface components {
              */
             ram_limit_gb?: number | null;
             /**
+             * Setup Completed
+             * @description First-run wizard done or skipped; a settings.json without the key counts as done
+             * @default false
+             */
+            setup_completed: boolean;
+            /**
              * Speech Language
              * @description Speech / subtitle language; auto = detect
              * @default auto

@@ -11,7 +11,7 @@ import { useTaskFailureToasts } from './hooks/useTaskFailureToasts'
 import { useWatchNotifications } from './hooks/useWatchNotifications'
 import { useNavigation, type Screen } from './store/navigation'
 import { SettingsScreen } from './screens/SettingsScreen'
-import { HistoryScreen } from './screens/stubs'
+import { HistoryScreen } from './screens/HistoryScreen'
 import { ChannelsScreen } from './screens/channels/ChannelsScreen'
 import { LibraryScreen } from './screens/library/LibraryScreen'
 import { ExportScreen } from './screens/export/ExportScreen'
@@ -19,6 +19,7 @@ import { useEngineStore } from './store/engine'
 import { useSettingsStore } from './store/settings'
 import { useSetupStore } from './store/setup'
 import { FirstSetupScreen } from './screens/FirstSetupScreen'
+import { SetupWizard } from './screens/setup/SetupWizard'
 import { EditorScreen } from './screens/editor/EditorScreen'
 import { MomentsScreen } from './screens/moments/MomentsScreen'
 import { CompositionScreen } from './screens/composition/CompositionScreen'
@@ -45,8 +46,9 @@ export function App() {
   useWatchNotifications()
   useFirstSetupCheck()
   const screen = useNavigation((s) => s.screen)
+  const wizard = useSettingsStore((s) => s.view?.settings.setup_completed === false)
   const setup = useSetupStore((s) => (s.phase === 'needed' || s.phase === 'downloading' || s.phase === 'failed') && !s.skipped)
-  const Current = setup ? FirstSetupScreen : SCREENS[screen]
+  const Current = wizard ? SetupWizard : setup ? FirstSetupScreen : SCREENS[screen]
 
   return (
     <div className="flex h-full">
@@ -64,14 +66,15 @@ export function App() {
   )
 }
 
-/** «Первая настройка» once the engine is up and the chosen Whisper model is known (settings loaded). */
+/** Missing models once the engine is up and the chosen Whisper model is known (settings loaded).
+ *  Not while the first-run wizard is open: there the user picks the model before anything downloads. */
 function useFirstSetupCheck(): void {
   const client = useEngineStore((s) => s.client)
-  const loaded = useSettingsStore((s) => s.view !== null)
-  // on (re)connect only: switching to medium in Settings is handled there (ModelCard downloads it)
+  const ready = useSettingsStore((s) => s.view !== null && s.view.settings.setup_completed !== false)
+  // on (re)connect / wizard finished only: switching to medium in Settings is handled there (ModelCard downloads it)
   useEffect(() => {
-    if (client && loaded) void useSetupStore.getState().check(useSettingsStore.getState().whisperModel)
-  }, [client, loaded])
+    if (client && ready) void useSetupStore.getState().check(useSettingsStore.getState().whisperModel)
+  }, [client, ready])
 }
 
 /** Engine-side settings (language, model, limits) are loaded whenever the engine (re)connects. */
