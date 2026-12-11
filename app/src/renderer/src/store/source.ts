@@ -37,6 +37,8 @@ interface SourceStore {
   selectQuality(id: string): void
   startDownload(): Promise<void>
   importFile(path: string): Promise<void>
+  /** Several dropped files: one project each (the engine queues the imports); the first becomes current. */
+  importFiles(paths: string[]): Promise<number>
   retry(): Promise<void>
   cancel(taskId: string): Promise<void>
   clear(): void
@@ -275,6 +277,31 @@ export const useSourceStore = create<SourceStore>((set, get) => ({
       useProjectStore.getState().setCurrent(res.project)
       void useProjectStore.getState().loadRecent()
     })
+  },
+
+  importFiles: async (paths) => {
+    const c = client()
+    if (!c) {
+      set({ startError: { code: 'network' } })
+      return 0
+    }
+    if (paths.length === 1) {
+      await get().importFile(paths[0])
+      return get().startError ? 0 : 1
+    }
+    let added = 0
+    for (const path of paths) {
+      try {
+        const res = await c.createProjectFromFile(path, get().autoAnalyze)
+        useEngineStore.getState().addTask(res.task)
+        if (added === 0) useProjectStore.getState().setCurrent(res.project)
+        added += 1
+      } catch (err) {
+        notifyError(err, 'source.importFiles', { detail: path })
+      }
+    }
+    if (added) void useProjectStore.getState().loadRecent()
+    return added
   },
 
   retry: async () => {

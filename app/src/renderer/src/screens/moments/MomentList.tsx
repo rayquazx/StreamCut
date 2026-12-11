@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Check, Plus, RefreshCw, ThumbsDown, ThumbsUp } from 'lucide-react'
 import type { Moment } from '@streamcut/shared'
@@ -92,10 +92,17 @@ function MomentRow({ moment: m, active }: { moment: Moment; active: boolean }) {
   const client = useEngineStore((s) => s.client)
   const projectId = useProjectStore((s) => s.current?.id)
   const [thumbFailed, setThumbFailed] = useState(false)
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    // ↑/↓ moved here: keep the row on screen
+    if (active) row.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [active])
 
   return (
     <li
       data-testid="moment-row"
+      data-active={active || undefined}
+      ref={row}
       data-selected={m.selected || undefined}
       onClick={() => setActive(m.id)}
       className={cn(
@@ -134,7 +141,7 @@ function MomentRow({ moment: m, active }: { moment: Moment; active: boolean }) {
           {m.secondary && <span className="truncate whitespace-nowrap text-xs text-subtle">+ {t(`moments.category.${m.secondary}`)}</span>}
           {m.edited && <span className="text-[10px] uppercase text-subtle">{t('moments.edited')}</span>}
           {m.needs_review && (
-            <span className="flex shrink-0 items-center gap-1 text-[11px] text-warning" title={t('moments.needsReviewHint')} data-testid="needs-review">
+            <span className="flex shrink-0 items-center gap-1 text-2xs text-warning" title={t('moments.needsReviewHint')} data-testid="needs-review">
               <AlertTriangle className="size-3" aria-hidden />
               {t('moments.needsReview')}
             </span>
@@ -146,7 +153,7 @@ function MomentRow({ moment: m, active }: { moment: Moment; active: boolean }) {
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
           <ConfidenceBar value={m.confidence} />
           {m.tags.map((tag) => (
-            <span key={tag} className="rounded-md bg-surface-3 px-1.5 py-0.5 text-[11px] text-muted">
+            <span key={tag} className="rounded-md bg-surface-3 px-1.5 py-0.5 text-2xs text-muted">
               {t(`moments.signal.${tag}`, { defaultValue: tag })}
             </span>
           ))}

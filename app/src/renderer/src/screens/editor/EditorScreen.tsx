@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Clapperboard, FolderOpen, Loader2, Redo2, Undo2 } from 'lucide-react'
 import { SectionPending } from '../../components/SectionPending'
 import { Button, Card } from '../../components/ui'
 import { timecode } from '../../lib/analysis'
 import { toSrc } from '../../lib/editor'
+import { Shuttle } from '../../lib/hotkeys'
+import { useHotkeys } from '../../hooks/useHotkeys'
 import { errorText } from '../../lib/errors'
 import { selectedClips } from '../../store/composition'
 import { docSegments, useEditorStore } from '../../store/editor'
@@ -22,13 +24,6 @@ import { StylePanel } from './StylePanel'
 import { Timeline } from './Timeline'
 
 const FRAME_S = 1 / 30
-
-function isTyping(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null
-  if (!el) return false
-  const tag = el.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable
-}
 
 export function EditorScreen() {
   const { t, i18n } = useTranslation()
@@ -107,59 +102,39 @@ export function EditorScreen() {
     else video.pause()
   }, [video])
 
-  // hotkeys (by physical key: work in any keyboard layout)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return
-      const s = useEditorStore.getState()
-      const mod = e.ctrlKey || e.metaKey
-      if (mod && e.code === 'KeyZ') {
-        e.preventDefault()
-        if (e.shiftKey) s.redo()
-        else s.undo()
-        return
-      }
-      if (mod && e.code === 'KeyY') {
-        e.preventDefault()
-        s.redo()
-        return
-      }
-      if (mod || e.altKey) return
-      switch (e.code) {
-        case 'Space':
-          e.preventDefault()
-          togglePlay()
-          break
-        case 'ArrowLeft':
-          e.preventDefault()
-          seek(s.t - (e.shiftKey ? 1 : FRAME_S))
-          break
-        case 'ArrowRight':
-          e.preventDefault()
-          seek(s.t + (e.shiftKey ? 1 : FRAME_S))
-          break
-        case 'KeyS':
-          s.splitAtPlayhead()
-          break
-        case 'Delete':
-        case 'Backspace':
-          s.deleteSelection()
-          break
-        case 'KeyI':
-        case 'KeyO': {
-          const doc = s.doc
-          if (!doc) break
-          const src = toSrc(docSegments(doc), s.t)
-          s.apply((d) => (e.code === 'KeyI'
-            ? { ...d, start: Math.min(src, d.end - 1) }
-            : { ...d, end: Math.max(src, d.start + 1) }))
-          break
-        }
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [seek, togglePlay])
+  // J/K/L shuttle on the proxy player (output time = proxy time)
+  const shuttle = useMemo(() => new Shuttle({
+    video: () => video,
+    time: () => useEditorStore.getState().t,
+    seek,
+  }, FRAME_S), [video, seek])
+  useEffect(() => () => shuttle.stop(), [shuttle])
+
+  const setInOut = (which: 'in' | 'out') => {
+    const s = useEditorStore.getState()
+    const doc = s.doc
+    if (!doc) return
+    const src = toSrc(docSegments(doc), s.t)
+    s.apply((d) => (which === 'in' ? { ...d, start: Math.min(src, d.end - 1) } : { ...d, end: Math.max(src, d.start + 1) }))
+  }
+
+  // hotkeys (by physical key: work in any keyboard layout); the table is lib/hotkeys.HOTKEYS
+  useHotkeys({
+    'Mod+KeyZ': (e) => (e.shiftKey ? useEditorStore.getState().redo() : useEditorStore.getState().undo()),
+    'Mod+KeyY': () => useEditorStore.getState().redo(),
+    Space: () => (shuttle.active ? shuttle.stop() : togglePlay()),
+    KeyJ: () => shuttle.keyDown('KeyJ'),
+    KeyK: () => shuttle.keyDown('KeyK'),
+    KeyL: () => shuttle.keyDown('KeyL'),
+    'up:KeyK': () => shuttle.keyUp('KeyK'),
+    ArrowLeft: (e) => seek(useEditorStore.getState().t - (e.shiftKey ? 1 : FRAME_S)),
+    ArrowRight: (e) => seek(useEditorStore.getState().t + (e.shiftKey ? 1 : FRAME_S)),
+    KeyS: () => useEditorStore.getState().splitAtPlayhead(),
+    Delete: () => useEditorStore.getState().deleteSelection(),
+    Backspace: () => useEditorStore.getState().deleteSelection(),
+    KeyI: () => setInOut('in'),
+    KeyO: () => setInOut('out'),
+  })
 
   const index = clips.findIndex((c) => c.id === momentId)
   const current = clips[index]

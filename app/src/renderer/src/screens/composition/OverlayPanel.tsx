@@ -38,7 +38,7 @@ function Toggle({ label, checked, onChange, disabled = false, hint }: { label: s
 
 function NumField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
   return (
-    <label className="flex flex-col gap-1 text-[11px] text-subtle">
+    <label className="flex flex-col gap-1 text-2xs text-subtle">
       {label}
       <input type="number" value={Math.round(value)} onChange={(e) => onChange(Number(e.target.value) || 0)}
         className="num w-full rounded-lg border border-border bg-bg px-2 py-1 text-sm text-fg" />
@@ -119,7 +119,7 @@ export function OverlayPanel({ bannerAspect, watermarkAspect = null }: { bannerA
         {overlay === 'hook' && (
           <div className="flex flex-col gap-2" data-testid="hook-settings">
             <p className="text-xs text-subtle">{k('hook.text')}</p>
-            <label className="flex flex-col gap-1 text-[11px] text-subtle">
+            <label className="flex flex-col gap-1 text-2xs text-subtle">
               {k('hook.duration', { seconds: hookDuration })}
               <input type="range" min={1} max={10} step={0.5} value={hookDuration}
                 onChange={(e) => updateBatch({ hook_duration: Number(e.target.value) })} />
@@ -128,7 +128,7 @@ export function OverlayPanel({ bannerAspect, watermarkAspect = null }: { bannerA
         )}
         {overlay === 'watermark' && hasWatermark && (
           <div className="flex flex-col gap-2" data-testid="watermark-settings">
-            <label className="flex flex-col gap-1 text-[11px] text-subtle">
+            <label className="flex flex-col gap-1 text-2xs text-subtle">
               {k('watermark.opacity', { pct: Math.round(wmOpacity * 100) })}
               <input type="range" min={0.1} max={1} step={0.05} value={wmOpacity}
                 onChange={(e) => updateBatch({ watermark_opacity: Number(e.target.value) })} />
@@ -194,7 +194,7 @@ export function OverlayPanel({ bannerAspect, watermarkAspect = null }: { bannerA
                   }} />
               ))}
             </div>
-            <label className="flex flex-col gap-1 text-[11px] text-subtle">
+            <label className="flex flex-col gap-1 text-2xs text-subtle">
               {k('overlays.width', { pct: Math.round(box!.w) })}
               <input type="range" min={10} max={100} value={box!.w} onChange={(e) => box && setOverlayBox(overlay, { ...box, w: Number(e.target.value) })} />
             </label>

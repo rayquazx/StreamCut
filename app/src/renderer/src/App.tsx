@@ -1,6 +1,7 @@
 import { useEffect, type ComponentType } from 'react'
 import { Header } from './components/header/Header'
 import { Notifications } from './components/Notifications'
+import { GlobalDrop } from './components/GlobalDrop'
 import { Sidebar } from './components/sidebar/Sidebar'
 import { UpdateBanner } from './components/UpdateBanner'
 import { useEngineConnection } from './hooks/useEngineConnection'
@@ -58,6 +59,7 @@ export function App() {
         </main>
       </div>
       <Notifications />
+      <GlobalDrop />
     </div>
   )
 }

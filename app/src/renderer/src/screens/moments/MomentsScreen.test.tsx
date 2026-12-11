@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Moment } from '@streamcut/shared'
 import type { EngineClient } from '../../api/engineClient'
 import { parseTimecode, stepStates } from '../../lib/analysis'
@@ -124,6 +124,33 @@ describe('MomentsScreen', () => {
     expect(rows[0].textContent).toContain('чат')
     expect(rows[2].getAttribute('data-selected')).toBe('true')
     expect(within(rows[2]).getByRole('button', { name: /В композиции/ })).toBeTruthy()
+  })
+
+  it('moves through the list with ↑/↓ and selects with Enter; I/O set the bounds at the playhead', async () => {
+    render(<MomentsScreen />)
+    const active = () => screen.getAllByTestId('moment-row').findIndex((r) => r.getAttribute('data-active'))
+    expect(active()).toBe(0)
+    fireEvent.keyDown(window, { code: 'ArrowDown' })
+    expect(active()).toBe(1)
+    fireEvent.keyDown(window, { code: 'ArrowDown' })
+    fireEvent.keyDown(window, { code: 'ArrowDown' }) // the end of the list stays
+    expect(active()).toBe(2)
+    fireEvent.keyDown(window, { code: 'ArrowUp' })
+    expect(active()).toBe(1)
+    fireEvent.keyDown(window, { code: 'Enter' })
+    await waitFor(() => expect(updateMoment).toHaveBeenCalledWith(project.id, 'rage-300', { selected: true }))
+    // typing in a field is text, not shortcuts
+    const sort = screen.getAllByRole('combobox')[0]
+    fireEvent.keyDown(sort, { code: 'ArrowDown' })
+    expect(active()).toBe(1)
+    // I/O: the active moment (290–350) gets its bounds at the player position
+    const video = document.querySelector('video') as HTMLVideoElement
+    video.currentTime = 300
+    fireEvent.keyDown(window, { code: 'KeyI' })
+    await waitFor(() => expect(updateMoment).toHaveBeenCalledWith(project.id, 'rage-300', { start: 300, end: 350 }))
+    video.currentTime = 330
+    fireEvent.keyDown(window, { code: 'KeyO' })
+    await waitFor(() => expect(updateMoment).toHaveBeenCalledWith(project.id, 'rage-300', { start: 300, end: 330 }))
   })
 
   it('filters by category chips with counts', () => {

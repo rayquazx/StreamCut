@@ -50,7 +50,7 @@ export function Sidebar() {
       </div>
 
       <div className="rounded-xl border border-border bg-surface px-3 py-2.5">
-        <div className="text-[11px] uppercase tracking-wider text-subtle">{t('project.label')}</div>
+        <div className="text-2xs uppercase tracking-wider text-subtle">{t('project.label')}</div>
         <div className="mt-0.5 flex items-center gap-2">
           <FolderOpen className="size-4 text-muted" aria-hidden />
           <span className="truncate text-sm font-medium" title={project?.name}>
@@ -63,7 +63,7 @@ export function Sidebar() {
       </div>
 
       <nav aria-label={t('nav.steps')}>
-        <div className="mb-2 px-1 text-[11px] uppercase tracking-wider text-subtle">{t('nav.steps')}</div>
+        <div className="mb-2 px-1 text-2xs uppercase tracking-wider text-subtle">{t('nav.steps')}</div>
         <ol className="flex flex-col gap-1">
           {STEPS.map((step, i) => {
             const active = step === currentStep
@@ -101,7 +101,7 @@ export function Sidebar() {
                   <span className="flex min-w-0 flex-col">
                     <span>{t(`nav.${step}`)}</span>
                     {sub && (
-                      <span className="num truncate text-[11px] text-subtle" data-testid={`${step}-step-status`}>
+                      <span className="num truncate text-2xs text-subtle" data-testid={`${step}-step-status`}>
                         {sub}
                       </span>
                     )}

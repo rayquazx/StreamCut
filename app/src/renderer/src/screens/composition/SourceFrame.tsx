@@ -110,7 +110,7 @@ export function SourceFrame() {
         {/* the area that goes into the frame; everything else dimmed */}
         <div data-testid="source-window" onPointerDown={startMove}
           className={'absolute rounded-sm border-2 border-accent ' + (cropMovable ? 'cursor-move' : '')}
-          style={{ ...px(shown), boxShadow: '0 0 0 9999px rgba(0,0,0,0.55)' }}>
+          style={{ ...px(shown), boxShadow: '0 0 0 9999px var(--color-scrim)' }}>
           <span className="absolute left-1 top-1 rounded bg-accent px-1 text-[10px] text-white">{t('composition.source.frame')}</span>
         </div>
         {face && (
@@ -124,7 +124,7 @@ export function SourceFrame() {
               width: Math.abs(drawing.x1 - drawing.x0), height: Math.abs(drawing.y1 - drawing.y0) }} />
         )}
       </div>
-      <p className="text-[11px] text-subtle">
+      <p className="text-2xs text-subtle">
         {sourceMode === 'webcam' ? t('composition.webcam.hint') : cropMovable ? t('composition.crop.dragHint') : t('composition.source.fitHint')}
       </p>
     </div>

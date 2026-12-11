@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pause, Play, RotateCcw } from 'lucide-react'
 import type { Moment } from '@streamcut/shared'
@@ -8,11 +8,14 @@ import { formatDuration } from '../../lib/format'
 import { watchVideo } from '../../lib/videoDiagnostics'
 import { snapToWord } from '../../lib/editor'
 import { useClipTracks } from '../../hooks/useClipTracks'
+import { useHotkeys } from '../../hooks/useHotkeys'
+import { Shuttle } from '../../lib/hotkeys'
 import { duration, useMomentsStore } from '../../store/moments'
 import { useProjectStore } from '../../store/project'
 
 const CONTEXT_S = 20 // trim track shows this much around the detected window
 const MIN_LEN = 3
+const FRAME_S = 1 / 30
 
 export function mediaUrl(projectId: string): string {
   return `streamcut-media://project/${encodeURIComponent(projectId)}/video`
@@ -85,6 +88,44 @@ export function MomentPreview({ moment }: { moment: Moment }) {
     if (video.current) video.current.currentTime = clamped
   }
 
+  // keyboard: Space, J/K/L shuttle, arrows, I/O set the bounds at the playhead (table: lib/hotkeys)
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const nowRef = useRef(now)
+  nowRef.current = now
+  const shuttle = useMemo(() => new Shuttle({
+    video: () => video.current,
+    time: () => video.current?.currentTime ?? nowRef.current,
+    seek: (t) => {
+      const [a, b] = draftRef.current
+      const clamped = Math.min(Math.max(t, a), b)
+      setNow(clamped)
+      if (video.current) video.current.currentTime = clamped
+    },
+    min: () => draftRef.current[0],
+  }, FRAME_S), [])
+  useEffect(() => () => shuttle.stop(), [shuttle, moment.id])
+
+  function setBound(which: 0 | 1) {
+    const t = Math.round((video.current?.currentTime ?? now) * 10) / 10
+    const d = draftRef.current
+    const next: [number, number] = which === 0 ? [Math.min(Math.max(lo, t), d[1] - MIN_LEN), d[1]] : [d[0], Math.max(Math.min(hi, t), d[0] + MIN_LEN)]
+    setDraft(next)
+    void patch(moment.id, { start: next[0], end: next[1] })
+  }
+
+  useHotkeys({
+    Space: () => (shuttle.active ? shuttle.stop() : toggle()),
+    KeyJ: () => shuttle.keyDown('KeyJ'),
+    KeyK: () => shuttle.keyDown('KeyK'),
+    KeyL: () => shuttle.keyDown('KeyL'),
+    'up:KeyK': () => shuttle.keyUp('KeyK'),
+    ArrowLeft: (e) => seekTo(now - (e.shiftKey ? 1 : FRAME_S)),
+    ArrowRight: (e) => seekTo(now + (e.shiftKey ? 1 : FRAME_S)),
+    KeyI: () => setBound(0),
+    KeyO: () => setBound(1),
+  })
+
   /** Click or drag anywhere on the track moves the playhead (handles stop propagation). */
   function scrubStart(e: ReactPointerEvent<HTMLDivElement>) {
     if (e.button !== 0) return
@@ -121,6 +162,7 @@ export function MomentPreview({ moment }: { moment: Moment }) {
     else if (e.key === 'ArrowRight') seekTo(now + step)
     else return
     e.preventDefault()
+    e.stopPropagation() // the window-wide arrows would move it a second time
   }
 
   function drag(which: 0 | 1) {
@@ -203,8 +245,8 @@ export function MomentPreview({ moment }: { moment: Moment }) {
           data-testid="playhead"
         >
           <div
-            className={`h-full rounded-full bg-white transition-[width,box-shadow] duration-100 group-hover:w-1 group-hover:shadow-[0_0_6px_rgba(255,255,255,0.8)] group-focus-visible:w-1 ${
-              scrub ? 'w-1 shadow-[0_0_6px_rgba(255,255,255,0.8)]' : 'w-0.5'
+            className={`h-full rounded-full bg-white transition-[width,box-shadow] duration-100 group-hover:w-1 group-hover:shadow-[0_0_6px_var(--color-glow)] group-focus-visible:w-1 ${
+              scrub ? 'w-1 shadow-[0_0_6px_var(--color-glow)]' : 'w-0.5'
             }`}
           />
         </div>

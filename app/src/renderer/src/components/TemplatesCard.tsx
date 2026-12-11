@@ -39,7 +39,7 @@ export function TemplatesCard({ projectId, momentId }: { projectId: string; mome
         <div className="flex items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2 text-xs" data-testid="template-applied">
           <span className="min-w-0 truncate">
             {k('applied', { name: lastName, count: lastHere.result.clips })}
-            {(lastHere.result.skipped ?? []).length > 0 && <span className="block text-[11px] text-subtle">{k('skipped')}</span>}
+            {(lastHere.result.skipped ?? []).length > 0 && <span className="block text-2xs text-subtle">{k('skipped')}</span>}
           </span>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void undo()}>
             <Undo2 className="size-3.5" aria-hidden />{k('undo')}
@@ -95,7 +95,7 @@ function TemplateRow({ tpl, busy, onApply, onRemove }: {
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="truncate text-sm">{tpl.name}</span>
-        <span className="truncate text-[11px] text-subtle">{tpl.parts.map((p) => k(`part.${p}`)).join(' · ')}</span>
+        <span className="truncate text-2xs text-subtle">{tpl.parts.map((p) => k(`part.${p}`)).join(' · ')}</span>
         <div className="flex flex-wrap gap-1">
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => onApply('clip')}>{k('applyClip')}</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => onApply('selected')}>{k('applyAll')}</Button>

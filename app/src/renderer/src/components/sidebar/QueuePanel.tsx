@@ -95,7 +95,7 @@ function QueueRow({ task }: { task: TaskInfo }) {
           </button>
         )}
       </div>
-      <div className="num mt-0.5 text-[11px] text-subtle">{status}</div>
+      <div className="num mt-0.5 text-2xs text-subtle">{status}</div>
       {!queued && <ProgressBar value={task.progress} className="mt-1 h-1" />}
     </li>
   )

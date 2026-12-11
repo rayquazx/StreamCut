@@ -107,7 +107,7 @@ export function LeftPanel() {
               className={cn('rounded-xl border p-2.5 text-left transition', preset === f.preset ? 'border-accent/60 bg-accent/10' : 'border-border hover:bg-surface-2')}
             >
               <div className="text-sm font-semibold">{f.preset}</div>
-              <div className="num text-[11px] text-subtle">{f.w}×{f.h}</div>
+              <div className="num text-2xs text-subtle">{f.w}×{f.h}</div>
             </button>
           ))}
           <button
@@ -118,7 +118,7 @@ export function LeftPanel() {
             className={cn('rounded-xl border p-2.5 text-left transition', preset === 'custom' ? 'border-accent/60 bg-accent/10' : 'border-border hover:bg-surface-2')}
           >
             <div className="text-sm font-semibold">{k('format.custom')}</div>
-            <div className="num text-[11px] text-subtle">{preset === 'custom' ? `${view.frame.width}×${view.frame.height}` : '—'}</div>
+            <div className="num text-2xs text-subtle">{preset === 'custom' ? `${view.frame.width}×${view.frame.height}` : '—'}</div>
           </button>
         </div>
         {preset === 'custom' && (
@@ -252,7 +252,7 @@ export function LeftPanel() {
                     <input type="range" min={100} max={300} step={5} aria-label={k('crop.zoomLabel')} value={pct(zoom)}
                       onChange={(e) => updateClip({ zoom: Number(e.target.value) / 100 })} />
                   </label>
-                  <p className="text-[11px] text-subtle">{k('crop.dragHint')}</p>
+                  <p className="text-2xs text-subtle">{k('crop.dragHint')}</p>
                 </div>
               )}
               {main && main.upscale > 1.05 && (
@@ -324,7 +324,7 @@ export function LeftPanel() {
             </button>
           ))}
         </div>
-        <p className="text-[11px] text-subtle">{view.layout === 'clean' && clip.fill === 'crop' ? k('backgrounds.onlyFit') : k('backgrounds.hint')}</p>
+        <p className="text-2xs text-subtle">{view.layout === 'clean' && clip.fill === 'crop' ? k('backgrounds.onlyFit') : k('backgrounds.hint')}</p>
         <Button size="sm" onClick={() => void window.streamcut?.pickAssetFile('background').then((p) => { if (p) void addBackground(p) })}>
           <ImagePlus className="size-3.5" aria-hidden />
           {k('backgrounds.add')}
@@ -357,10 +357,10 @@ export function LeftPanel() {
                   {client && projectId && <img src={client.assetUrl(projectId, b.asset)} alt="" draggable={false} className="max-h-full max-w-full object-contain" />}
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-[11px] text-muted">{b.uses ? k('banner.uses', { count: b.uses }) : k('banner.unused')}</span>
+                  <span className="text-2xs text-muted">{b.uses ? k('banner.uses', { count: b.uses }) : k('banner.unused')}</span>
                   <span className="flex flex-wrap gap-x-2">
-                    <button type="button" className="text-[11px] text-accent hover:underline" onClick={() => void useFromLibrary(b.asset, false)}>{k('banner.useAll')}</button>
-                    <button type="button" className="text-[11px] text-accent hover:underline" onClick={() => void useFromLibrary(b.asset, true)}>{k('banner.useClip')}</button>
+                    <button type="button" className="text-2xs text-accent hover:underline" onClick={() => void useFromLibrary(b.asset, false)}>{k('banner.useAll')}</button>
+                    <button type="button" className="text-2xs text-accent hover:underline" onClick={() => void useFromLibrary(b.asset, true)}>{k('banner.useClip')}</button>
                   </span>
                 </div>
                 <Button size="sm" variant={armed === b.asset ? 'danger' : 'ghost'} data-testid="library-delete"
@@ -378,7 +378,7 @@ export function LeftPanel() {
             ))}
           </div>
         )}
-        <p className="text-[11px] text-subtle">{k('banner.responsibility')}</p>
+        <p className="text-2xs text-subtle">{k('banner.responsibility')}</p>
       </Card>
     </div>
   )

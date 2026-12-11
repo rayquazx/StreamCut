@@ -49,7 +49,7 @@ export function CuesPanel({ seek }: { seek: (t: number) => void }) {
         {k('title', { count: cues.length })}
       </CardTitle>
       {view.hook_enabled && (
-        <label className="flex flex-col gap-1 text-[11px] text-subtle">
+        <label className="flex flex-col gap-1 text-2xs text-subtle">
           {k('hook')}
           <input type="text" maxLength={120} value={doc.edit.hook_text ?? ''} placeholder={view.hook_title} data-testid="hook-text"
             onChange={(e) => {
@@ -76,7 +76,7 @@ export function CuesPanel({ seek }: { seek: (t: number) => void }) {
             <div key={cue.id} data-cue={cue.id}
               className={cn('rounded-xl border p-2 transition', active ? 'border-accent bg-surface-2' : 'border-border', !visible && 'opacity-40')}>
               <div className="mb-1 flex items-center gap-2">
-                <button type="button" className="num text-[11px] text-subtle hover:text-fg"
+                <button type="button" className="num text-2xs text-subtle hover:text-fg"
                   onClick={() => { select({ kind: 'cue', id: cue.id }); seek(toOut(segs, cue.start)) }}>
                   {fmt(toOut(segs, cue.start))}
                 </button>
@@ -119,7 +119,7 @@ export function CuesPanel({ seek }: { seek: (t: number) => void }) {
                   <span key={wi} className="flex items-center">
                     <button type="button" title={k('accentHint')}
                       onClick={() => update(cue.id, (c) => toggleAccent(c, wi))}
-                      className={cn('rounded px-1 text-[11px]', w.accent ? 'bg-warning/25 text-warning' : 'text-muted hover:bg-surface-3')}>
+                      className={cn('rounded px-1 text-2xs', w.accent ? 'bg-warning/25 text-warning' : 'text-muted hover:bg-surface-3')}>
                       {w.w}
                     </button>
                     {wi < cue.words.length - 1 && (

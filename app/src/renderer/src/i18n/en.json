@@ -1182,16 +1182,28 @@
       "notices": "Third-party licences (FFmpeg — GPL-3.0)"
     },
     "hotkeys": {
-      "title": "Hotkeys",
-      "play": "Play / pause",
-      "frame": "One frame back / forward",
-      "second": "One second back / forward",
-      "split": "Split at the playhead",
-      "delete": "Delete the selected piece or line",
-      "inout": "Clip start / end",
-      "undo": "Undo",
-      "redo": "Redo",
-      "layout": "Keys work in any keyboard layout (in the clip editor)."
+      "title": "Keyboard shortcuts",
+      "scopes": {
+        "player": "Player (editor and Moments)",
+        "moments": "Moments",
+        "editor": "Clip editor"
+      },
+      "actions": {
+        "play": "Play / pause",
+        "forward": "Forward; again — faster (1× → 2× → 4×)",
+        "backward": "Backward; again — faster",
+        "pause": "Stop",
+        "frame": "Holding K — one frame back / forward",
+        "step": "One frame; with Shift — one second",
+        "inOut": "Clip start / end at the playhead",
+        "prevNext": "Previous / next moment",
+        "select": "Select / unselect the moment",
+        "split": "Split at the playhead",
+        "delete": "Delete the selected piece or phrase",
+        "undo": "Undo",
+        "redo": "Redo"
+      },
+      "layout": "Shortcuts work in any keyboard layout and never interfere with typing in fields."
     },
     "ai": {
       "title": "Speech recognition on the GPU",
@@ -1302,5 +1314,11 @@
     "forget": "Remove from the list (the file stays)",
     "joining": "Joining the clips",
     "waiting": "Waiting for its turn"
+  },
+  "drop": {
+    "title": "Drop to import",
+    "hint": "Video files: {{formats}}. Each file becomes a project of its own.",
+    "queued_one": "Importing {{count}} file",
+    "queued_other": "Importing {{count}} files"
   }
 }

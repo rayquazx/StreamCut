@@ -264,7 +264,7 @@ export function CanvasPanel({ bannerAspect, watermarkAspect = null }: { bannerAs
         />
         <span className="num text-xs text-muted">{timecode(scrub ?? time)} / {timecode(duration)}</span>
       </div>
-      {view.zones_approximate && view.batch.show_safe_zones && <p className="text-[11px] text-subtle">{t('composition.canvas.approxZones')}</p>}
+      {view.zones_approximate && view.batch.show_safe_zones && <p className="text-2xs text-subtle">{t('composition.canvas.approxZones')}</p>}
     </Card>
   )
 }

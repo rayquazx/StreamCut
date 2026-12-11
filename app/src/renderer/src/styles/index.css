@@ -26,6 +26,18 @@
   --color-hype: #fb923c;
   --color-wholesome: #f9a8d4;
 
+  /* Editor and previews */
+  --color-wave: #a78bfa; /* audio waveform */
+  --color-chat: #ec4899; /* chat activity heat */
+  --color-sample: #1d1d26; /* subtitle style samples */
+  --color-scrim: rgb(0 0 0 / 0.55); /* outside a crop window */
+  --color-glow: rgb(255 255 255 / 0.8); /* playhead glow */
+  --color-hatch: rgb(255 255 255 / 0.06); /* cut-out stripes */
+
+  /* Small print: labels, badges, timecodes under controls */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 1.4;
+
   --radius-ctl: 12px;
   --radius-xl: 16px;
   --radius-card: 20px;

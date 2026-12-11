@@ -170,10 +170,10 @@ function ClipCard({ clip }: { clip: LibraryClip }) {
           <img src={client.momentThumbUrl(clip.project_id, clip.moment_id)} alt="" loading="lazy" onError={() => setThumbFailed(true)}
             className="size-full object-cover" />
         )}
-        <span className="absolute bottom-1.5 right-1.5 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] text-white">
+        <span className="absolute bottom-1.5 right-1.5 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-2xs text-white">
           {formatDuration(clip.end - clip.start)}
         </span>
-        <span className="absolute left-1.5 top-1.5 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[11px] text-white">
+        <span className="absolute left-1.5 top-1.5 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-2xs text-white">
           {Math.round(clip.score)}
         </span>
       </button>

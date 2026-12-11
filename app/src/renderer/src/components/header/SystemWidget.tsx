@@ -89,7 +89,7 @@ export function SystemWidget() {
           aria-label={t('system.title')} data-testid="system-metrics">
           {(['cpu', 'ram', 'gpu', 'disk'] as const).map((m) => (
             <span key={m} className="flex items-baseline gap-1.5 rounded-lg px-2 py-0.5 hover:bg-surface-2" title={values[m].title}>
-              <span className="text-[11px] text-subtle">{t(`system.${m}`)}</span>
+              <span className="text-2xs text-subtle">{t(`system.${m}`)}</span>
               <span className={cn('num text-xs', m === 'disk' ? 'text-muted' : TONE[level(values[m].percent)])}>{values[m].text}</span>
             </span>
           ))}

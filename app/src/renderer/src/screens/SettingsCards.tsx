@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { HOTKEYS, type HotkeyScope } from '../lib/hotkeys'
 import { ExternalLink, FileArchive, FolderOpen, Loader2, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
 import type { CacheInfo, GpuView, MoveRequest, UpdateInfo } from '@streamcut/shared'
 import { Button, Card, CardTitle, cn } from '../components/ui'
@@ -33,7 +34,7 @@ export function Segmented<T extends string | number>({ label, value, options, on
 function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex cursor-pointer items-start justify-between gap-3 text-sm">
-      <span>{label}{hint && <span className="block text-[11px] text-subtle">{hint}</span>}</span>
+      <span>{label}{hint && <span className="block text-2xs text-subtle">{hint}</span>}</span>
       <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
         className={cn('relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition', checked ? 'bg-accent' : 'bg-surface-3')}>
         <span className={cn('absolute top-0.5 size-4 rounded-full bg-white transition', checked ? 'left-[18px]' : 'left-0.5')} />
@@ -113,7 +114,7 @@ export function LimitsCard() {
         <span className="flex justify-between text-xs text-muted">{k('cpu')}<span className="num">{k('coresValue', { used, cores })}</span></span>
         <input type="range" min={1} max={cores} step={1} value={used} aria-label={k('cpu')}
           onChange={(e) => update({ cpu_limit: Math.max(10, Math.min(100, Math.round((Number(e.target.value) / cores) * 100))) })} />
-        <span className="text-[11px] text-subtle">{k('cpuHint')}</span>
+        <span className="text-2xs text-subtle">{k('cpuHint')}</span>
       </label>
       <label className="flex flex-col gap-1">
         <span className="flex justify-between text-xs text-muted">{k('ram')}
@@ -123,7 +124,7 @@ export function LimitsCard() {
             const v = Number(e.target.value)
             update({ ram_limit_gb: v > ramMax ? null : v })
           }} />
-        <span className="text-[11px] text-subtle">{k('ramHint')}</span>
+        <span className="text-2xs text-subtle">{k('ramHint')}</span>
       </label>
       <Toggle label={k('lowPriority')} hint={k('lowPriorityHint')} checked={s.priority === 'low'}
         onChange={(v) => update({ priority: v ? 'low' : 'normal' })} />
@@ -144,7 +145,7 @@ export function LimitsCard() {
         <Segmented label={k('parallelAnalyses')} value={s.max_parallel_analyses} options={[[1, '1'], [2, '2']]}
           onChange={(max_parallel_analyses) => update({ max_parallel_analyses })} />
       </div>
-      <span className="text-[11px] text-subtle">{k('queueHint')}</span>
+      <span className="text-2xs text-subtle">{k('queueHint')}</span>
     </Card>
   )
 }
@@ -184,7 +185,7 @@ export function GpuCard() {
           <span className="text-xs">{k('encoderNow', { encoder: gpus.encoder })}</span>
         </>
       )}
-      <span className="text-[11px] text-subtle">{k('hint')}</span>
+      <span className="text-2xs text-subtle">{k('hint')}</span>
     </Card>
   )
 }
@@ -253,7 +254,7 @@ export function FoldersCard() {
           <Trash2 className="size-3.5" aria-hidden />{k('clear')}
         </Button>
       </div>
-      <span className="text-[11px] text-subtle">{k('clearHint')}</span>
+      <span className="text-2xs text-subtle">{k('clearHint')}</span>
       {moving && <span className="flex items-center gap-2 text-xs text-muted"><Loader2 className="size-3.5 animate-spin" aria-hidden />{k('moving', { percent: String(Math.round((task?.progress ?? 0) * 100)) })}</span>}
       {error && <span className="text-xs text-danger">{t(`errors.${error}`, { defaultValue: error })}</span>}
       {ask && (
@@ -271,25 +272,29 @@ export function FoldersCard() {
   )
 }
 
-const HOTKEYS: Array<[string, string]> = [
-  ['Space', 'play'], ['← / →', 'frame'], ['Shift + ← / →', 'second'], ['S', 'split'], ['Delete', 'delete'],
-  ['I / O', 'inout'], ['Ctrl+Z', 'undo'], ['Ctrl+Shift+Z / Ctrl+Y', 'redo'],
-]
+const HOTKEY_SCOPES: HotkeyScope[] = ['player', 'moments', 'editor']
 
 export function HotkeysCard() {
   const { t } = useTranslation()
   return (
-    <Card>
+    <Card className="flex flex-col gap-3">
       <CardTitle>{t('settingsCards.hotkeys.title')}</CardTitle>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-        {HOTKEYS.map(([keys, id]) => (
-          <div key={id} className="contents">
-            <dt><kbd className="num rounded border border-border bg-bg px-1.5 py-0.5 text-xs">{keys}</kbd></dt>
-            <dd className="text-muted">{t(`settingsCards.hotkeys.${id}`)}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="mt-3 text-[11px] text-subtle">{t('settingsCards.hotkeys.layout')}</p>
+      {HOTKEY_SCOPES.map((scope) => (
+        <section key={scope} className="flex flex-col gap-1.5">
+          <h3 className="text-xs font-medium text-subtle">{t(`settingsCards.hotkeys.scopes.${scope}`)}</h3>
+          <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1.5 text-sm">
+            {HOTKEYS.filter((h) => h.scope === scope).map((h) => (
+              <div key={h.action} className="contents">
+                <dt className="flex flex-wrap gap-1">
+                  {h.keys.map((k) => <kbd key={k} className="num rounded border border-border bg-bg px-1.5 py-0.5 text-xs">{k}</kbd>)}
+                </dt>
+                <dd className="text-muted">{t(`settingsCards.hotkeys.actions.${h.action}`)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+      <p className="text-xs text-subtle">{t('settingsCards.hotkeys.layout')}</p>
     </Card>
   )
 }
@@ -331,7 +336,7 @@ export function ReportCard() {
       </div>
       {state.path && <p className="num break-all text-xs text-success" data-testid="report-path">{k('saved', { path: state.path })}</p>}
       {state.failed && <p className="text-xs text-danger">{k('failed')}</p>}
-      <span className="text-[11px] text-subtle">{k('logsHint')}</span>
+      <span className="text-2xs text-subtle">{k('logsHint')}</span>
     </Card>
   )
 }
@@ -381,7 +386,7 @@ export function AboutCard() {
           </span>
         )}
       </div>
-      <p className="text-[11px] text-subtle">{k('app')}</p>
+      <p className="text-2xs text-subtle">{k('app')}</p>
       <button type="button" className="self-start text-xs text-muted underline hover:text-fg" onClick={() => void window.streamcut?.openNotices()}>{k('notices')}</button>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={view.settings.check_updates} onChange={(e) => update({ check_updates: e.target.checked })} />

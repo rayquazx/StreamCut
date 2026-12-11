@@ -32,7 +32,7 @@ export function FastModeToggle({ durationS }: { durationS?: number | null }) {
         <Zap className="size-3.5 text-accent" aria-hidden />
         {t('fastMode.toggle')}
       </label>
-      <p className="pl-6 text-[11px] text-subtle">{t(hint)}</p>
+      <p className="pl-6 text-2xs text-subtle">{t(hint)}</p>
     </div>
   )
 }

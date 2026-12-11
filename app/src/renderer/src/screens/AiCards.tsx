@@ -73,7 +73,7 @@ export function AiDeviceCard() {
           {status.last_device === 'cuda' ? k('lastCuda') : status.last_error ? k('lastCpuBecause', { reason: status.last_error }) : k('lastCpu')}
         </span>
       )}
-      <span className="text-[11px] text-subtle">{k('hint')}</span>
+      <span className="text-2xs text-subtle">{k('hint')}</span>
     </Card>
   )
 }
@@ -234,7 +234,7 @@ export function LlmCard() {
           </div>
         </>
       )}
-      <span className="text-[11px] text-subtle">{k('hint')}</span>
+      <span className="text-2xs text-subtle">{k('hint')}</span>
     </Card>
   )
 }

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useHotkeys } from '../../hooks/useHotkeys'
 import { errorText } from '../../lib/errors'
 import { isActive, useEngineStore } from '../../store/engine'
 import { filterAndSort, useMomentsStore } from '../../store/moments'
@@ -22,6 +23,25 @@ export function MomentsScreen() {
   const list = filterAndSort(moments, filter, sort)
   const active = list.slice(0, visible).find((m) => m.id === activeId) ?? list[0]
   const analysisDone = project?.analysis?.status === 'done'
+
+  // ↑/↓ — previous / next moment of the list, Enter — select it for the batch
+  const go = (by: -1 | 1) => {
+    const s = useMomentsStore.getState()
+    const shown = list.slice(0, s.visible)
+    const i = shown.findIndex((m) => m.id === active?.id)
+    const to = i + by
+    if (to >= shown.length && list.length > shown.length) s.showMore()
+    const next = list[Math.min(Math.max(to, 0), list.length - 1)]
+    if (next) s.setActive(next.id)
+  }
+  useHotkeys({
+    ArrowUp: () => go(-1),
+    ArrowDown: () => go(1),
+    Enter: (e) => {
+      if ((e.target as HTMLElement | null)?.closest?.('button, a')) return false // Enter on a focused button clicks it
+      if (active) void useMomentsStore.getState().toggleSelected(active.id)
+    },
+  }, ready)
 
   return (
     <ScreenLayout title={t('screens.moments.title')} subtitle={t('screens.moments.subtitle')} hint={t('screens.moments.hint')}>

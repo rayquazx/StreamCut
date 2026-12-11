@@ -58,7 +58,7 @@ function SettingsPanel({ disabled }: { disabled: boolean }) {
         options={[...presets.map((p) => [p.id, p.name] as [ExportSettings['preset'], string]), ['custom', k('custom')]]}
         onChange={(preset) => set({ preset })} />
       {presets.find((p) => p.id === s.preset)?.note && (
-        <span className="-mt-2 text-[11px] text-subtle">{presets.find((p) => p.id === s.preset)?.note}</span>
+        <span className="-mt-2 text-2xs text-subtle">{presets.find((p) => p.id === s.preset)?.note}</span>
       )}
       <TargetsPicker />
       <Seg label={k('container')} value={s.container} options={[['mp4', 'MP4'], ['mov', 'MOV'], ['webm', 'WebM']]}
@@ -71,21 +71,21 @@ function SettingsPanel({ disabled }: { disabled: boolean }) {
       <Seg label={k('quality')} value={s.quality} options={[['high', k('high')], ['standard', k('standard')]]} onChange={(quality) => set({ quality })} />
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={s.loudnorm} onChange={(e) => set({ loudnorm: e.target.checked })} />
-        <span>{k('loudnorm')}<span className="block text-[11px] text-subtle">{k('loudnormHint')}</span></span>
+        <span>{k('loudnorm')}<span className="block text-2xs text-subtle">{k('loudnormHint')}</span></span>
       </label>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={s.srt} onChange={(e) => set({ srt: e.target.checked })} />
-        <span>{k('srt')}<span className="block text-[11px] text-subtle">{k('srtHint')}</span></span>
+        <span>{k('srt')}<span className="block text-2xs text-subtle">{k('srtHint')}</span></span>
       </label>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={s.captions ?? true} onChange={(e) => set({ captions: e.target.checked })} />
-        <span>{k('captions')}<span className="block text-[11px] text-subtle">{k('captionsHint')}</span></span>
+        <span>{k('captions')}<span className="block text-2xs text-subtle">{k('captionsHint')}</span></span>
       </label>
       <label className="flex flex-col gap-1">
         <span className="text-xs text-muted">{k('name')}</span>
         <input value={s.name_template} aria-label={k('name')} onChange={(e) => e.target.value.trim() && set({ name_template: e.target.value })}
           className="num rounded-lg border border-border bg-bg px-2 py-1.5 text-sm" />
-        <span className="text-[11px] text-subtle">{k('nameHint')}</span>
+        <span className="text-2xs text-subtle">{k('nameHint')}</span>
         <span className="num truncate text-xs text-muted" data-testid="name-example">{k('example', { name: example })}</span>
       </label>
       <div className="flex flex-col gap-1">
@@ -97,9 +97,9 @@ function SettingsPanel({ disabled }: { disabled: boolean }) {
             if (dir) set({ output_dir: dir })
           }}>{k('choose')}</Button>
         </div>
-        {s.output_dir && <button type="button" className="self-start text-[11px] text-subtle underline" onClick={() => set({ output_dir: null })}>{k('resetFolder')}</button>}
+        {s.output_dir && <button type="button" className="self-start text-2xs text-subtle underline" onClick={() => set({ output_dir: null })}>{k('resetFolder')}</button>}
       </div>
-      <p className="flex items-start gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[11px] text-muted">
+      <p className="flex items-start gap-2 rounded-lg bg-surface-2 px-3 py-2 text-2xs text-muted">
         <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />{k('backgroundHint')}
       </p>
     </Card>
@@ -127,7 +127,7 @@ function TargetsPicker() {
           </label>
         ))}
       </div>
-      <span className={cn('text-[11px]', multi ? 'text-accent' : 'text-subtle')}>
+      <span className={cn('text-2xs', multi ? 'text-accent' : 'text-subtle')}>
         {multi ? t('export.settings.targetsOn', { count: new Set(targets).size }) : t('export.settings.targetsHint')}
       </span>
     </div>
@@ -163,7 +163,7 @@ function ApprovedCard({ signature }: { signature: string }) {
         <Layers className="size-4" aria-hidden />
         {k('start')}
       </Button>
-      <span className="text-[11px] text-subtle">{k('hint')}</span>
+      <span className="text-2xs text-subtle">{k('hint')}</span>
     </Card>
   )
 }

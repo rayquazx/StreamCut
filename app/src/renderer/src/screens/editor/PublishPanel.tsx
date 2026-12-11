@@ -91,7 +91,7 @@ export function PublishPanel({ projectId, momentId }: { projectId: string; momen
   return (
     <Card className="flex flex-col gap-3 p-4" data-testid="publish-panel">
       <CardTitle aside={
-        <span className="text-[11px] text-subtle">{posts.llm_used ? k('byModel') : k('byTemplates')}</span>
+        <span className="text-2xs text-subtle">{posts.llm_used ? k('byModel') : k('byTemplates')}</span>
       }>{k('title')}</CardTitle>
       <div role="tablist" aria-label={k('title')} className="flex flex-wrap gap-1 rounded-ctl border border-border bg-bg p-1">
         {POST_PLATFORMS.map((p) => (
@@ -125,7 +125,7 @@ export function PublishPanel({ projectId, momentId }: { projectId: string; momen
           onBlur={() => edit({ hashtags: parseTags(tagsText) })}
           className="rounded-lg border border-border bg-bg px-2 py-1.5 text-sm select-text" />
       </label>
-      {posts.llm_error && posts.llm_error !== 'llm_unavailable' && <p className="text-[11px] text-warning">{k('modelFailed')}</p>}
+      {posts.llm_error && posts.llm_error !== 'llm_unavailable' && <p className="text-2xs text-warning">{k('modelFailed')}</p>}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="primary" onClick={() => void copyText(postText(draft), 'editor.posts')}>
           <Copy className="size-3.5" aria-hidden />{k('copy')}
@@ -135,7 +135,7 @@ export function PublishPanel({ projectId, momentId }: { projectId: string; momen
           {k('regenerate')}
         </Button>
       </div>
-      <span className="text-[11px] text-subtle">{k('hint')}</span>
+      <span className="text-2xs text-subtle">{k('hint')}</span>
     </Card>
   )
 }

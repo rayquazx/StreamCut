@@ -104,7 +104,7 @@ export function StylePanel() {
 
   const card = (s: SubtitleStyle) => (
     <button key={s.id} type="button" role="radio" aria-checked={activeId === s.id} onClick={() => pick(s.id)}
-      className={cn('flex h-16 w-full flex-col items-center justify-center gap-1 rounded-xl border bg-[#1d1d26] px-1 transition',
+      className={cn('flex h-16 w-full flex-col items-center justify-center gap-1 rounded-xl border bg-sample px-1 transition',
         activeId === s.id ? 'border-accent ring-1 ring-accent' : 'border-border hover:border-white/30')}>
       <span className="max-w-full truncate text-base leading-tight" style={sampleStyle(s)}>
         {k('sample')} <span style={{ color: s.accent_color }}>{k('sampleAccent')}</span>

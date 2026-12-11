@@ -7,6 +7,7 @@ import { clamp, cueText, setCueBounds, snapToWord, toOut, toSrc } from '../../li
 import { useClipTracks } from '../../hooks/useClipTracks'
 import { docSegments, piecesOf, useEditorStore } from '../../store/editor'
 import { timecode } from '../../lib/analysis'
+import { themeColor, withAlpha } from '../../lib/theme'
 import { fmt } from './Player'
 
 const LABEL_W = 84
@@ -66,7 +67,7 @@ function TrackCanvas({ tracks, kind, viewStart, span, width }: {
     if (kind === 'wave') {
       const per = tracks.wave_per_s
       const step = Math.max(1, Math.floor(per / pps)) // several buckets per pixel when zoomed out
-      ctx.fillStyle = 'rgba(167, 139, 250, 0.75)'
+      ctx.fillStyle = withAlpha(themeColor('wave', '#a78bfa'), 0.75)
       const first = Math.max(0, Math.floor((viewStart - tracks.start) * per))
       const last = Math.min(tracks.waveform.length, Math.ceil((viewStart + span - tracks.start) * per))
       for (let i = first; i < last; i += step) {
@@ -77,12 +78,13 @@ function TrackCanvas({ tracks, kind, viewStart, span, width }: {
         ctx.fillRect(x, (height - h) / 2, Math.max(1, (step / per) * pps - 0.5), h)
       }
     } else if (tracks.chat) {
+      const chat = themeColor('chat', '#ec4899')
       const first = Math.max(0, Math.floor(viewStart - tracks.start))
       const last = Math.min(tracks.chat.length, Math.ceil(viewStart + span - tracks.start))
       for (let i = first; i < last; i++) {
         const heat = clamp((tracks.chat[i] - 1) / 4, 0, 1) // usual speed = empty, x5 = full
         if (heat <= 0) continue
-        ctx.fillStyle = `rgba(236, 72, 153, ${(0.15 + 0.85 * heat).toFixed(3)})`
+        ctx.fillStyle = withAlpha(chat, 0.15 + 0.85 * heat)
         const x = (tracks.start + i - viewStart) * pps
         ctx.fillRect(x, 6, Math.max(1, pps - 0.5), height - 12)
       }
@@ -193,7 +195,7 @@ export function Timeline({ seek }: { seek: (t: number) => void }) {
 
         <Track label={t('editor.timeline.video')} testId="track-video">
           <div className="absolute inset-0" onPointerDown={onBgDown} />
-          <div className="pointer-events-none absolute inset-y-1 bg-[repeating-linear-gradient(45deg,transparent_0_6px,rgba(255,255,255,0.06)_6px_12px)]"
+          <div className="pointer-events-none absolute inset-y-1 bg-[repeating-linear-gradient(45deg,transparent_0_6px,var(--color-hatch)_6px_12px)]"
             style={{ left: x(doc.start), width: x(doc.end) - x(doc.start) }} />
           {all.map(([a, b], i) => (
             <button key={`${a}-${b}`} type="button" data-testid="piece"
@@ -217,7 +219,7 @@ export function Timeline({ seek }: { seek: (t: number) => void }) {
           <div className="absolute inset-0" onPointerDown={onBgDown} />
           {tracks?.chat
             ? <TrackCanvas tracks={tracks} kind="chat" viewStart={viewStart} span={span} width={trackW} />
-            : tracks && <span className="absolute inset-y-0 left-2 flex items-center text-[11px] text-subtle">{t('editor.timeline.noChat')}</span>}
+            : tracks && <span className="absolute inset-y-0 left-2 flex items-center text-2xs text-subtle">{t('editor.timeline.noChat')}</span>}
         </Track>
 
         <Track label={t('editor.timeline.subtitles')} testId="track-subtitles">
@@ -246,7 +248,7 @@ export function Timeline({ seek }: { seek: (t: number) => void }) {
               <div className={handle} style={{ right: -4 }} onPointerDown={bannerHandle('end')} aria-label={t('editor.timeline.bannerEnd')} role="slider" aria-valuenow={banner.end} />
             </div>
           ) : (
-            <span className="absolute inset-y-0 left-2 flex items-center text-[11px] text-subtle">{t('editor.timeline.noBanner')}</span>
+            <span className="absolute inset-y-0 left-2 flex items-center text-2xs text-subtle">{t('editor.timeline.noBanner')}</span>
           )}
         </Track>
 
