@@ -2328,6 +2328,12 @@ export interface components {
         /** BatchComposition */
         BatchComposition: {
             /**
+             * Background Color
+             * @description Background 'color' (own colour)
+             * @default #000000
+             */
+            background_color: string;
+            /**
              * Background Id
              * @default blur
              */
@@ -2339,6 +2345,23 @@ export interface components {
              * @default true
              */
             banner_enabled: boolean;
+            /**
+             * Bg Blur
+             * @description Blurred background strength (50 ~ boxblur=20:2 at full size)
+             * @default 50
+             */
+            bg_blur: number;
+            /**
+             * Bg Dim
+             * @description Blurred background darkening, % (15 = eq=brightness=-0.15)
+             * @default 15
+             */
+            bg_dim: number;
+            /**
+             * @description Default fill of the clips: fit = the whole frame over a background
+             * @default fit
+             */
+            fill: components["schemas"]["FillMode"];
             format?: components["schemas"]["FrameFormat"];
             /**
              * Hook Duration
@@ -2526,8 +2549,8 @@ export interface components {
             banner_off: boolean;
             /** @default face */
             crop_mode: components["schemas"]["CropMode"];
-            /** @default crop */
-            fill: components["schemas"]["FillMode"];
+            /** @description null = batch default (BatchComposition.fill) */
+            fill?: components["schemas"]["FillMode"] | null;
             /**
              * Fit Y
              * @description Fit: vertical position of the video (0 top, 1 bottom)
@@ -2580,11 +2603,22 @@ export interface components {
          * @description Everything the composition screen needs for one clip.
          */
         ClipCompositionView: {
+            /**
+             * Auto Overlays
+             * @description Overlays placed automatically (fit: in the background bands, inside safe zones)
+             */
+            auto_overlays?: string[];
             batch: components["schemas"]["BatchComposition"];
             clip: components["schemas"]["ClipComposition"];
             crop?: components["schemas"]["CropTrack"] | null;
             /** End */
             end: number;
+            /**
+             * Fill From Batch
+             * @description clip.fill is the batch default (the clip has none of its own)
+             * @default true
+             */
+            fill_from_batch: boolean;
             frame: components["schemas"]["FrameFormat"];
             geometry?: components["schemas"]["ViewGeometry"] | null;
             /** @description Effective layout (clip override or batch default) */
@@ -3412,10 +3446,11 @@ export interface components {
             container: "mp4" | "mov" | "webm";
             /**
              * Fps
+             * @description 0 = as the source (60 for a 50+ fps source, else 30)
              * @default 30
              * @enum {integer}
              */
-            fps: 30 | 60;
+            fps: 0 | 30 | 60;
             /**
              * Loudnorm
              * @description Normalise to -14 LUFS, true peak -1 dBTP

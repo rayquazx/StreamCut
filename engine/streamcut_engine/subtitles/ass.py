@@ -182,13 +182,48 @@ def _karaoke_text(cue: Cue, style: SubtitleStyle, piece_start: float, to_out: Ca
     return _join(parts, brk)
 
 
+HOOK_MIN_SCALE = 0.55
+
+
+def hook_lines(text: str, font: float, width: float, uppercase: bool) -> int:
+    """Lines a title wraps into at this font size in px (the glyph estimate of cues.max_chars)."""
+    per_line = max(4, int(width / (font * (0.56 if uppercase else 0.5))))
+    lines, used = 1, 0
+    for word in text.split():
+        need = len(word) + (1 if used else 0)
+        if used and used + need > per_line:
+            lines, used = lines + 1, len(word)
+        else:
+            used += need
+    return lines
+
+
+def hook_scale(text: str, style: SubtitleStyle, box_w: float, box_h: float, frame_h: int) -> float:
+    """Font scale (HOOK_MIN_SCALE..1) so the wrapped title fits a box of box_w x box_h px."""
+    base = font_px(style, frame_h) * HOOK_SCALE
+    scale = 1.0
+    while scale > HOOK_MIN_SCALE:
+        fs = base * scale
+        pad = fs * 0.22 * 2  # the dark box around the text
+        if hook_lines(text, fs, box_w - pad, style.uppercase) * fs * 1.2 + pad <= box_h:
+            break
+        scale = round(scale - 0.05, 2)
+    return max(scale, HOOK_MIN_SCALE)
+
+
 def _hook_event(text: str, box: OverlayBox | None, style: SubtitleStyle, until: float, w: int, h: int) -> str:
     box = box or OverlayBox(x=8, y=30, w=84)
     ml = max(0, int(box.x / 100 * w))
     mr = max(0, int(w - (box.x + box.w) / 100 * w))
     cx = int(round((box.x + box.w / 2) / 100 * w))
-    cy = int(round(box.y / 100 * h + font_px(style, h) * HOOK_SCALE))  # box top + about one line
     body = escape(text.upper() if style.uppercase else text)
+    if box.h > 0:  # a box with a height (Fit: the band above the video): the title is centred in it and shrunk to fit
+        bw, bh = box.w / 100 * w, box.h / 100 * h
+        s = int(round(hook_scale(text, style, bw, bh, h) * 100))
+        cy = int(round(box.y / 100 * h + bh / 2))
+        tags = f"\\pos({cx},{cy})" + (f"\\fscx{s}\\fscy{s}" if s < 100 else "") + "\\fad(150,250)"
+        return f"Dialogue: 1,{ass_time(0)},{ass_time(until)},Hook,,{ml},{mr},0,,{{{tags}}}{body}"
+    cy = int(round(box.y / 100 * h + font_px(style, h) * HOOK_SCALE))  # box top + about one line
     return f"Dialogue: 1,{ass_time(0)},{ass_time(until)},Hook,,{ml},{mr},0,,{{\\pos({cx},{cy})\\fad(150,250)}}{body}"
 
 

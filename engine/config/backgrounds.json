@@ -3,6 +3,8 @@
   "categories": ["blur", "abstract", "gameplay", "city", "water", "custom"],
   "builtin": [
     { "id": "blur", "name": "Размытый клип", "category": "blur", "kind": "blur" },
+    { "id": "black", "name": "Чёрный", "category": "blur", "kind": "color", "color": "0x000000" },
+    { "id": "color", "name": "Свой цвет", "category": "blur", "kind": "color", "color": "0x7c3aed", "custom_color": true },
     { "id": "grad-purple", "name": "Фиолетовый градиент", "category": "abstract", "kind": "lavfi",
       "lavfi": "gradients=s=540x960:c0=0x7c3aed:c1=0xec4899:c2=0x1e1b4b:nb_colors=3:speed=0.02:r=30" },
     { "id": "grad-ocean", "name": "Океан", "category": "water", "kind": "lavfi",

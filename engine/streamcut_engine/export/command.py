@@ -71,7 +71,10 @@ def audio_args(s: ExportSettings) -> list[str]:
 
 
 def output_fps(target: int, source_fps: float | None) -> int:
-    """The preset's fps, but never above the source (30 fps stream + 60 fps preset -> 30, no duplicated frames)."""
+    """The preset's fps, but never above the source (30 fps stream + 60 fps preset -> 30, no duplicated frames).
+    target 0 = as the source: 60 for a 50+ fps stream, else 30."""
+    if target == 0:
+        target = 60 if source_fps and source_fps >= 50 else 30
     if source_fps and source_fps + 1 < target:
         return max(1, round(source_fps))
     return target

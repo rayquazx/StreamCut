@@ -148,12 +148,74 @@ describe('CompositionScreen', () => {
     await waitFor(() => expect(screen.getByTestId('canvas')).toBeTruthy())
     const src = () => screen.getByTestId('canvas').querySelector('img')!.getAttribute('src')
     const before = src()
-    fireEvent.click(screen.getByRole('radio', { name: 'Вписать на фон' }))
-    expect(useCompositionStore.getState().view!.clip.fill).toBe('fit') // the UI reacts at once…
+    fireEvent.click(screen.getByRole('radio', { name: 'Центр' }))
+    expect(useCompositionStore.getState().view!.clip.crop_mode).toBe('center') // the UI reacts at once…
     expect(src()).toBe(before) // …but the frame would still be rendered from the old settings
     await act(async () => void vi.advanceTimersByTime(SAVE_DELAY_MS + 10))
     await waitFor(() => expect(putClip).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(src()).not.toBe(before))
+  })
+
+  describe('«Весь экран»', () => {
+    const fitView = (mid = 'funny-100') => view({
+      moment_id: mid, auto_overlays: ['subtitles', 'hook'], fill_from_batch: true,
+      batch: { ...view().batch, fill: 'fit', bg_blur: 50, bg_dim: 15, background_color: '#000000' },
+      clip: { ...view().clip, fill: 'fit', fit_y: 0.5, fit_zoom: 1, subtitles: { enabled: true, x: 8, y: 68, w: 64, h: 9 } },
+    } as Partial<ClipCompositionView>)
+
+    beforeEach(() => {
+      getClip.mockImplementation(async (_p: string, mid: string) => fitView(mid))
+      // like the engine: null overlays are placed automatically, a null fill is the batch one
+      putClip.mockImplementation(async (_p: string, mid: string, clip: ClipCompositionView['clip']) => {
+        const base = fitView(mid)
+        return {
+          ...base,
+          clip: { ...clip, fill: clip.fill ?? 'fit', subtitles: clip.subtitles ?? base.clip.subtitles, hook: clip.hook ?? base.clip.hook },
+          auto_overlays: (['subtitles', 'hook'] as const).filter((n) => clip[n] == null),
+          fill_from_batch: clip.fill == null,
+        }
+      })
+    })
+
+    it('is the selected layout; moving the video keeps the automatic overlays and the batch fill', async () => {
+      render(<CompositionScreen />)
+      await waitFor(() => expect(screen.getByTestId('fit-controls')).toBeTruthy())
+      expect(screen.getByRole('radio', { name: 'Весь экран' }).getAttribute('aria-checked')).toBe('true')
+      fireEvent.click(screen.getByRole('radio', { name: 'Чуть выше' }))
+      await act(async () => void vi.advanceTimersByTime(SAVE_DELAY_MS + 10))
+      await waitFor(() => expect(putClip).toHaveBeenCalledTimes(1))
+      const sent = putClip.mock.calls[0][2]
+      expect(sent.fit_y).toBe(0.35)
+      expect(sent.subtitles).toBeNull() // the engine places them in the new band
+      expect(sent.hook).toBeNull()
+      expect(sent.fill).toBeNull()
+    })
+
+    it('an overlay moved by hand is kept; «Вернуть авто» gives it back to the engine', async () => {
+      render(<CompositionScreen />)
+      await waitFor(() => expect(screen.getByTestId('auto-place')).toBeTruthy())
+      expect(screen.getByTestId('auto-place').textContent).toMatch(/автоматически/)
+      act(() => useCompositionStore.getState().setOverlayBox('subtitles', { enabled: true, x: 8, y: 40, w: 64, h: 9 }))
+      await act(async () => void vi.advanceTimersByTime(SAVE_DELAY_MS + 10))
+      await waitFor(() => expect(putClip).toHaveBeenCalledTimes(1))
+      expect(putClip.mock.calls[0][2].subtitles.y).toBe(40)
+      expect(putClip.mock.calls[0][2].hook).toBeNull()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Вернуть авто' })).toBeTruthy())
+      fireEvent.click(screen.getByRole('button', { name: 'Вернуть авто' }))
+      await waitFor(() => expect(putClip).toHaveBeenCalledTimes(2))
+      expect(putClip.mock.calls[1][2].subtitles).toBeNull()
+    })
+
+    it('blur strength and darkening change the batch', async () => {
+      render(<CompositionScreen />)
+      await waitFor(() => expect(screen.getByTestId('blur-controls')).toBeTruthy())
+      fireEvent.change(screen.getByLabelText('Сила размытия фона'), { target: { value: '80' } })
+      fireEvent.change(screen.getByLabelText('Затемнение фона'), { target: { value: '30' } })
+      await act(async () => void vi.advanceTimersByTime(SAVE_DELAY_MS + 10))
+      await waitFor(() => expect(putBatch).toHaveBeenCalled())
+      const batch = putBatch.mock.calls[putBatch.mock.calls.length - 1][1]
+      expect([batch.bg_blur, batch.bg_dim]).toEqual([80, 30])
+    })
   })
 
   describe('removing the banner', () => {

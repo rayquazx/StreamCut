@@ -6,7 +6,7 @@ import { addCut, keptSegments, pieces, toOut, toSrc, type Seg } from '../lib/edi
 import { useEngineStore } from './engine'
 import { useMomentsStore } from './moments'
 import { useProjectStore } from './project'
-import { selectedClips } from './composition'
+import { clipToSave, selectedClips } from './composition'
 
 export const SAVE_DELAY_MS = 300
 export const HISTORY_LIMIT = 100
@@ -90,6 +90,9 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null
 let lastKey: { key: string; at: number } | null = null
 let dirtyEdit = false
 let dirtyComp = false
+// what the engine fills in for this clip (Composition «Весь экран»: automatic overlay places, the batch fill)
+let compAuto: string[] = []
+let compFillFromBatch = false
 
 export const useEditorStore = create<EditorStore>((set, get) => {
   async function refreshAss(): Promise<void> {
@@ -116,7 +119,9 @@ export const useEditorStore = create<EditorStore>((set, get) => {
     try {
       if (compDirty && comp) {
         const clip = { ...comp, subtitles: doc.subtitles, banner: doc.banner }
-        await c.putClipComposition(projectId, momentId, clip)
+        const moved = JSON.stringify(doc.subtitles) !== JSON.stringify(comp.subtitles)
+        compAuto = compAuto.filter((name) => !(name === 'subtitles' && moved))
+        await c.putClipComposition(projectId, momentId, clipToSave(clip, compAuto, compFillFromBatch))
         set({ comp: clip })
       }
       if (editDirty) {
@@ -189,6 +194,8 @@ export const useEditorStore = create<EditorStore>((set, get) => {
           edit: view.edit, start: view.start, end: view.end, splits: [],
           subtitles: comp.clip.subtitles ?? null, banner: comp.clip.banner ?? null,
         }
+        compAuto = comp.auto_overlays ?? []
+        compFillFromBatch = comp.fill_from_batch ?? false
         set({ view, comp: comp.clip, styles, doc })
         await refreshAss()
       } catch (err) {

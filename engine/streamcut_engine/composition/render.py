@@ -22,7 +22,7 @@ from .geometry import SCALE_FLAGS, even
 
 
 # Bump when the filter graph changes: cached preview frames and proxies are keyed by it.
-GRAPH_VERSION = 7  # 5: watermark overlay, 6: background music mix, 7: emoji over phrases
+GRAPH_VERSION = 8  # 5: watermark overlay, 6: background music mix, 7: emoji over phrases, 8: blur/dim settings
 
 
 @dataclass
@@ -30,6 +30,8 @@ class BackgroundInput:
     kind: str  # blur | color | image | video
     path: Path | None = None
     color: str = "0x0b0b0f"
+    blur: int = 50  # 0..100: boxblur radius 0..10 on the quarter-size copy (50 ~ boxblur=20:2 at full size)
+    dim: int = 15  # % darkening: eq=brightness=-dim/100
 
 
 @dataclass
@@ -288,10 +290,13 @@ def build_graph(
             w, h = geo.window_size(source, bw / bh)
             cover = geo.place(source, w, h, [(0.0, 0.5, 0.5)])
             x, y = window_xy(cover, offset)
+            # blurred on a quarter-size copy: the same look as boxblur at full size, ~16x cheaper
             sw, sh = even(bw / 4), even(bh / 4)
-            radius = max(1, min(10, min(sw, sh) // 2 - 1))
-            parts.append(f"[{feeds['bg']}]crop={w}:{h}:x={x}:y={y},scale={sw}:{sh}:flags=bilinear,boxblur={radius}:2,"
-                         f"scale={bw}:{bh}:flags=bicubic,eq=brightness=-0.08,setsar=1[{label}]")
+            radius = min(round(bg.blur / 10), min(sw, sh) // 2 - 1)
+            blur = f"boxblur={radius}:2," if radius >= 1 else ""
+            dim = f"eq=brightness={-bg.dim / 100:.2f}," if bg.dim else ""
+            parts.append(f"[{feeds['bg']}]crop={w}:{h}:x={x}:y={y},scale={sw}:{sh}:flags=bilinear,{blur}"
+                         f"scale={bw}:{bh}:flags=bicubic,{dim}setsar=1[{label}]")
 
     def draw_view(view: geo.View, feed: str, label: str) -> None:
         """A view rendered to exactly its box (crop, or fit over its background)."""

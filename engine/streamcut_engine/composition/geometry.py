@@ -234,6 +234,24 @@ def fit_view(src: SourceGeom, box: Box, zoom: float, y_pos: float) -> View:
     return View("fit", box, Box(fx, fy, fg_w, fg_h), win, round(fg_h / h, 3))
 
 
+def fit_overlays(main: View, out_h: int, safe_top: int, safe_bottom: int, sub_h: float, hook_min_h: float,
+                 gap: float = 12.0) -> tuple[float, float, float] | None:
+    """Fit: where the subtitles and the hook title go in the background bands around the video, inside
+    the platform safe area [safe_top, out_h - safe_bottom]. Returns (subtitles top y, hook top y, hook
+    height) in px. The subtitles are centred in the band under the video; the hook gets the whole band
+    above it (the ASS shrinks a long title to fit). A band too small presses the overlay to the safe
+    edge (better to touch the video than to go under the platform UI).
+    None when there are no bands (the video fills the height)."""
+    if main.kind != "fit" or main.fg.h >= main.box.h:
+        return None
+    top, bottom = safe_top, out_h - safe_bottom
+    video_top, video_bottom = main.fg.y, main.fg.y + main.fg.h
+    lo, hi = max(video_bottom, top), bottom
+    sub_y = lo + (hi - lo - sub_h) / 2 if hi - lo >= sub_h else max(top, hi - sub_h)
+    band = min(video_top - gap, bottom) - top
+    return sub_y, top, max(band, hook_min_h)
+
+
 def main_centres(clip: ClipComposition, track: CropTrack | None, follow_face: bool) -> list[tuple[float, float, float]]:
     if clip.crop_mode == CropMode.manual:
         return [(0.0, clip.manual_x, clip.manual_y)]

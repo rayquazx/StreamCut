@@ -81,7 +81,7 @@ class SecondSource(BaseModel):
 
 class ClipComposition(BaseModel):
     layout: LayoutKind | None = Field(default=None, description="null = batch default")
-    fill: FillMode = FillMode.crop
+    fill: FillMode | None = Field(default=None, description="null = batch default (BatchComposition.fill)")
     crop_mode: CropMode = CropMode.face
     manual_x: float = Field(default=0.5, ge=0, le=1, description="Crop centre for manual mode (relative)")
     manual_y: float = Field(default=0.5, ge=0, le=1, description="Crop centre for manual mode (relative)")
@@ -118,7 +118,11 @@ class SafePlatform(str, Enum):
 class BatchComposition(BaseModel):
     format: FrameFormat = Field(default_factory=FrameFormat)
     layout: LayoutKind = LayoutKind.clean
+    fill: FillMode = Field(default=FillMode.fit, description="Default fill of the clips: fit = the whole frame over a background")
     background_id: str = "blur"
+    background_color: str = Field(default="#000000", pattern=r"^#[0-9A-Fa-f]{6}$", description="Background 'color' (own colour)")
+    bg_blur: int = Field(default=50, ge=0, le=100, description="Blurred background strength (50 ~ boxblur=20:2 at full size)")
+    bg_dim: int = Field(default=15, ge=0, le=60, description="Blurred background darkening, % (15 = eq=brightness=-0.15)")
     banner_asset: str | None = None
     banner_enabled: bool = True
     subtitles_enabled: bool = True
@@ -227,6 +231,9 @@ class ClipCompositionView(BaseModel):
     warnings: list[SafeZoneWarning]
     zones: list[SafeZone]
     zones_approximate: bool
+    auto_overlays: list[str] = Field(default_factory=list,
+                                     description="Overlays placed automatically (fit: in the background bands, inside safe zones)")
+    fill_from_batch: bool = Field(default=True, description="clip.fill is the batch default (the clip has none of its own)")
 
 
 class AssetUpload(BaseModel):

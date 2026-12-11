@@ -699,6 +699,13 @@
       },
       "BatchComposition": {
         "properties": {
+          "background_color": {
+            "default": "#000000",
+            "description": "Background 'color' (own colour)",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Background Color",
+            "type": "string"
+          },
           "background_id": {
             "default": "blur",
             "title": "Background Id",
@@ -719,6 +726,27 @@
             "default": true,
             "title": "Banner Enabled",
             "type": "boolean"
+          },
+          "bg_blur": {
+            "default": 50,
+            "description": "Blurred background strength (50 ~ boxblur=20:2 at full size)",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Bg Blur",
+            "type": "integer"
+          },
+          "bg_dim": {
+            "default": 15,
+            "description": "Blurred background darkening, % (15 = eq=brightness=-0.15)",
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Bg Dim",
+            "type": "integer"
+          },
+          "fill": {
+            "$ref": "#/components/schemas/FillMode",
+            "default": "fit",
+            "description": "Default fill of the clips: fit = the whole frame over a background"
           },
           "format": {
             "$ref": "#/components/schemas/FrameFormat"
@@ -1124,8 +1152,15 @@
             "default": "face"
           },
           "fill": {
-            "$ref": "#/components/schemas/FillMode",
-            "default": "crop"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FillMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = batch default (BatchComposition.fill)"
           },
           "fit_y": {
             "default": 0.5,
@@ -1232,6 +1267,14 @@
       "ClipCompositionView": {
         "description": "Everything the composition screen needs for one clip.",
         "properties": {
+          "auto_overlays": {
+            "description": "Overlays placed automatically (fit: in the background bands, inside safe zones)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Auto Overlays",
+            "type": "array"
+          },
           "batch": {
             "$ref": "#/components/schemas/BatchComposition"
           },
@@ -1251,6 +1294,12 @@
           "end": {
             "title": "End",
             "type": "number"
+          },
+          "fill_from_batch": {
+            "default": true,
+            "description": "clip.fill is the batch default (the clip has none of its own)",
+            "title": "Fill From Batch",
+            "type": "boolean"
           },
           "frame": {
             "$ref": "#/components/schemas/FrameFormat"
@@ -3037,7 +3086,9 @@
           },
           "fps": {
             "default": 30,
+            "description": "0 = as the source (60 for a 50+ fps source, else 30)",
             "enum": [
+              0,
               30,
               60
             ],

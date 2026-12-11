@@ -44,6 +44,8 @@ interface CompositionStore {
   updateBatch(patch: Partial<BatchComposition>): void
   updateClip(patch: Partial<ClipComposition>): void
   setOverlayBox(name: OverlayName, box: OverlayBox): void
+  /** «Вернуть авто»: the overlay goes back to its automatic place (fit: in the background bands). */
+  resetOverlay(name: 'subtitles' | 'hook'): void
   autocrop(): Promise<void>
   /** Canvas shows the original frame with the crop window ('crop') or for drawing the webcam ('webcam'). */
   sourceMode: 'off' | 'crop' | 'webcam'
@@ -82,13 +84,22 @@ export function selectedClips(moments: Moment[]): Moment[] {
 export function previewVersion(view: ClipCompositionView | null): string {
   if (!view) return ''
   const { subtitles: _s, banner: _b, ...clip } = view.clip
-  return JSON.stringify([view.frame, view.layout, view.batch.background_id, clip, view.crop?.points, view.start, view.end])
+  const b = view.batch
+  return JSON.stringify([view.frame, view.layout, b.background_id, b.background_color, b.bg_blur, b.bg_dim, clip, view.crop?.points, view.start, view.end])
 }
 
 let batchTimer: ReturnType<typeof setTimeout> | null = null
 let clipTimer: ReturnType<typeof setTimeout> | null = null
 let pendingBatch: BatchComposition | null = null
 let pendingClip: { projectId: string; momentId: string; clip: ClipComposition } | null = null
+
+/** The clip as stored: automatic overlays and an inherited fill are sent as null (they follow the engine). */
+export function clipToSave(clip: ClipComposition, auto: string[], fillFromBatch: boolean): ClipComposition {
+  const out: ClipComposition = { ...clip }
+  for (const name of auto) (out as Record<string, unknown>)[name] = null
+  if (fillFromBatch) out.fill = null
+  return out
+}
 
 export const useCompositionStore = create<CompositionStore>((set, get) => {
   async function refreshAss(): Promise<void> {
@@ -230,13 +241,26 @@ export const useCompositionStore = create<CompositionStore>((set, get) => {
       const { view, projectId, momentId } = get()
       if (!view || !projectId || !momentId) return
       const clip = { ...view.clip, ...patch }
-      set({ view: { ...view, clip, layout: clip.layout ?? view.batch.layout } })
-      pendingClip = { projectId, momentId, clip }
+      // what the engine filled in (automatic overlay places, the batch fill) stays "not set" unless edited
+      const auto = (view.auto_overlays ?? []).filter((name) => !(name in patch))
+      const fillFromBatch = (view.fill_from_batch ?? false) && !('fill' in patch)
+      set({ view: { ...view, clip, layout: clip.layout ?? view.batch.layout, auto_overlays: auto, fill_from_batch: fillFromBatch } })
+      pendingClip = { projectId, momentId, clip: clipToSave(clip, auto, fillFromBatch) }
       if (clipTimer) clearTimeout(clipTimer)
       clipTimer = setTimeout(() => void saveClip(), SAVE_DELAY_MS)
     },
 
     setOverlayBox: (name, box) => get().updateClip({ [name]: box } as Partial<ClipComposition>),
+
+    resetOverlay: (name) => {
+      const { view, projectId, momentId } = get()
+      if (!view || !projectId || !momentId) return
+      const auto = [...new Set([...(view.auto_overlays ?? []), name])]
+      set({ view: { ...view, auto_overlays: auto } })
+      pendingClip = { projectId, momentId, clip: clipToSave(view.clip, auto, view.fill_from_batch ?? false) }
+      if (clipTimer) clearTimeout(clipTimer)
+      void saveClip() // the engine answers with the automatic position
+    },
 
     setSourceMode: (sourceMode) => set({ sourceMode }),
 

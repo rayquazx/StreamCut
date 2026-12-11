@@ -48,7 +48,7 @@ function NumField({ label, value, onChange }: { label: string; value: number; on
 
 export function OverlayPanel({ bannerAspect, watermarkAspect = null }: { bannerAspect: number | null; watermarkAspect?: number | null }) {
   const { t } = useTranslation()
-  const { view, overlay, setOverlay, setOverlayBox, updateBatch, setBannerConfirm, uploadBanner, uploadWatermark, removeWatermark } = useCompositionStore()
+  const { view, overlay, setOverlay, setOverlayBox, updateBatch, setBannerConfirm, uploadBanner, uploadWatermark, removeWatermark, resetOverlay } = useCompositionStore()
   if (!view) return null
   const W = view.frame.width
   const H = view.frame.height
@@ -116,6 +116,18 @@ export function OverlayPanel({ bannerAspect, watermarkAspect = null }: { bannerA
             </button>
           ))}
         </div>
+        {(overlay === 'subtitles' || overlay === 'hook') && view.clip.fill === 'fit' && view.layout === 'clean' && (
+          <div className="flex items-center justify-between gap-2 text-2xs text-subtle" data-testid="auto-place">
+            {(view.auto_overlays ?? []).includes(overlay) ? (
+              <span>{k('overlays.auto')}</span>
+            ) : (
+              <>
+                <span>{k('overlays.manual')}</span>
+                <Button size="sm" variant="ghost" onClick={() => resetOverlay(overlay)}>{k('overlays.resetAuto')}</Button>
+              </>
+            )}
+          </div>
+        )}
         {overlay === 'hook' && (
           <div className="flex flex-col gap-2" data-testid="hook-settings">
             <p className="text-xs text-subtle">{k('hook.text')}</p>

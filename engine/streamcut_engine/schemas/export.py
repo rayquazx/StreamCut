@@ -16,7 +16,7 @@ class ExportSettings(BaseModel):
     container: Literal["mp4", "mov", "webm"] = "mp4"
     codec: Literal["h264", "hevc", "prores"] = Field(default="h264", description="mp4: h264/hevc, mov: h264/prores, webm: VP9")
     resolution: Literal["1080p", "4k"] = "1080p"
-    fps: Literal[30, 60] = 30
+    fps: Literal[0, 30, 60] = Field(default=30, description="0 = as the source (60 for a 50+ fps source, else 30)")
     quality: Literal["high", "standard"] = "high"
     loudnorm: bool = Field(default=True, description="Normalise to -14 LUFS, true peak -1 dBTP")
     name_template: str = Field(default="{номер}_{тема}", min_length=1, max_length=120)

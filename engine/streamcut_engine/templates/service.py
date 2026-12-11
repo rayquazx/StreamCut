@@ -42,7 +42,7 @@ THUMB = "thumb.jpg"
 
 # what each part takes from the batch, the clip and the editor
 BATCH_FIELDS = {
-    "layout": ("format", "layout", "background_id"),
+    "layout": ("format", "layout", "fill", "background_id", "background_color", "bg_blur", "bg_dim"),
     "subtitles": ("subtitles_enabled", "subtitle_style"),
     "overlays": ("banner_enabled", "hook_enabled", "hook_duration", "progress", "watermark_opacity",
                  "safe_platform", "show_safe_zones"),
@@ -56,7 +56,7 @@ CLIP_FIELDS = {
 }
 EDIT_FIELDS = {"layout": (), "subtitles": ("style_id", "style", "emoji_auto"), "overlays": (), "music": ()}
 # batch-wide: a single clip cannot have its own (applied with scope=selected only)
-BATCH_ONLY = ("format", "background_id", "subtitles_enabled", "banner_enabled", "hook_enabled", "hook_duration",
+BATCH_ONLY = ("format", "background_id", "background_color", "bg_blur", "bg_dim", "subtitles_enabled", "banner_enabled", "hook_enabled", "hook_duration",
               "progress", "watermark", "watermark_opacity", "safe_platform", "show_safe_zones")
 
 
@@ -114,7 +114,7 @@ class TemplateService:
     def create(self, req: TemplateCreate) -> LookTemplate:
         p = self.store.load(req.project_id)
         self._moment(req.project_id, req.moment_id)
-        clip = self.composition.effective_clip(p.clip_compositions.get(req.moment_id, ClipComposition()))
+        clip = self.composition.effective_clip(p.clip_compositions.get(req.moment_id, ClipComposition()), p.composition)
         edit = p.clip_edits.get(req.moment_id, ClipEdit())
         parts = list(dict.fromkeys(req.parts))
         batch: dict[str, Any] = {}

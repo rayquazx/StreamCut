@@ -67,7 +67,7 @@ function SettingsPanel({ disabled }: { disabled: boolean }) {
       {codecOptions.length > 0 && <Seg label={k('codec')} value={s.codec} options={codecOptions} onChange={(codec) => set({ codec })} />}
       <div className="grid grid-cols-2 gap-3">
         <Seg label={k('resolution')} value={s.resolution} options={[['1080p', '1080p'], ['4k', '4K']]} onChange={(resolution) => set({ resolution })} />
-        <Seg label={k('fps')} value={s.fps} options={[[30, '30'], [60, '60']]} onChange={(fps) => set({ fps })} />
+        <Seg label={k('fps')} value={s.fps} options={[[0, k('fpsSource')], [30, '30'], [60, '60']]} onChange={(fps) => set({ fps })} />
       </div>
       <Seg label={k('quality')} value={s.quality} options={[['high', k('high')], ['standard', k('standard')]]} onChange={(quality) => set({ quality })} />
       <label className="flex items-start gap-2 text-sm">

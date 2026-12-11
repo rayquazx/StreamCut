@@ -30,7 +30,9 @@ from ..schemas import (
     ClipCompositionView,
     CompositionNotice,
     CropTrack,
+    FillMode,
     FormatPreset,
+    LayoutKind,
     LibraryBanner,
     OverlayBox,
     Project,
@@ -43,7 +45,7 @@ from ..tasks import run_in_thread
 from . import assets, safezones
 from .faces import FaceDetector
 from . import geometry as geo
-from .render import GRAPH_VERSION, RenderSpec, render_preview
+from .render import GRAPH_VERSION, BackgroundInput, RenderSpec, render_preview
 from .track import detect_track
 
 if TYPE_CHECKING:
@@ -146,9 +148,11 @@ class CompositionService:
     def _defaults() -> dict[str, Any]:
         return load_yaml("composition.yaml")
 
-    def effective_clip(self, clip: ClipComposition) -> ClipComposition:
+    def effective_clip(self, clip: ClipComposition, batch: BatchComposition | None = None) -> ClipComposition:
         cfg = self._defaults()
         out = clip.model_copy(deep=True)
+        if out.fill is None:
+            out.fill = batch.fill if batch is not None else FillMode.crop
         if out.subtitles is None:
             out.subtitles = OverlayBox(**cfg["overlays"]["subtitles"])
         if out.banner is None:
@@ -260,11 +264,14 @@ class CompositionService:
         video, _base = self._locate(p, start, end)
         source = self._source(video)
         batch = normalize_format(p.composition)
-        clip = self.effective_clip(p.clip_compositions.get(moment_id, ClipComposition()))
+        raw = p.clip_compositions.get(moment_id, ClipComposition())
+        clip = self.effective_clip(raw, batch)
         track = await self.crop_track(project_id, moment_id, force=force_crop)
         w, h = batch.format.width, batch.format.height
         layout = clip.layout or batch.layout
         plan = geo.plan(source, w, h, layout, clip, track)
+        zones, approximate = safezones.zones_px(batch.safe_platform, w, h)
+        auto = self._auto_overlays(raw, clip, plan, layout, zones, h)
         dw, dh = source.display_size
         banner = self._banner_path(p, clip)
         banner_aspect = None
@@ -275,7 +282,6 @@ class CompositionService:
             "subtitles": (clip.subtitles if batch.subtitles_enabled else None, None),
             "banner": (clip.banner if batch.banner_enabled and banner is not None else None, banner_aspect),
         }
-        zones, approximate = safezones.zones_px(batch.safe_platform, w, h)
         return ClipCompositionView(
             moment_id=moment_id, start=start, end=end, batch=batch, clip=clip,
             layout=layout, frame=batch.format, crop=track,
@@ -284,8 +290,31 @@ class CompositionService:
                                   face=_part(source, plan.face) if plan.face else None),
             notices=[CompositionNotice(code=code, params=params) for code, params in plan.notices],
             warnings=safezones.check(overlays, batch.safe_platform, w, h),
-            zones=zones, zones_approximate=approximate,
+            zones=zones, zones_approximate=approximate, auto_overlays=auto, fill_from_batch=raw.fill is None,
         )
+
+    def _auto_overlays(self, raw: ClipComposition, clip: ClipComposition, plan: geo.Plan, layout: LayoutKind,
+                       zones: list, out_h: int) -> list[str]:
+        """Fit: the subtitles and the hook the user has not moved go into the blurred bands (in place in `clip`)."""
+        if layout != LayoutKind.clean:
+            return []
+        side = {z.side: z.px for z in zones}
+        hook_h = float(self._defaults()["layouts"].get("fit_hook_height", 8))
+        assert clip.subtitles is not None and clip.hook is not None
+        placed = geo.fit_overlays(plan.main, out_h, side.get("top", 0), side.get("bottom", 0),
+                                  (clip.subtitles.h or 9) / 100 * out_h, hook_h / 100 * out_h)
+        if placed is None:
+            return []
+        sub_y, hook_y, hook_band = placed
+        auto = []
+        if raw.subtitles is None:
+            clip.subtitles = clip.subtitles.model_copy(update={"y": round(sub_y / out_h * 100, 2)})
+            auto.append("subtitles")
+        if raw.hook is None:
+            clip.hook = clip.hook.model_copy(update={"y": round(hook_y / out_h * 100, 2),
+                                                     "h": round(hook_band / out_h * 100, 2)})
+            auto.append("hook")
+        return auto
 
     # --- rendering ---------------------------------------------------------------
     def _spec(self, p: Project, view: ClipCompositionView, cancel: threading.Event, width: int | None,
@@ -298,12 +327,18 @@ class CompositionService:
         return RenderSpec(
             video=video, start=view.start, end=view.end, src_w=source.width, src_h=source.height, sar=source.sar,
             out_w=out_w, out_h=out_h, layout=view.layout, clip=view.clip, track=view.crop,
-            background=assets.resolve(view.batch.background_id, cancel),
+            background=self._background(view.batch, cancel),
             banner=self._banner_path(p, view.clip) if view.batch.banner_enabled else None,
             banner_box=view.clip.banner, second_video=second, scale_to=scale_to, source_fps=p.metadata.fps,
             watermark=self._watermark_path(p), watermark_box=view.clip.watermark,
             watermark_opacity=view.batch.watermark_opacity,
         )
+
+    @staticmethod
+    def _background(batch: BatchComposition, cancel: threading.Event) -> BackgroundInput:
+        bg = BackgroundInput("color", color="0x" + batch.background_color[1:]) if batch.background_id == "color" \
+            else assets.resolve(batch.background_id, cancel)
+        return replace(bg, blur=batch.bg_blur, dim=batch.bg_dim)
 
     def spec(self, project_id: str, view: ClipCompositionView, cancel: threading.Event, width: int | None = None) -> RenderSpec:
         """Full render spec: composition + (via the editor hook) subtitles, cuts, banner timing."""

@@ -756,7 +756,7 @@
     },
     "layout": {
       "title": "Layout",
-      "clean": "Clean",
+      "clean": "Crop",
       "split": "Two videos",
       "pip": "PiP",
       "ratio": "Top {{top}} % / bottom {{bottom}} %",
@@ -770,7 +770,8 @@
       },
       "pipSize": "Window size: {{size}} %",
       "pipBorder": "Frame",
-      "pipRounded": "Rounded"
+      "pipRounded": "Rounded",
+      "fit": "Whole screen"
     },
     "crop": {
       "title": "Crop",
@@ -799,7 +800,12 @@
       "title": "Background library",
       "add": "Add your own image or video",
       "hint": "The background shows when the video is fitted into the frame. It loops to the clip length.",
-      "onlyFit": "The background is used in «Fit on background» mode."
+      "onlyFit": "The background shows in the “Whole screen” layout (and in PiP with “Fit”).",
+      "color": "Background colour",
+      "blur": "Blur strength: {{value}}",
+      "blurLabel": "Background blur strength",
+      "dim": "Darkening: {{value}} %",
+      "dimLabel": "Background darkening"
     },
     "banner": {
       "title": "Banner",
@@ -836,7 +842,10 @@
       "title": "Overlays",
       "safeZones": "Safe zones",
       "target": "What to move",
-      "width": "Width: {{pct}} %"
+      "width": "Width: {{pct}} %",
+      "auto": "Placed automatically: on the blurred background, inside the safe zones.",
+      "manual": "Placed by hand.",
+      "resetAuto": "Back to automatic"
     },
     "overlay": {
       "subtitles": "Subtitles",
@@ -891,7 +900,10 @@
       "position": "Vertical position: {{value}} %",
       "positionLabel": "Vertical video position",
       "zoom": "Zoom: {{value}} %",
-      "zoomLabel": "Video zoom"
+      "zoomLabel": "Video zoom",
+      "center": "Centred",
+      "above": "Slightly higher",
+      "overlaysHint": "Subtitles and the hook go onto the blurred background by themselves — above and below the game, inside the safe zones."
     },
     "webcam": {
       "pick": "Pick the webcam manually",
@@ -1095,7 +1107,8 @@
       "targetsOn_one": "One file for {{count}} platform, each in its own subfolder. The format comes from the platform preset.",
       "targetsOn_other": "One file per platform ({{count}}), each in its own subfolder. The format comes from the platform preset.",
       "captions": "Caption and hashtags (.txt)",
-      "captionsHint": "Title, caption and hashtags for its platform next to each clip"
+      "captionsHint": "Title, caption and hashtags for its platform next to each clip",
+      "fpsSource": "As source"
     },
     "queue": {
       "title": "Queue",

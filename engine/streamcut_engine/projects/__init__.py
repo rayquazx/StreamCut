@@ -36,6 +36,16 @@ def sanitize_name(name: str) -> str:
     return cleaned or "project"
 
 
+def _migrate(data: dict) -> None:
+    """Projects saved before "Fit (whole screen)" became the default keep their look: crop, and the
+    old fixed blurred background (strongest blur, -0.08 brightness)."""
+    comp = data.get("composition")
+    if isinstance(comp, dict) and "fill" not in comp:
+        comp.setdefault("fill", "crop")
+        comp.setdefault("bg_blur", 100)
+        comp.setdefault("bg_dim", 8)
+
+
 class ProjectStore:
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -105,6 +115,7 @@ class ProjectStore:
             raise EngineError("project_not_found", f"Project {project_id} not found", 404)
         try:
             data = json.loads(file.read_text(encoding="utf-8"))
+            _migrate(data)
             return Project.model_validate({**data, "id": folder.name, "dir": str(folder)})
         except (ValueError, TypeError) as exc:
             raise EngineError("project_corrupted", f"Cannot read {file}: {exc}", 422) from exc

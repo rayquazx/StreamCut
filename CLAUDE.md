@@ -195,6 +195,12 @@
 - `resources/power.py`: `SetProcessInformation(ProcessPowerThrottling)` — отказ от EcoQoS; `governor` применяет его к каждому процессу и к движку (`configure` → `full_speed`, поднимает унаследованный IDLE/BELOW_NORMAL). `governor.adopt(pid)` — чужие процессы (ffmpeg от yt-dlp: `ytdlp._watch_ffmpeg` находит его по папке вывода в командной строке, убивает при отмене). `resources.task_id` (contextvar, ставит `TaskManager`) → `ProcessUsage.task_id` в WS `system` → `components/TaskActivity.tsx` (процесс у прогресса, счётчик чата, «не двигается» через 90 с без процесса).
 - `ytdlp.download_section`: `external_downloader_args.ffmpeg_i` = reconnect + `-rw_timeout` (только для URL-входа: на локальном файле ffmpeg такие опции отвергает). Electron: `backgroundThrottling: false`.
 
+## Архитектура («Весь экран», после 2.0.0-beta.9)
+- «Весь экран» = раскладка `clean` + `fill: fit`. `BatchComposition.fill` (по умолчанию `fit`), `ClipComposition.fill: null` = как у пачки (`CompositionService.effective_clip`, `ClipCompositionView.fill_from_batch`). Миграция в `ProjectStore.load` (`_migrate`): композиция без `fill` → `crop`, `bg_blur 100`, `bg_dim 8` (старые проекты не меняются).
+- Фон: `bg_blur` 0–100 (радиус `boxblur` = blur/10 на ¼ размера ≈ ×4 на полном кадре), `bg_dim` 0–60 (`eq=brightness`), `background_id: color` + `background_color`, встроенный `black`. `GRAPH_VERSION` 8.
+- Авторасстановка: `geometry.fit_overlays` — субтитры по центру полосы между низом видео и нижней safe-границей, хук — вся полоса над видео; только если в сохранённом клипе `subtitles`/`hook` = null (`ClipCompositionView.auto_overlays`). App сохраняет через `clipToSave` (авто-оверлеи и унаследованный `fill` → null), «Вернуть авто» — `resetOverlay`. ASS: хук с высотой бокса центруется и уменьшается до влезания (`ass.hook_scale`, ≥ 0,55).
+- `ExportSettings.fps: 0` = как в источнике (`command.output_fps`).
+
 ## Этапы
 1. Каркас: монорепо, Electron ↔ FastAPI ↔ WebSocket, экраны-заглушки, дизайн-система, левая панель.
 2. Источник: файл и ссылка, метаданные, скачивание с прогрессом, кэш.

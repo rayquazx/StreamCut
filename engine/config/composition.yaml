@@ -12,6 +12,7 @@ layouts:
   split_ratio: 0.5           # "Два видео": share of the frame for the top (main) video
   pip_size: 32               # PiP width, % of the frame width
   pip_margin: 4              # % of the frame width
+  fit_hook_height: 8         # "Весь экран": room kept for the hook title in the top band, % of the height
 
 overlays:                    # default positions, % of the frame (left/top/width/height)
   subtitles: {x: 8, y: 52, w: 64, h: 9}    # clear of the TikTok caption (bottom 660 px) and buttons (right 300 px)

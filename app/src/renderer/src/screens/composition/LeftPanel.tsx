@@ -11,7 +11,11 @@ const FORMATS: Array<{ preset: FormatPreset; w: number; h: number }> = [
   { preset: '1:1', w: 1080, h: 1080 },
   { preset: '16:9', w: 1920, h: 1080 },
 ]
-const LAYOUTS: LayoutKind[] = ['clean', 'split', 'pip']
+/** Layout cards: "Весь экран" is the clean layout with the whole frame fitted over the background. */
+type LayoutCard = 'fit' | LayoutKind
+const LAYOUTS: LayoutCard[] = ['fit', 'clean', 'split', 'pip']
+/** "Чуть выше центра": room for the hook above and the subtitles below, inside the TikTok safe area. */
+export const FIT_ABOVE = 0.35
 
 function Segmented<T extends string>({ value, options, onChange, label }: {
   value: T
@@ -38,9 +42,15 @@ function Segmented<T extends string>({ value, options, onChange, label }: {
 }
 
 /** Tiny schematic of a layout for the cards. */
-function LayoutThumb({ kind }: { kind: LayoutKind }) {
+function LayoutThumb({ kind }: { kind: LayoutCard }) {
   return (
     <div className="relative mx-auto h-14 w-8 overflow-hidden rounded-md border border-border bg-surface-3">
+      {kind === 'fit' && (
+        <>
+          <div className="absolute inset-0 bg-accent/15 blur-[1px]" />
+          <div className="absolute inset-x-0 top-[38%] h-[24%] bg-accent/50" />
+        </>
+      )}
       {kind === 'clean' && <div className="absolute inset-1 rounded-sm bg-accent/40" />}
       {kind === 'split' && (
         <>
@@ -91,6 +101,17 @@ export function LeftPanel() {
   const noFacecam = notices.some((n) => n.code === 'no_facecam')
   const usesWebcam = view.layout !== 'clean' && second.kind !== 'file'
   const pct = (v: number) => Math.round(v * 100)
+  const fitting = clip.fill === 'fit' && view.layout !== 'split'
+  const layoutCard: LayoutCard = view.layout === 'clean' && clip.fill === 'fit' ? 'fit' : view.layout
+  const pickLayout = (card: LayoutCard) => {
+    const fill = card === 'fit' ? 'fit' : card === 'clean' ? 'crop' : null
+    updateBatch(fill ? { layout: 'clean', fill } : { layout: card as LayoutKind })
+    // a clip with its own fill or layout follows the card too
+    if (fill && (!view.fill_from_batch || clip.layout)) updateClip({ fill, layout: null })
+    else if (!fill && clip.layout) updateClip({ layout: null })
+  }
+  const fitY = clip.fit_y ?? 0.5
+  const blurBackground = view.batch.background_id === 'blur'
 
   return (
     <div className="flex flex-col gap-4">
@@ -148,15 +169,15 @@ export function LeftPanel() {
 
       <Card className="flex flex-col gap-3 p-4">
         <CardTitle>{k('layout.title')}</CardTitle>
-        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={k('layout.title')}>
+        <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label={k('layout.title')}>
           {LAYOUTS.map((l) => (
             <button
               key={l}
               type="button"
               role="radio"
-              aria-checked={view.layout === l}
-              onClick={() => updateBatch({ layout: l })}
-              className={cn('flex flex-col gap-1.5 rounded-xl border p-2 text-center transition', view.layout === l ? 'border-accent/60 bg-accent/10' : 'border-border hover:bg-surface-2')}
+              aria-checked={layoutCard === l}
+              onClick={() => pickLayout(l)}
+              className={cn('flex flex-col gap-1.5 rounded-xl border p-2 text-center transition', layoutCard === l ? 'border-accent/60 bg-accent/10' : 'border-border hover:bg-surface-2')}
             >
               <LayoutThumb kind={l} />
               <span className="text-xs">{k(`layout.${l}`)}</span>
@@ -210,22 +231,27 @@ export function LeftPanel() {
           </div>
         )}
         <div className="flex flex-col gap-2 border-t border-border pt-3">
-          {view.layout !== 'split' && (
-            <Segmented label={k('fill.title')} value={clip.fill} options={[['crop', k('fill.crop')], ['fit', k('fill.fit')]]}
+          {view.layout === 'pip' && (
+            <Segmented label={k('fill.title')} value={clip.fill ?? 'crop'} options={[['crop', k('fill.crop')], ['fit', k('fill.fit')]]}
               onChange={(fill) => updateClip({ fill })} />
           )}
-          {clip.fill === 'fit' && view.layout !== 'split' ? (
+          {fitting ? (
             <div className="flex flex-col gap-2 text-xs text-muted" data-testid="fit-controls">
+              <Segmented label={k('fit.positionLabel')}
+                value={Math.abs(fitY - 0.5) < 0.005 ? 'center' : Math.abs(fitY - FIT_ABOVE) < 0.005 ? 'above' : 'custom'}
+                options={[['center', k('fit.center')], ['above', k('fit.above')]]}
+                onChange={(v) => updateClip({ fit_y: v === 'above' ? FIT_ABOVE : 0.5 })} />
               <label className="flex flex-col gap-1">
-                {k('fit.position', { value: pct(clip.fit_y ?? 0.5) })}
-                <input type="range" min={0} max={100} value={pct(clip.fit_y ?? 0.5)} aria-label={k('fit.positionLabel')}
+                {k('fit.position', { value: pct(fitY) })}
+                <input type="range" min={0} max={100} value={pct(fitY)} aria-label={k('fit.positionLabel')}
                   onChange={(e) => updateClip({ fit_y: Number(e.target.value) / 100 })} />
               </label>
               <label className="flex flex-col gap-1">
                 {k('fit.zoom', { value: pct(fitZoom) })}
-                <input type="range" min={100} max={150} value={pct(fitZoom)} aria-label={k('fit.zoomLabel')}
+                <input type="range" min={100} max={130} value={Math.min(130, pct(fitZoom))} aria-label={k('fit.zoomLabel')}
                   onChange={(e) => updateClip({ fit_zoom: Number(e.target.value) / 100 })} />
               </label>
+              <span className="text-2xs text-subtle">{k('fit.overlaysHint')}</span>
             </div>
           ) : (
             <>
@@ -314,7 +340,9 @@ export function LeftPanel() {
               className={cn('flex flex-col gap-1 rounded-lg border p-1 text-left transition', view.batch.background_id === bg.id ? 'border-accent/60 bg-accent/10' : 'border-border hover:bg-surface-2')}
             >
               <div className="relative aspect-[9/16] overflow-hidden rounded-md bg-surface-3">
-                {bg.kind === 'blur' ? (
+                {bg.id === 'color' ? (
+                  <div className="size-full" style={{ backgroundColor: view.batch.background_color ?? '#000000' }} />
+                ) : bg.kind === 'blur' ? (
                   <div className="grid size-full place-items-center text-subtle"><ImageIcon className="size-4" aria-hidden /></div>
                 ) : (
                   client && <img src={client.backgroundThumbUrl(bg.id)} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
@@ -324,7 +352,28 @@ export function LeftPanel() {
             </button>
           ))}
         </div>
-        <p className="text-2xs text-subtle">{view.layout === 'clean' && clip.fill === 'crop' ? k('backgrounds.onlyFit') : k('backgrounds.hint')}</p>
+        {view.batch.background_id === 'color' && (
+          <label className="flex items-center gap-2 text-xs text-muted">
+            <input type="color" value={view.batch.background_color ?? '#000000'} aria-label={k('backgrounds.color')}
+              onChange={(e) => updateBatch({ background_color: e.target.value })} className="h-7 w-10 rounded border border-border bg-bg" />
+            {k('backgrounds.color')}
+          </label>
+        )}
+        {blurBackground && fitting && (
+          <div className="flex flex-col gap-2 text-xs text-muted" data-testid="blur-controls">
+            <label className="flex flex-col gap-1">
+              {k('backgrounds.blur', { value: view.batch.bg_blur ?? 50 })}
+              <input type="range" min={0} max={100} value={view.batch.bg_blur ?? 50} aria-label={k('backgrounds.blurLabel')}
+                onChange={(e) => updateBatch({ bg_blur: Number(e.target.value) })} />
+            </label>
+            <label className="flex flex-col gap-1">
+              {k('backgrounds.dim', { value: view.batch.bg_dim ?? 15 })}
+              <input type="range" min={0} max={60} value={view.batch.bg_dim ?? 15} aria-label={k('backgrounds.dimLabel')}
+                onChange={(e) => updateBatch({ bg_dim: Number(e.target.value) })} />
+            </label>
+          </div>
+        )}
+        <p className="text-2xs text-subtle">{fitting ? k('backgrounds.hint') : k('backgrounds.onlyFit')}</p>
         <Button size="sm" onClick={() => void window.streamcut?.pickAssetFile('background').then((p) => { if (p) void addBackground(p) })}>
           <ImagePlus className="size-3.5" aria-hidden />
           {k('backgrounds.add')}
